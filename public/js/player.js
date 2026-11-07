@@ -1,0 +1,237 @@
+/**
+ * Player unificado: um <video> que fala tres protocolos.
+ *
+ *  - hls      -> hls.js  (manifestos .m3u8)
+ *  - mpegts   -> mpegts.js (transmux MPEG-TS -> fMP4 via MSE; o Chrome nao
+ *                reproduz video/mp2t nativamente)
+ *  - direct   -> <video> puro (MP4/WebM), com Range repassado pelo proxy
+ *
+ * Tudo passa por /api/proxy, que resolve CORS, redirects com token e Range.
+ */
+
+/** Mensagens legiveis para os erros do mpegts.js (que vem em codigo interno). */
+const MPEGTS_ERRORS = {
+  HttpStatusCodeInvalid: 'a fonte respondeu com status de erro (canal indisponível no provedor)',
+  HttpStatusCodeNotFound: 'a fonte do canal não existe mais no provedor',
+  HttpStatusCodeForbidden: 'o provedor recusou o acesso ao canal',
+  HttpStatusCodeUnauthorized: 'o provedor exigiu autenticação para este canal',
+  HttpStatusCodeRequestTimeout: 'o provedor demorou demais para responder',
+  HttpStatusCodeBadRequest: 'o provedor recusou o endereço da fonte',
+  MEDIA_ERROR: 'o navegador não conseguiu decodificar o stream',
+};
+
+function describeMpegtsError(errorType, errorDetail) {
+  const detail = MPEGTS_ERRORS[errorDetail];
+  if (detail) return detail;
+  if (errorDetail) return `${errorDetail} (${errorType})`;
+  return errorType || 'erro desconhecido';
+}
+
+export class StreamPlayer {
+  constructor(video, hooks = {}) {
+    this.video = video;
+    this.hooks = hooks;
+    this.hls = null;
+    this.ts = null;
+    this.kind = null;
+    this.retries = 0;
+    this.currentChannel = null;
+    // Contador de geracao: invalida cargas em andamento quando o usuario
+    // troca de canal rapidamente (o load antigo nao pode sobrescrever o novo).
+    this.generation = 0;
+    this.bindVideoEvents();
+  }
+
+  bindVideoEvents() {
+    this.video.addEventListener('waiting', () => this.hooks.onStatus?.('Carregando buffer...'));
+    this.video.addEventListener('playing', () => this.hooks.onStatus?.(''));
+    this.video.addEventListener('error', () => {
+      if (this.kind === 'direct') this.hooks.onError?.('O navegador nao conseguiu reproduzir este arquivo.');
+    });
+    this.video.addEventListener('volumechange', () => {
+      this.hooks.onVolume?.(this.video.volume, this.video.muted);
+    });
+  }
+
+  /**
+   * Troca o <video> por um elemento novo.
+   *
+   * Reusar o mesmo elemento entre playbacks deixa residuo do MediaSource
+   * anterior: a rotina de reset do elemento (video.load()) roda de forma
+   * assincrona e acaba derrubando o MediaSource recem-anexado, travando o
+   * playback em readyState 0. Um elemento novo elimina a corrida.
+   */
+  resetElement() {
+    const old = this.video;
+    const next = document.createElement('video');
+    next.id = old.id;
+    next.className = old.className;
+    next.controls = old.controls;
+    next.playsInline = old.playsInline;
+    next.preload = old.preload;
+    next.volume = old.volume;
+    next.muted = old.muted;
+    if (old.parentNode) old.parentNode.replaceChild(next, old);
+    this.video = next;
+    this.bindVideoEvents();
+    this.hooks.onVideoSwap?.(next);
+  }
+
+  get proxyUrl() {
+    if (!this.currentChannel) return '';
+    // `live=1` mantem a conexao aberta e reconecta quando o provedor corta a
+    // rajada do stream MPEG-TS (comportamento tipico desses provedores).
+    const live = this.currentChannel.kind === 'mpegts' ? '&live=1' : '';
+    return `/api/proxy?url=${encodeURIComponent(this.currentChannel.url)}${live}`;
+  }
+
+  stop() {
+    // Invalida qualquer carga pendente: quem chamou o stop() quer o
+    // playback encerrado, nao a fila de 350 ms do load antigo voltando.
+    this.generation += 1;
+    if (this.hls) {
+      try { this.hls.destroy(); } catch { /* ignora */ }
+      this.hls = null;
+    }
+    if (this.ts) {
+      try {
+        this.ts.pause();
+        this.ts.unload();
+        this.ts.detachMediaElement();
+        this.ts.destroy();
+      } catch { /* ignora */ }
+      this.ts = null;
+    }
+    this.video.removeAttribute('src');
+    try { this.video.load(); } catch { /* ignora */ }
+    this.kind = null;
+    this.currentChannel = null;
+  }
+
+  async load(channel) {
+    this.stop();
+    this.resetElement();
+    const generation = this.generation;
+    this.retries = 0;
+    this.hooks.onStatus?.('Conectando ao canal...');
+
+    // O provedor costuma limitar conexoes simultaneas por conta. O stop()
+    // acima fecha a stream anterior de forma assincrona (o browser aborta o
+    // request e o proxy solta o socket); damos um instante para ela sair
+    // antes de abrir a proxima, senao o provedor recusa a nova conexao.
+    await new Promise((resolve) => setTimeout(resolve, 350));
+
+    // Outra troca de canal aconteceu durante a espera: esta carga esta
+    // obsoleta e nao deve abrir stream.
+    if (generation !== this.generation) return undefined;
+
+    this.currentChannel = channel;
+    const kind = channel.kind || 'unknown';
+    if (kind === 'mpegts') return this.loadMpegts(this.proxyUrl);
+    if (kind === 'direct') return this.loadDirect(this.proxyUrl);
+    return this.loadHls(this.proxyUrl);
+  }
+
+  /** HLS via hls.js (ou nativo no Safari). */
+  loadHls(src) {
+    const Hls = window.Hls;
+    const nativeSupport = this.video.canPlayType('application/vnd.apple.mpegurl');
+
+    if (!Hls || !Hls.isSupported()) {
+      if (nativeSupport) return this.loadDirect(src);
+      this.hooks.onError?.('Este navegador nao suporta HLS e o hls.js nao esta disponivel.');
+      return undefined;
+    }
+
+    this.kind = 'hls';
+    const hls = new Hls({
+      enableWorker: true,
+      lowLatencyMode: true,
+      backBufferLength: 90,
+      manifestLoadingTimeOut: 25000,
+      manifestLoadingMaxRetry: 3,
+      levelLoadingTimeOut: 25000,
+      levelLoadingMaxRetry: 4,
+      fragLoadingTimeOut: 30000,
+      fragLoadingMaxRetry: 6,
+    });
+    this.hls = hls;
+
+    hls.on(Hls.Events.MANIFEST_PARSED, (_event, _data) => {
+      // Sem seletor de qualidade na interface: o hls.js escolhe o melhor
+      // nivel disponivel automaticamente.
+      hls.currentLevel = -1;
+      this.video.play().catch(() => { /* autoplay bloqueado: o usuario precisa tocar */ });
+    });
+
+    hls.on(Hls.Events.ERROR, (_event, data) => {
+      // Este hls ja foi destruido (o usuario trocou de canal): o erro e do
+      // stream anterior e nao deve virar mensagem na tela.
+      if (this.hls !== hls) return;
+      if (!data.fatal) return;
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+        if (this.retries < 3) {
+          this.retries += 1;
+          this.hooks.onStatus?.(`Reconectando (${this.retries}/3)...`);
+          hls.startLoad();
+          return;
+        }
+        // Sem "fallback" para outro modo: o manifesto que falhou e o canal do
+        // usuario. Reportamos o erro real em vez de tocar outra coisa.
+        this.hooks.onError?.(`Falha de rede ao carregar o stream (${data.details || 'desconhecido'}).`);
+        return;
+      }
+      if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+        if (this.retries < 3) {
+          this.retries += 1;
+          hls.recoverMediaError();
+          return;
+        }
+        this.hooks.onError?.(`Erro de midia (${data.details || 'desconhecido'}).`);
+        return;
+      }
+      this.hooks.onError?.(`Erro de playback (${data.details || data.type}).`);
+    });
+
+    hls.attachMedia(this.video);
+    hls.loadSource(src);
+    return undefined;
+  }
+
+  /** MPEG-TS ao vivo via mpegts.js. */
+  loadMpegts(src) {
+    const mpegts = window.mpegts;
+    if (!mpegts || typeof mpegts.createPlayer !== 'function') {
+      this.hooks.onError?.('mpegts.js nao esta disponivel neste navegador.');
+      return undefined;
+    }
+    this.kind = 'mpegts';
+    const player = mpegts.createPlayer({
+      type: 'mse',
+      isLive: true,
+      url: src,
+      liveBufferLatencyChasing: true,
+      enableWorker: true,
+      stashInitialSize: 128,
+    });
+    this.ts = player;
+
+    player.attachMediaElement(this.video);
+    player.load();
+    player.on(mpegts.Events.ERROR, (errorType, errorDetail) => {
+      // Mesmo caso do hls: erro de um player ja destruido e ruido.
+      if (this.ts !== player) return;
+      this.hooks.onError?.(`Erro no stream MPEG-TS: ${describeMpegtsError(errorType, errorDetail)}.`);
+    });
+    player.play().catch(() => { /* autoplay bloqueado */ });
+    return undefined;
+  }
+
+  /** Arquivo direto (MP4/WebM) com suporte a Range. */
+  loadDirect(src) {
+    this.kind = 'direct';
+    this.video.src = src;
+    this.video.play().catch(() => { /* autoplay bloqueado */ });
+    return undefined;
+  }
+}

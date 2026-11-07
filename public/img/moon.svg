@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="237 225 628 634" width="628" height="634" role="img" aria-label="">
+  <defs>
+    <!-- Gradiente da arte oficial: violeta claro no alto-esquerda, violeta
+         profundo embaixo-direita. As paradas foram amostradas do PNG da
+         marca (1080x1080) e o eixo segue a direcao de maior variacao. -->
+    <linearGradient id="noxMoon" gradientUnits="userSpaceOnUse"
+      x1="404.2" y1="461.6" x2="820.8" y2="689.6">
+      <stop offset="0" stop-color="#A452F4" />
+      <stop offset="0.4" stop-color="#7D3EF2" />
+      <stop offset="0.75" stop-color="#5C2CEE" />
+      <stop offset="1" stop-color="#4A18EE" />
+    </linearGradient>
+  </defs>
+  <!-- Lua cheia menos um disco deslocado para o alto-direita: sobra o
+       crescente grosso, aberto para a direita, com as duas pontas em
+       (533.7, 225.6) e (862.7, 614.4) — as interseccoes dos dois discos
+       medidos na arte. -->
+  <path
+    d="M533.7 225.6A317 317 0 1 0 862.7 614.4A260 260 0 1 1 533.7 225.6Z"
+    fill="url(#noxMoon)" />
+</svg>

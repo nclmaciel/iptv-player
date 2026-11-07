@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nox Player</title>
+  <meta name="description" content="Nox Player web: playlist M3U, proxy local, busca, favoritos, categorias e EPG." />
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml" />
+  <!-- A camada de identidade (tokens + lockup da marca) vem antes do CSS do
+       app: e ela que define a paleta, a tipografia e o movimento. -->
+  <link rel="stylesheet" href="./css/brand.css" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- A tela inicial e um landmark `main`: enquanto ela esta visivel, a
+         biblioteca (que tambem e `main`) fica escondida, e o leitor de tela
+         sempre tem um unico ponto de entrada. -->
+    <main class="home" id="home" aria-label="Tela inicial">
+      <div class="home-head">
+        <div class="home-pill">
+          <span class="home-clock" id="home-clock">--:--</span>
+          <span class="home-sep" aria-hidden="true"></span>
+          <span class="home-date" id="home-date">—</span>
+        </div>
+
+        <!-- Estado da carga da playlist: o arquivo tem ~76 MB e some alguns
+             segundos. Sem esse aviso a tela parece travada. `role="status"`
+             faz o leitor de tela anunciar a troca de estado. -->
+        <div class="home-hint" id="home-stats" role="status" hidden>
+          <span class="spinner spinner-sm" aria-hidden="true"></span>
+          <span id="home-hint-text">Carregando playlist…</span>
+        </div>
+
+        <div class="home-actions">
+          <button type="button" class="ico-btn" id="home-search" title="Buscar filmes e séries" aria-label="Buscar filmes e séries">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M20.5 20.5l-5-5"/></svg>
+          </button>
+          <button type="button" class="ico-btn" id="home-refresh" title="Recarregar playlist do provedor" aria-label="Recarregar playlist do provedor">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Logo centralizada, acima dos botoes -->
+      <div class="home-brand">
+        <div class="brand">
+          <span class="brand-wordmark" role="img" aria-label="Nox Player"><img class="brand-moon" src="/img/moon.svg" alt="" /><span class="brand-name">NOXPlayer</span></span>
+        </div>
+      </div>
+
+      <div class="home-buttons">
+        <button type="button" class="home-btn" data-kind="live" title="TV ao vivo">
+          <span class="home-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.4"/><path d="M7.9 16.1a5.8 5.8 0 0 1 0-8.2M16.1 7.9a5.8 5.8 0 0 1 0 8.2"/><path d="M5.1 18.9a9.8 9.8 0 0 1 0-13.8M18.9 5.1a9.8 9.8 0 0 1 0 13.8"/></svg>
+          </span>
+          <span class="home-label">Canais</span>
+        </button>
+
+        <button type="button" class="home-btn" data-kind="movie" title="Filmes (VOD)">
+          <span class="home-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12.296 3.464 3.02 3.956"/><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="m6.18 5.276 3.1 3.899"/></svg>
+          </span>
+          <span class="home-label">Filmes</span>
+        </button>
+
+        <button type="button" class="home-btn" data-kind="series" title="Séries (VOD)">
+          <span class="home-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.8l8 4.2-8 4.2-8-4.2z"/><path d="M4 12.6l8 4.2 8-4.2M4 16.8l8 4.2 8-4.2"/></svg>
+          </span>
+          <span class="home-label">Séries</span>
+        </button>
+
+        <!-- Lista de playlists: quantos provedores M3U o navegador guarda e
+             qual deles esta em uso. -->
+        <button type="button" class="home-btn" data-action="playlists" title="Playlists M3U salvas">
+          <span class="home-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.8 7h8.4M3.8 12h8.4M3.8 17h5.4"/><path d="M15.2 8.6v6.8l5.8-3.4z"/></svg>
+          </span>
+          <span class="home-label">Playlists</span>
+        </button>
+
+        <button type="button" class="home-btn" data-action="settings" title="Playlist, EPG e demos">
+          <span class="home-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>
+          </span>
+          <span class="home-label">Configurações</span>
+        </button>
+      </div>
+
+      <footer class="home-foot" id="home-foot" aria-live="polite"></footer>
+    </main>
+
+    <div id="main-ui" hidden>
+      <header class="topbar compact">
+        <div class="topbar-start">
+          <button type="button" class="btn ghost" id="back-home" title="Voltar para a tela inicial">Início</button>
+
+          <div class="library-tabs" id="library-tabs" role="tablist" aria-label="Tipo de conteúdo">
+            <button type="button" class="lib-tab active" role="tab" data-kind="live" aria-selected="true" title="TV ao vivo">Canais</button>
+            <button type="button" class="lib-tab" role="tab" data-kind="movie" aria-selected="false" title="VOD de filmes">Filmes</button>
+            <button type="button" class="lib-tab" role="tab" data-kind="series" aria-selected="false" title="VOD de séries">Séries</button>
+          </div>
+        </div>
+
+        <div class="topbar-search">
+          <div class="search-field">
+            <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" /><path d="M20.5 20.5l-5-5" />
+            </svg>
+            <label class="sr-only" for="search">Buscar</label>
+            <input id="search" type="search" placeholder="Buscar" spellcheck="false" autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="topbar-end">
+          <div class="brand">
+            <span class="brand-wordmark brand-o" role="img" aria-label="Nox Player"><span class="brand-name">N<img class="brand-o-moon" src="/img/moon.svg" alt="" />XPlayer</span></span>
+          </div>
+        </div>
+      </header>
+
+      <main class="layout" id="main-layout">
+        <aside class="panel side-left">
+          <ul class="groups" id="groups" role="listbox" aria-label="Categorias de canais"></ul>
+        </aside>
+
+        <aside class="panel side-list">
+          <div class="tab-view" id="view-channels">
+            <ul class="channels" id="channels" role="listbox" aria-label="Lista de canais"></ul>
+            <div class="catalog" id="catalog" role="listbox" aria-label="Catálogo de filmes e séries" hidden></div>
+            <p class="empty" id="empty" hidden>Nenhum canal encontrado.</p>
+          </div>
+        </aside>
+
+        <section class="vod-detail" id="vod-detail" hidden aria-label="Detalhes de filme ou série">
+          <div class="vd-hero">
+            <img class="vd-backdrop" id="vd-backdrop" alt="" hidden />
+            <div class="vd-tint" aria-hidden="true"></div>
+            <button type="button" class="btn ghost vd-back" id="vd-back" title="Voltar ao catálogo">↩</button>
+            <div class="vd-hero-body">
+              <p class="vd-kicker" id="vd-kicker"></p>
+              <h2 class="vd-title" id="vd-title"></h2>
+              <div class="vd-score">
+                <span class="vd-stars" id="vd-stars" aria-hidden="true"></span>
+                <span class="muted" id="vd-duration"></span>
+              </div>
+              <p class="vd-cast" id="vd-cast"></p>
+              <div class="vd-actions">
+                <button type="button" class="btn primary vd-watch" id="vd-watch">▶ Assista agora</button>
+                <button type="button" class="btn ghost vd-trailer" id="vd-trailer" hidden title="Abre o trailer no YouTube">Trailer</button>
+                <button type="button" class="btn icon vd-fav" id="vd-fav" title="Favoritar" aria-pressed="false">☆</button>
+              </div>
+            </div>
+          </div>
+          <div class="vd-body">
+            <section class="vd-synopsis">
+              <h3 class="vd-section-title">Sinopse</h3>
+              <p class="vd-plot" id="vd-plot"></p>
+            </section>
+            <section class="vd-episodes-section" id="vd-episodes-section" hidden aria-label="Episódios">
+              <div class="vd-episodes-head">
+                <h3 class="vd-section-title">Episódios</h3>
+                <div class="vd-seasons" id="vd-seasons" role="group" aria-label="Temporadas" hidden></div>
+              </div>
+              <p class="vd-season-note" id="vd-season-note" hidden></p>
+              <ul class="vd-episodes" id="vd-episodes" role="list" hidden></ul>
+            </section>
+            <p class="vd-error muted" id="vd-error" hidden></p>
+          </div>
+        </section>
+
+        <section class="stage" id="stage">
+          <div class="stage-bar" id="stage-bar" hidden>
+            <button type="button" class="btn ghost" id="back-catalog" title="Voltar ao catálogo">← Catálogo</button>
+          </div>
+
+          <div class="video-wrap">
+            <video id="video" controls playsinline preload="none"></video>
+            <div class="video-overlay" id="video-overlay" hidden>
+              <span class="spinner" aria-hidden="true"></span>
+              <span id="overlay-text">Carregando…</span>
+            </div>
+          </div>
+
+          <div class="panel now" id="now-playing">
+            <div class="now-head">
+              <div class="now-logo" id="now-logo" aria-hidden="true">TV</div>
+              <div class="now-title">
+                <h2 id="now-title">Nenhum canal selecionado</h2>
+                <p class="muted" id="now-group">Abra uma biblioteca e selecione um item</p>
+              </div>
+              <button type="button" class="btn icon" id="fav-toggle" title="Favoritar canal" aria-pressed="false">☆</button>
+            </div>
+            <div class="now-meta">
+              <span class="muted" id="now-status"></span>
+            </div>
+          </div>
+
+          <div class="panel epg-panel">
+            <div class="panel-head">
+              <h2>Programação</h2>
+            </div>
+            <div class="epg-now" id="epg-now">
+              <p class="muted">O EPG (XMLTV) é carregado automaticamente pelo servidor.</p>
+            </div>
+            <ul class="epg-list" id="epg-list"></ul>
+          </div>
+        </section>
+      </main>
+
+      <section class="page-settings" id="page-settings" hidden>
+        <div class="settings-wrap">
+          <div class="settings-head">
+            <div>
+              <h2>Configurações</h2>
+              <p class="muted">Filtro parental.</p>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <div class="card">
+              <div class="card-head">
+                <h3>Conteúdo</h3>
+                <span class="muted">Filtro parental</span>
+              </div>
+              <label class="switch-row" for="adult-block">
+                <span class="switch-text">
+                  <span class="switch-title">Bloquear conteúdo adulto</span>
+                  <span class="switch-desc">Esconde canais, filmes e séries de categorias adultas (XXX, Adult, Erótico).</span>
+                </span>
+                <input type="checkbox" id="adult-block" class="switch" />
+                <span class="switch-track" aria-hidden="true"></span>
+              </label>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3>Controle dos pais</h3>
+                <span class="muted" id="parental-info">PIN das categorias adultas</span>
+              </div>
+              <form id="parental-form" class="parental-form" autocomplete="off">
+                <div class="field">
+                  <label for="pin-atual">PIN atual</label>
+                  <input id="pin-atual" type="password" inputmode="numeric" maxlength="12" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label for="pin-novo">Novo PIN</label>
+                  <input id="pin-novo" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="4 dígitos" />
+                </div>
+                <div class="field">
+                  <label for="pin-confirma">Confirmar novo PIN</label>
+                  <input id="pin-confirma" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="Repita o PIN" />
+                </div>
+                <div class="btn-row">
+                  <button type="submit" class="btn primary">Salvar PIN</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="page-settings" id="page-playlists" hidden>
+        <div class="settings-wrap">
+          <div class="settings-head">
+            <div>
+              <h2>Playlists</h2>
+              <p class="muted">Provedores M3U guardados neste navegador.</p>
+            </div>
+            <div class="settings-head-actions">
+              <button type="button" class="btn primary" id="playlists-add">Adicionar playlist</button>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <div class="card">
+              <div class="card-head">
+                <h3>Salvas</h3>
+              </div>
+              <form class="pl-add" id="playlists-form" autocomplete="off" hidden>
+                <div class="field">
+                  <label for="playlists-name">Nome (opcional)</label>
+                  <input id="playlists-name" name="playlists-name" type="text" spellcheck="false"
+                         placeholder="Meu provedor" />
+                </div>
+                <div class="field grow">
+                  <label for="playlists-url">URL da playlist (get.php?...&type=m3u_plus)</label>
+                  <input id="playlists-url" name="playlists-url" type="text" inputmode="url" spellcheck="false"
+                         placeholder="https://servidor.com/get.php?username=...&type=m3u_plus" />
+                </div>
+                <div class="btn-row">
+                  <button type="submit" class="btn primary">Adicionar</button>
+                  <button type="button" class="btn ghost" id="playlists-cancel">Cancelar</button>
+                </div>
+              </form>
+              <ul class="pl-list" id="playlists-list"></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Pagina de pesquisa de filmes e series (estilo "caixa de TV"). -->
+    <section class="search-page" id="page-search" hidden>
+      <div class="search-page-top">
+        <button type="button" class="ico-btn" id="search-back" title="Voltar" aria-label="Voltar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+        </button>
+        <div class="search-box">
+          <input id="vod-search" type="search" placeholder="Buscar filmes e séries…" autocomplete="off" spellcheck="false" aria-label="Buscar filmes e séries" />
+          <svg class="search-box-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M20.5 20.5l-5-5" /></svg>
+        </div>
+      </div>
+
+      <div class="search-page-body" id="vod-results">
+        <p class="search-hint" id="vod-hint">Digite o nome de um filme ou série para buscar na playlist.</p>
+
+        <section class="vod-section" id="vod-movies-section" hidden>
+          <h2>Filmes</h2>
+          <div class="vod-grid" id="vod-movies"></div>
+        </section>
+
+        <section class="vod-section" id="vod-series-section" hidden>
+          <h2>Séries</h2>
+          <div class="vod-grid" id="vod-series"></div>
+        </section>
+
+        <p class="empty" id="vod-empty" hidden>Nenhum filme ou série encontrado.</p>
+      </div>
+    </section>
+  </div>
+
+  <!-- Avisos para leitores de tela (a informacao visual vai no toast). -->
+  <div class="sr-only" id="live-status" role="status" aria-live="polite"></div>
+
+  <div class="toast" id="toast" role="alert" hidden></div>
+
+  <!-- Controle dos pais: o PIN que abre as categorias adultas. -->
+  <div class="modal" id="pin-modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="pin-titulo">
+      <h3 id="pin-titulo">Conteúdo restrito</h3>
+      <p class="muted">Esta categoria tem conteúdo adulto. Digite o PIN para acessar.</p>
+      <input id="pin-input" type="password" inputmode="numeric" maxlength="12"
+             autocomplete="off" aria-label="PIN do controle dos pais" />
+      <p class="pin-error" id="pin-error" hidden></p>
+      <div class="btn-row">
+        <button type="button" class="btn primary" id="pin-confirm">Acessar</button>
+        <button type="button" class="btn ghost" id="pin-cancel">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./vendor/hls.min.js"></script>
+  <script src="./vendor/mpegts.js"></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

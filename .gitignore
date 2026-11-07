@@ -1,0 +1,7 @@
+# Credenciais do provedor (playlist/EPG padrao) - nao versionar.
+config.json
+
+node_modules/
+npm-debug.log*
+.DS_Store
+Thumbs.db

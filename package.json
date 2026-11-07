@@ -1,0 +1,15 @@
+{
+  "name": "iptv-player",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Nox Player web: M3U via URL, proxy local (CORS), busca, favoritos, grupos e EPG (XMLTV)",
+  "scripts": {
+    "start": "node --max-old-space-size=4096 server.js",
+    "dev": "node --watch --max-old-space-size=4096 server.js",
+    "test": "node --test \"tests/*.test.js\""
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

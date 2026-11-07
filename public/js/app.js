@@ -1,0 +1,3948 @@
+import { api } from './api.js';
+import { StreamPlayer } from './player.js';
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+/* ------------------------------------------------------------------ */
+/* escopo dos favoritos                                                */
+/* ------------------------------------------------------------------ */
+//
+// Os ids de canal sao o hash da URL do stream: dois provedores diferentes
+// nunca geram o mesmo id. Guardar os favoritos numa lista unica, porem,
+// misturava as listas ao trocar de provedor (o contador mostrava itens que
+// nao existiam mais na playlist atual). Cada playlist tem agora o seu
+// proprio conjunto, identified por um hash da URL da playlist.
+
+/** Hash curto da URL da playlist (escopo dos favoritos). */
+function playlistScope(url) {
+  const value = String(url || '');
+  let h = 5381;
+  for (let i = 0; i < value.length; i += 1) h = ((h << 5) + h + value.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+function favoritesKey(scope) {
+  return `iptv:favorites:${scope}`;
+}
+
+/** Chave do progresso de VOD ("Continue Assistindo") de uma playlist. */
+function progressKey(scope) {
+  return `iptv:progress:${scope}`;
+}
+
+/** Chave do historico de canais vistos ("Visto Recentemente") de uma playlist. */
+function recentKey(scope) {
+  return `iptv:recent:${scope}`;
+}
+
+/**
+ * Migra os favoritos antigos (salvos sem escopo) para a playlist atual.
+ * Sem isso, trocar de provedor "perdia" a lista de favoritos.
+ */
+function migrateLegacyFavorites(url) {
+  const legacy = readStored(STORE.favorites, null);
+  if (!Array.isArray(legacy)) return;
+  if (!url) return; // ainda nao ha playlist: migra quando ela aparecer
+  const key = favoritesKey(playlistScope(url));
+  if (readStored(key, null) === null) writeStored(key, legacy);
+  removeStored(STORE.favorites);
+}
+
+const STORE = {
+  playlist: 'iptv:playlistUrl',
+  epg: 'iptv:epgUrl',
+  // Marcam que o usuario pediu para esquecer a URL guardada. Sem elas, um
+  // EPG/playlist que falhou ao carregar (URL nao gravada) e um esquecido de
+  // proposito ficariam indistinguiveis — e o app recarregaria o padrao do
+  // servidor sozinho, desmentindo o "Esquecer URL".
+  playlistIgnorado: 'iptv:playlistIgnorado',
+  epgIgnorado: 'iptv:epgIgnorado',
+  // Lista de playlists M3U guardadas no navegador (a pagina "Playlists").
+  // Cada entrada e { id, name, url, epgUrl? }.
+  playlists: 'iptv:playlists',
+  // A entrada fixa "Padrao do servidor" foi removida da lista: o app para de
+  // mostrar (e de auto-carregar) o padrao do `config.json` neste navegador.
+  serverHidden: 'iptv:serverPlaylistHidden',
+  favorites: 'iptv:favorites', // legado (favoritos sem escopo de playlist)
+  lastChannel: 'iptv:lastChannel',
+  volume: 'iptv:volume',
+  muted: 'iptv:muted',
+  restore: 'iptv:restoreBehavior',
+  // Filtro de conteudo adulto ligado (a pagina de Configuracoes).
+  adultBlock: 'iptv:adultBlock',
+};
+
+const PAGE_SIZE = 200;
+
+/* Regras do progresso de VOD ("Continue Assistindo"):
+ *  - so entra na lista o que passou de PROGRESS_MIN segundos;
+ *  - perto do fim (menos de PROGRESS_FIM segundos) o item sai da lista;
+ *  - a lista guarda no maximo PROGRESS_MAX itens, do mais recente para o
+ *    mais antigo. */
+const PROGRESS_MIN = 30;
+const PROGRESS_FIM = 20;
+const PROGRESS_MAX = 40;
+const PROGRESS_INTERVAL = 5000;
+
+/* "Visto Recentemente": quantos canais ficam guardados por playlist (ids, do
+   mais recente para o mais antigo). */
+const RECENT_MAX = 40;
+
+/** Rotulos e textos por biblioteca (tipo de conteudo). */
+const KINDS = {
+  live: { label: 'Canais', total: 'canais', empty: 'Nenhum canal encontrado.', badge: 'AO VIVO' },
+  movie: { label: 'Filmes', total: 'filmes', empty: 'Nenhum filme encontrado.', badge: 'FILME' },
+  series: { label: 'Séries', total: 'episódios', empty: 'Nenhum episódio encontrado.', badge: 'SÉRIE' },
+};
+
+const timeFmt = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+const els = {
+  liveStatus: $('#live-status'),
+  toast: $('#toast'),
+  libTabs: $$('.lib-tab'),
+  groups: $('#groups'),
+  search: $('#search'),
+  channels: $('#channels'),
+  catalog: $('#catalog'),
+  stage: $('#stage'),
+  stageBar: $('#stage-bar'),
+  backCatalog: $('#back-catalog'),
+  empty: $('#empty'),
+  video: $('#video'),
+  overlay: $('#video-overlay'),
+  overlayText: $('#overlay-text'),
+  nowLogo: $('#now-logo'),
+  nowTitle: $('#now-title'),
+  nowGroup: $('#now-group'),
+  nowStatus: $('#now-status'),
+  favToggle: $('#fav-toggle'),
+  epgNow: $('#epg-now'),
+  epgList: $('#epg-list'),
+  // tela inicial
+  home: $('#home'),
+  mainUi: $('#main-ui'),
+  backHome: $('#back-home'),
+  homeClock: $('#home-clock'),
+  homeDate: $('#home-date'),
+  homeStats: $('#home-stats'),
+  homeHintText: $('#home-hint-text'),
+  homeFoot: $('#home-foot'),
+  homeSearch: $('#home-search'),
+  homeRefresh: $('#home-refresh'),
+  // pagina de configuracoes
+  mainLayout: $('#main-layout'),
+  settingsPage: $('#page-settings'),
+  libraryTabs: $('#library-tabs'),
+  // pagina de playlists (varios provedores M3U)
+  playlistsPage: $('#page-playlists'),
+  playlistsList: $('#playlists-list'),
+  playlistsAdd: $('#playlists-add'),
+  playlistsForm: $('#playlists-form'),
+  playlistsName: $('#playlists-name'),
+  playlistsUrl: $('#playlists-url'),
+  playlistsCancel: $('#playlists-cancel'),
+  // filtro de conteudo adulto (configuracoes)
+  adultBlock: $('#adult-block'),
+  // controle dos pais (PIN das categorias adultas)
+  parentalForm: $('#parental-form'),
+  parentalInfo: $('#parental-info'),
+  pinAtual: $('#pin-atual'),
+  pinNovo: $('#pin-novo'),
+  pinConfirma: $('#pin-confirma'),
+  // dialogo do PIN
+  pinModal: $('#pin-modal'),
+  pinInput: $('#pin-input'),
+  pinError: $('#pin-error'),
+  pinConfirm: $('#pin-confirm'),
+  pinCancel: $('#pin-cancel'),
+  // pagina de busca de filmes e series
+  searchPage: $('#page-search'),
+  searchBack: $('#search-back'),
+  vodSearch: $('#vod-search'),
+  vodHint: $('#vod-hint'),
+  vodEmpty: $('#vod-empty'),
+  vodMoviesSection: $('#vod-movies-section'),
+  vodSeriesSection: $('#vod-series-section'),
+  vodMovies: $('#vod-movies'),
+  vodSeries: $('#vod-series'),
+  // pagina de detalhes de VOD (filme/serie)
+  vodDetail: $('#vod-detail'),
+  vdBack: $('#vd-back'),
+  vdBackdrop: $('#vd-backdrop'),
+  vdWatch: $('#vd-watch'),
+  vdTrailer: $('#vd-trailer'),
+  vdFav: $('#vd-fav'),
+  vdKicker: $('#vd-kicker'),
+  vdTitle: $('#vd-title'),
+  vdStars: $('#vd-stars'),
+  vdDuration: $('#vd-duration'),
+  vdPlot: $('#vd-plot'),
+  vdCast: $('#vd-cast'),
+  vdEpisodesSection: $('#vd-episodes-section'),
+  vdSeasons: $('#vd-seasons'),
+  vdSeasonNote: $('#vd-season-note'),
+  vdEpisodes: $('#vd-episodes'),
+  vdError: $('#vd-error'),
+};
+
+// Escopo corrente dos favoritos (a playlist carregada).
+let favoritesScope = playlistScope(readStored(STORE.playlist, ''));
+migrateLegacyFavorites(readStored(STORE.playlist, ''));
+
+// Escopo corrente do progresso ("Continue Assistindo"): cada playlist tem a
+// sua propria lista de filmes/series comecados e nao terminados.
+let progressScope = playlistScope(readStored(STORE.playlist, ''));
+
+// Escopo corrente do historico ("Visto Recentemente"): cada playlist tem a
+// sua propria lista de canais vistos.
+let recentScope = playlistScope(readStored(STORE.playlist, ''));
+
+const state = {
+  groups: [],
+  // Categorias por tipo de conteudo, organizadas pela API do provedor
+  // (Xtream): a aba "Canais" ve as de live, "Filmes" as de vod e "Series"
+  // as de series — cada uma ja com a sua contagem.
+  categories: { live: [], movie: [], series: [] },
+  categoriesSource: { live: 'playlist', movie: 'playlist', series: 'playlist' },
+  total: 0,
+  typeCounts: { live: 0, movie: 0, series: 0 },
+  kind: 'live', // biblioteca ativa: canais ao vivo, filmes ou séries
+  group: null, // categoria escolhida (null = nenhuma: a aba abre vazia)
+  query: '',
+  favorites: new Set(readStored(favoritesKey(favoritesScope), [])),
+  favoriteKinds: new Map(), // id -> tipo ('live'|'movie'|'series')
+  favoritesOnly: false,
+  // Historico de canais vistos ("Visto Recentemente"): ids guardados por
+  // playlist, do mais recente para o mais antigo.
+  recent: readRecent(recentScope),
+  recentOnly: false,
+  // Progresso do VOD ("Continue Assistindo"): itens comecados e nao
+  // terminados, guardados no navegador por playlist.
+  progress: readProgress(progressKey(progressScope)),
+  continueOnly: false,
+  vodDetail: { aberto: false, id: '', canal: null, dados: null, carregando: false, erro: '', temporada: '' },
+  // Item que originou o playback de VOD (o cartao do catalogo): o "voltar"
+  // do player devolve para a pagina de detalhes dele.
+  vodContexto: null,
+  current: null,
+  currentId: null,
+  offset: 0,
+  totalMatches: 0,
+  loading: false,
+  epgLoaded: false,
+  nowMap: new Map(),
+};
+
+/* ------------------------------------------------------------------ */
+/* utilidades                                                          */
+/* ------------------------------------------------------------------ */
+
+function readStored(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    const value = JSON.parse(raw);
+    // Um "null" gravado antes nao vale como valor: volta ao padrao.
+    return value === null || value === undefined ? fallback : value;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStored(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch { /* modo privado / cota cheia */ }
+}
+
+/** Apaga a chave do storage ("Esquecer ..."): nao deixa "null" gravado. */
+function removeStored(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch { /* modo privado */ }
+}
+
+/**
+ * O filtro de conteudo adulto esta ligado?
+ *
+ * A preferencia e' do navegador (cada aba tem a sua): quando o filtro esta
+ * ligado, as chamadas ao servidor levam "safe=1" e o servidor esconde as
+ * categorias e os itens adultos.
+ */
+function adultBlockOn() {
+  return readStored(STORE.adultBlock, false) === true;
+}
+
+/**
+ * Troca o escopo dos favoritos quando a playlist muda.
+ *
+ * Cada playlist tem a sua propria lista: trocar de provedor nao mistura os
+ * favoritos e o contador reflete os itens da playlist atual.
+ */
+function applyFavoritesScope(url) {
+  migrateLegacyFavorites(url);
+  const scope = playlistScope(url);
+  if (scope === favoritesScope) {
+    // Mesma playlist: os ids sao os mesmos, mas os tipos precisam ser
+    // buscados de novo na reabertura do app — sem a busca o grupo
+    // "Favoritos" ficaria com contagem zero.
+    refreshFavoriteKinds();
+    return;
+  }
+  favoritesScope = scope;
+  state.favorites = new Set(readStored(favoritesKey(scope), []));
+  refreshFavoriteStars();
+  // Os tipos dos favoritos vem do servidor: sem isso o grupo "Favoritos"
+  // apareceria com contagem zero.
+  refreshFavoriteKinds();
+}
+
+/** Repinta as estrelas dos itens visiveis e o contador de Configurações. */
+function refreshFavoriteStars() {
+  for (const row of els.channels.children) {
+    const fav = row.querySelector('.fav');
+    if (!fav) continue;
+    const isFav = state.favorites.has(row.dataset.id);
+    fav.classList.toggle('on', isFav);
+    fav.textContent = isFav ? '★' : '☆';
+  }
+  const currentIsFav = Boolean(state.currentId) && state.favorites.has(state.currentId);
+  els.favToggle.setAttribute('aria-pressed', String(currentIsFav));
+  els.favToggle.textContent = currentIsFav ? '★' : '☆';
+}
+
+/** Quantos favoritos existem de um tipo (contador do grupo "Favoritos"). */
+function countFavoritesOfKind(kind) {
+  let total = 0;
+  for (const type of state.favoriteKinds.values()) {
+    if (type === kind) total += 1;
+  }
+  return total;
+}
+
+/**
+ * Descobre o tipo de cada favorito.
+ *
+ * O storage guarda apenas os ids; o tipo (canal/filme/serie) vem do servidor.
+ * O pedido acontece uma vez por troca de playlist — nao a cada repintada da
+ * lista de categorias.
+ */
+async function refreshFavoriteKinds() {
+  const ids = [...state.favorites];
+  state.favoriteKinds.clear();
+  if (ids.length) {
+    try {
+      const response = await api.favorites(ids, adultBlockOn());
+      for (const item of response.items) state.favoriteKinds.set(item.id, item.type);
+    } catch { /* sem playlist no servidor: os contadores ficam em zero */ }
+  }
+  renderGroups();
+}
+
+/* ------------------------------------------------------------------ */
+/* continue assistindo (progresso do VOD)                              */
+/* ------------------------------------------------------------------ */
+//
+// A categoria "Continue Assistindo" junta os filmes e series que o usuario
+// comecou e nao terminou. O progresso fica no navegador (localStorage), com
+// um registro por playlist: a chave e a URL do stream, entao trocar de
+// provedor nao mistura as listas.
+//
+// Regras:
+//  - so entra na lista o que passou de PROGRESS_MIN segundos;
+//  - perto do fim (menos de PROGRESS_FIM segundos) o item sai da lista;
+//  - a lista guarda no maximo PROGRESS_MAX itens, do mais recente para o
+//    mais antigo.
+
+/**
+ * Le a lista de progresso do storage (descartando registros invalidos).
+ *
+ * @param {string} key chave do storage
+ * @returns {Array} entradas de progresso, da mais recente para a mais antiga
+ */
+function readProgress(key) {
+  const raw = readStored(key, []);
+  if (!Array.isArray(raw)) return [];
+  const lista = [];
+  for (const item of raw) {
+    if (!item || typeof item.url !== 'string' || !item.url) continue;
+    lista.push({
+      url: item.url,
+      id: String(item.id || ''),
+      name: String(item.name || ''),
+      logo: String(item.logo || ''),
+      type: item.type === 'series' ? 'series' : 'movie',
+      epLabel: String(item.epLabel || ''),
+      epTemporada: String(item.epTemporada || ''),
+      epNum: Number(item.epNum) || 0,
+      position: Math.max(0, Number(item.position) || 0),
+      duration: Math.max(0, Number(item.duration) || 0),
+      updatedAt: Number(item.updatedAt) || 0,
+    });
+  }
+  lista.sort((a, b) => b.updatedAt - a.updatedAt);
+  return lista.slice(0, PROGRESS_MAX);
+}
+
+/** Grava a lista de progresso no storage da playlist atual. */
+function saveProgress() {
+  writeStored(progressKey(progressScope), state.progress.slice(0, PROGRESS_MAX));
+}
+
+/** Troca o escopo do progresso quando a playlist muda. */
+function applyProgressScope(url) {
+  const scope = playlistScope(url);
+  if (scope === progressScope) return;
+  progressScope = scope;
+  state.progress = readProgress(progressKey(scope));
+  refreshContinueCount();
+}
+
+/** Registro do progresso de uma URL (ou null se nao houver). */
+function findProgress(url) {
+  if (!url) return null;
+  return state.progress.find((item) => item.url === url) || null;
+}
+
+/** Quantos itens para continuar existem de um tipo (contador do painel). */
+function countProgressOfKind(kind) {
+  return state.progress.filter((item) => item.type === kind).length;
+}
+
+/** Atualiza o contador da categoria sem repintar o painel inteiro. */
+function refreshContinueCount() {
+  const botao = els.groups.querySelector('button[data-key="__continue__"]');
+  if (!botao) return;
+  const count = botao.querySelector('.count');
+  if (count) count.textContent = countProgressOfKind(state.kind).toLocaleString('pt-BR');
+}
+
+/* ------------------------------------------------------------------ */
+/* visto recentemente (historico de canais)                             */
+/* ------------------------------------------------------------------ */
+//
+// O grupo "Visto Recentemente" (aba Canais) reune os canais que o usuario
+// assistiu, do mais recente para o mais antigo.
+//
+// O historico fica no navegador (localStorage) e e por playlist: trocar de
+// provedor nao mistura os historicos. O storage guarda so os ids — os dados
+// do canal (nome, logo, categoria) saem do servidor, como nos favoritos.
+
+/**
+ * Le o historico de canais vistos do storage.
+ *
+ * @param {string} scope escopo da playlist
+ * @returns {string[]} ids, do mais recente para o mais antigo
+ */
+function readRecent(scope) {
+  const raw = readStored(recentKey(scope), []);
+  if (!Array.isArray(raw)) return [];
+  const lista = [];
+  for (const item of raw) {
+    const id = String(item || '');
+    if (!id || lista.includes(id)) continue;
+    lista.push(id);
+  }
+  return lista.slice(0, RECENT_MAX);
+}
+
+/** Troca o escopo do historico quando a playlist muda. */
+function applyRecentScope(url) {
+  const scope = playlistScope(url);
+  if (scope === recentScope) return;
+  recentScope = scope;
+  state.recent = readRecent(scope);
+  refreshRecentCount();
+}
+
+/**
+ * Registra um canal visto.
+ *
+ * O canal recem-assistido vai para o topo do historico; a lista e limitada a
+ * RECENT_MAX itens.
+ *
+ * @param {object} channel canal selecionado
+ */
+function recordRecent(channel) {
+  if (!channel || channel.type !== 'live' || !channel.id) return;
+  const id = String(channel.id);
+  const ids = state.recent.filter((item) => item !== id);
+  ids.unshift(id);
+  state.recent = ids.slice(0, RECENT_MAX);
+  writeStored(recentKey(recentScope), state.recent);
+  refreshRecentCount();
+  // Na lista "Visto Recentemente", o canal recem-assistido sobe para o topo.
+  if (state.recentOnly) {
+    const row = els.channels.querySelector(`[data-id="${CSS.escape(id)}"]`);
+    if (row) els.channels.prepend(row);
+  }
+}
+
+/** Atualiza o contador do grupo sem repintar o painel inteiro. */
+function refreshRecentCount() {
+  const botao = els.groups.querySelector('button[data-key="__recent__"]');
+  if (!botao) return;
+  const count = botao.querySelector('.count');
+  if (count) count.textContent = state.recent.length.toLocaleString('pt-BR');
+}
+
+/** Guarda (ou atualiza) o progresso de um item e move para o topo da lista. */
+function rememberProgress(entry) {
+  const indice = state.progress.findIndex((item) => item.url === entry.url);
+  const novo = indice < 0;
+  if (indice >= 0) state.progress.splice(indice, 1);
+  state.progress.unshift(entry);
+  if (state.progress.length > PROGRESS_MAX) state.progress.length = PROGRESS_MAX;
+  saveProgress();
+  refreshContinueCount();
+  // Item novo na lista: a categoria "Continue Assistindo" (se estiver
+  // aberta) precisa mostrar o cartao recem-chegado.
+  if (novo) refreshContinueList();
+}
+
+/** Remove um item da lista (terminou ou recomecou do zero). */
+function forgetProgress(url) {
+  const indice = state.progress.findIndex((item) => item.url === url);
+  if (indice < 0) return;
+  state.progress.splice(indice, 1);
+  saveProgress();
+  refreshContinueCount();
+  refreshContinueList();
+}
+
+/** Repinta a lista "Continue Assistindo" (o conjunto de itens mudou). */
+function refreshContinueList() {
+  if (!state.continueOnly) return;
+  loadChannels({ reset: true });
+}
+
+/** Segundos no formato mm:ss (ou h:mm:ss quando passa de uma hora). */
+function formatClock(seconds) {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  const horas = Math.floor(total / 3600);
+  const minutos = Math.floor((total % 3600) / 60);
+  const seg = total % 60;
+  const dois = (n) => String(n).padStart(2, '0');
+  return horas ? `${horas}:${dois(minutos)}:${dois(seg)}` : `${dois(minutos)}:${dois(seg)}`;
+}
+
+/** Porcentagem assistida de um item (0 a 100). */
+function progressPercent(position, duration) {
+  const total = Number(duration) || 0;
+  const pos = Number(position) || 0;
+  if (!(total > 0)) return 0;
+  return Math.max(0, Math.min(100, (pos / total) * 100));
+}
+
+/**
+ * Monta o registro de progresso a partir do canal em reproducao.
+ *
+ * Os campos card* existem para as series: o cartao do catalogo e o da serie
+ * (nao o do episodio), entao o progresso guarda o id do cartao para a
+ * categoria "Continue Assistindo" conseguir abrir a pagina de detalhes.
+ */
+function progressEntryFor(channel, position, duration) {
+  return {
+    url: channel.url,
+    id: String(channel.cardId || channel.id || ''),
+    name: String(channel.cardName || channel.name || ''),
+    logo: String(channel.cardLogo || channel.logo || ''),
+    type: channel.type === 'series' ? 'series' : 'movie',
+    epLabel: String(channel.epLabel || ''),
+    epTemporada: String(channel.epTemporada || ''),
+    epNum: Number(channel.epNum) || 0,
+    position: Math.max(0, Math.round(Number(position) || 0)),
+    duration: Math.max(0, Math.round(Number(duration) || 0)),
+    updatedAt: Date.now(),
+  };
+}
+
+/**
+ * Acompanha a reproducao de VOD para guardar onde o usuario parou.
+ *
+ * O <video> e trocado a cada playback: os ouvintes sao presos no elemento
+ * novo (via onVideoSwap) e cada um carrega o canal a que pertence, para que
+ * trocar de item nao grave a posicao do filme anterior.
+ *
+ * @param {HTMLVideoElement} video elemento recem-criado pelo player
+ * @param {object} channel canal que esta sendo carregado
+ */
+function bindProgressEvents(video, channel) {
+  if (!video || !channel || !channel.url) return;
+  if (channel.type !== 'movie' && channel.type !== 'series') return;
+
+  // Ultima posicao conhecida: o evento "pause" pode chegar depois do reset do
+  // elemento (currentTime ja zerado), entao o valor vem daqui.
+  let ultimo = { position: 0, duration: 0 };
+  let ultimaGravacao = 0;
+  // Enquanto o salto da retomada nao termina, o navegador ainda reporta a
+  // posicao antiga (0). Gravar esse valor apagaria o progresso salvo.
+  let aguardandoSalto = false;
+  let retomado = 0;
+
+  const salvar = () => {
+    const position = ultimo.position;
+    const duration = ultimo.duration || (Number.isFinite(video.duration) ? video.duration : 0);
+    if (!(position > 0)) return;
+    // Perto do fim o item ja terminou: sai da lista.
+    if (duration && duration - position < PROGRESS_FIM) {
+      forgetProgress(channel.url);
+      return;
+    }
+    // Pouco tempo assistido nao vale uma entrada (e apaga a antiga: o
+    // usuario recomecou o item).
+    if (position < PROGRESS_MIN) {
+      forgetProgress(channel.url);
+      return;
+    }
+    rememberProgress(progressEntryFor(channel, position, duration));
+  };
+
+  video.addEventListener('loadedmetadata', () => {
+    const duration = Number.isFinite(video.duration) ? video.duration : 0;
+    ultimo = { position: 0, duration };
+    const salvo = findProgress(channel.url);
+    if (!salvo || salvo.position < PROGRESS_MIN) return;
+    if (duration && duration - salvo.position < PROGRESS_FIM) return;
+    try {
+      aguardandoSalto = true;
+      retomado = salvo.position;
+      video.currentTime = salvo.position;
+      ultimo.position = salvo.position;
+      toast(`Retomando de ${formatClock(salvo.position)}.`);
+    } catch { /* o stream ainda nao aceitou o salto */ }
+  });
+
+  video.addEventListener('seeked', () => {
+    aguardandoSalto = false;
+    if (Number.isFinite(video.currentTime)) ultimo.position = video.currentTime;
+  });
+
+  // Rede de seguranca: se o salto nao avisou que terminou, a reproducao
+  // comecada mostra que a posicao ja vale.
+  video.addEventListener('playing', () => {
+    aguardandoSalto = false;
+  });
+
+  video.addEventListener('timeupdate', () => {
+    const position = video.currentTime;
+    if (!Number.isFinite(position)) return;
+    // O salto da retomada ainda esta em andamento: a posicao reportada e a
+    // antiga. Espera ele terminar para nao gravar (e apagar) o progresso.
+    if (aguardandoSalto) {
+      if (video.seeking || position < retomado) return;
+      aguardandoSalto = false;
+    }
+    ultimo.position = position;
+    if (Number.isFinite(video.duration)) ultimo.duration = video.duration;
+    const agora = Date.now();
+    if (agora - ultimaGravacao < PROGRESS_INTERVAL) return;
+    ultimaGravacao = agora;
+    salvar();
+  });
+
+  video.addEventListener('pause', () => {
+    if (!video.ended) salvar();
+  });
+
+  video.addEventListener('ended', () => {
+    forgetProgress(channel.url);
+  });
+}
+
+let toastTimer = null;
+function toast(message, kind = 'info') {
+  els.toast.textContent = message;
+  els.toast.dataset.kind = kind;
+  els.toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { els.toast.hidden = true; }, kind === 'error' ? 7000 : 3500);
+}
+
+function setStatus(message, kind = 'info') {
+  // Sem banner de status: a informacao visual vai para o toast e o texto
+  // continua anunciado para leitores de tela.
+  els.liveStatus.textContent = message || '';
+  if (!message) {
+    els.toast.hidden = true;
+    return;
+  }
+  toast(message, kind === 'error' ? 'error' : kind === 'ok' ? 'ok' : 'info');
+}
+
+function initials(name) {
+  const words = String(name).trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return 'TV';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+}
+
+function formatRange(start, stop) {
+  if (!start) return '';
+  const from = timeFmt.format(new Date(start));
+  if (!stop) return from;
+  return `${from} - ${timeFmt.format(new Date(stop))}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* player                                                              */
+/* ------------------------------------------------------------------ */
+
+const player = new StreamPlayer(els.video, {
+  onStatus: (message) => {
+    els.nowStatus.textContent = message || '';
+    els.overlay.hidden = !message;
+    if (message) els.overlayText.textContent = message;
+  },
+  onError: (message) => {
+    els.nowStatus.textContent = message;
+    els.overlay.hidden = false;
+    els.overlayText.textContent = message;
+    toast(message, 'error');
+  },
+  onVolume: (volume, muted) => {
+    writeStored(STORE.volume, volume);
+    writeStored(STORE.muted, muted);
+  },
+  onVideoSwap: (video) => {
+    // O player troca o <video> a cada playback (estado limpo).
+    els.video = video;
+    // "Continue Assistindo": o elemento novo e quem passa a reportar a
+    // posicao do VOD (o canal que entra ja foi deixado pelo playChannel).
+    bindProgressEvents(video, pendingPlayback);
+    pendingPlayback = null;
+    // Tela cheia do navegador: so o playback (o <video>) ocupa a tela — o
+    // site continua como esta. O pedido sai aqui, no mesmo gesto do clique
+    // (o elemento trocado e o novo — o antigo saiu da tela).
+    if (pendingFullscreen) {
+      pendingFullscreen = false;
+      video.requestFullscreen?.().catch(() => {});
+    }
+  },
+});
+
+/* ------------------------------------------------------------------ */
+/* playlist                                                            */
+/* ------------------------------------------------------------------ */
+
+/** Poller de progresso: um por carregamento (o anterior e descartado). */
+let playlistPoller = null;
+
+/**
+ * Categorias por tipo, como o servidor devolveu.
+ *
+ * O servidor organiza as categorias pela API do provedor (Xtream) e
+ * entrega uma lista por tipo de conteudo. Se a resposta vier sem
+ * `categories` (servidor antigo), o app reconstrue a lista a partir dos
+ * grupos da playlist — cada grupo vira uma categoria do tipo em que ele
+ * tem itens.
+ *
+ * @param {object} data resumo da playlist
+ * @returns {{live: object[], movie: object[], series: object[]}}
+ */
+function normalizeCategories(data) {
+  const raw = data.categories || {};
+  const out = { live: [], movie: [], series: [] };
+  for (const kind of Object.keys(KINDS)) {
+    const list = Array.isArray(raw[kind]) ? raw[kind] : [];
+    out[kind] = list
+      .map((cat) => ({
+        key: String(cat.key || ''),
+        label: String(cat.label || ''),
+        count: Number(cat.count) || 0,
+        depth: Number(cat.depth) || 0,
+        source: cat.source || 'playlist',
+        // Categoria adulta: trancada ate o PIN do controle dos pais.
+        locked: cat.locked === true,
+      }))
+      .filter((cat) => cat.key);
+    if (out[kind].length) continue;
+    // Sem lista por tipo: usa os grupos da playlist (o servidor organizou
+    // os grupos por tipo tambem, mas sem a chave "tipo:...").
+    const groups = Array.isArray(data.groups) ? data.groups : [];
+    out[kind] = groups
+      .filter((group) => group.types && group.types[kind])
+      .map((group) => ({
+        key: String(group.key || ''),
+        label: String(group.label || group.key || ''),
+        count: group.types[kind],
+        depth: 0,
+        source: 'playlist',
+        locked: group.locked === true,
+      }))
+      .filter((cat) => cat.key);
+  }
+  return out;
+}
+
+/**
+ * Estado da carga da playlist, usado pela tela inicial para mostrar o que
+ * esta acontecendo: o arquivo tem ~76 MB e leva alguns segundos. Sem esse
+ * feedback a tela inicial parece travada.
+ */
+let playlistLoading = false;
+let playlistErro = '';
+
+function stopPlaylistPoller() {
+  if (playlistPoller) {
+    clearInterval(playlistPoller);
+    playlistPoller = null;
+  }
+}
+
+/**
+ * Carrega a playlist do provedor.
+ * @returns {Promise<boolean>} true quando deu certo (o app usa para
+ * repetir a carga sozinha quando o provedor falha na hora de abrir).
+ */
+async function loadPlaylist(url, refresh = false) {
+  if (!url) {
+    toast('Informe a URL da playlist M3U.', 'error');
+    return false;
+  }
+  playlistLoading = true;
+  playlistErro = '';
+  updateHome();
+  setStatus('Conectando ao provedor de IPTV...', 'loading');
+
+  // Um carregamento anterior ainda pode estar no ar: o poller antigo
+  // continua rodando e atualiza a mensagem de status sozinho.
+  stopPlaylistPoller();
+  playlistPoller = setInterval(async () => {
+    try {
+      const status = await api.status(url);
+      if (status && status.message && status.state !== 'ready') setStatus(status.message, 'loading');
+    } catch { /* ignora falha de polling */ }
+  }, 700);
+
+  try {
+    const data = await api.playlist(url, refresh, adultBlockOn());
+    stopPlaylistPoller();
+    playlistLoading = false;
+    state.groups = data.groups || [];
+    state.categories = normalizeCategories(data);
+    state.categoriesSource = data.categoriesSource || state.categoriesSource;
+    state.total = data.total;
+    state.typeCounts = data.typeCounts || state.typeCounts;
+    writeStored(STORE.playlist, url);
+    // Carregar a playlist de fato cancela o "esquecido": o app pode voltar
+    // a usar o padrao do servidor.
+    removeStored(STORE.playlistIgnorado);
+    // Os favoritos pertencem a uma playlist: trocar de provedor troca a lista.
+    applyFavoritesScope(url);
+    // O mesmo vale para o progresso ("Continue Assistindo").
+    applyProgressScope(url);
+    // E para o historico de canais vistos ("Visto Recentemente").
+    applyRecentScope(url);
+
+    // Conserva o contexto do usuario (aba de biblioteca, favoritos, busca):
+    // so recua a categoria quando ela nao existe na aba ativa.
+    const groupAtivo = (state.categories[state.kind] || []).find((c) => c.key === state.group);
+    if (!KINDS[state.kind]) {
+      state.kind = 'live';
+      syncKindTabs();
+    } else if (state.group && !groupAtivo) {
+      state.group = null;
+    }
+    // A aba Canais abre na primeira categoria do provedor; Filmes/Series
+    // abrem em "Continue Assistindo".
+    if (!state.group && state.kind === 'live') {
+      state.group = primeiraCategoria('live')?.key || null;
+    }
+
+    renderGroups();
+    const totalCategorias = Object.keys(KINDS)
+      .reduce((soma, kind) => soma + state.categories[kind].length, 0);
+    const fonte = state.categoriesSource[state.kind] === 'xtream' ? ' (API do provedor)' : '';
+    setStatus(
+      `Playlist carregada: ${data.total.toLocaleString('pt-BR')} itens em ${totalCategorias} categorias${fonte} ` +
+      `(download ${(data.bytes / 1024 / 1024).toFixed(0)} MB em ${(data.fetchMs / 1000).toFixed(1)}s, ` +
+      `indexação ${(data.parseMs / 1000).toFixed(1)}s) — ` +
+      `${data.typeCounts.live.toLocaleString('pt-BR')} canais, ` +
+      `${data.typeCounts.movie.toLocaleString('pt-BR')} filmes e ` +
+      `${data.typeCounts.series.toLocaleString('pt-BR')} episódios.`,
+      'ok',
+    );
+
+    await loadChannels({ reset: true });
+    await restoreLastChannel();
+    updateHome();
+    // A playlist mudou: a validade exibida no rodape precisa ser refeita.
+    updateAccountInfo({ force: true });
+    return true;
+  } catch (error) {
+    stopPlaylistPoller();
+    playlistLoading = false;
+    playlistErro = error.message;
+    setStatus(error.message, 'error');
+    // A tela inicial precisa saber que a carga falhou (o aviso fica la).
+    updateHome();
+    // A URL nao e salva em caso de falha (so em caso de sucesso): a
+    // proxima abertura do app tenta a carga de novo.
+    return false;
+  }
+}
+
+/** Tag usada por navegacao explicita para pular o auto-restore do ultimo canal. */
+let skipNextRestore = false;
+
+/**
+ * Restaura o ultimo canal assistido: seleciona apenas (titulo, lista, EPG),
+ * sem abrir a stream. Abrir automaticamente gastaria uma conexao do provedor
+ * (que limita conexoes simultaneas) antes de qualquer intencao do usuario.
+ */
+async function restoreLastChannel() {
+  if (skipNextRestore) {
+    skipNextRestore = false;
+    return;
+  }
+  if (readStored(STORE.restore, 'select') === 'off') return;
+  const lastId = readStored(STORE.lastChannel, null);
+  if (!lastId) return;
+  try {
+    const data = await api.channels({ id: lastId, safe: adultBlockOn() });
+    if (data.items && data.items.length) {
+      const channel = data.items[0];
+      // Garante que o contexto (aba + categorias) corresponda ao item.
+      if (KINDS[channel.type]) {
+        state.kind = channel.type;
+        // Canais abre na primeira categoria do provedor; as abas de VOD
+        // abrem em "Continue Assistindo".
+        state.group = channel.type === 'live' ? (primeiraCategoria('live')?.key || null) : null;
+        state.continueOnly = channel.type !== 'live';
+        state.recentOnly = false;
+        syncKindTabs();
+        renderGroups();
+        await loadChannels({ reset: true });
+      }
+      selectChannel(channel);
+      els.nowStatus.textContent = 'Último canal assistido — clique para assistir.';
+    }
+  } catch { /* ignora */ }
+}
+
+/** Ao trocar de playlist por acao explicita, zera o contexto da lista. */
+function beginFreshLoad() {
+  state.kind = 'live';
+  state.group = null;
+  state.favoritesOnly = false;
+  state.continueOnly = false;
+  state.recentOnly = false;
+  state.query = '';
+  els.search.value = '';
+  syncKindTabs();
+}
+
+/* ------------------------------------------------------------------ */
+/* biblioteca (canais / filmes / series)                                */
+/* ------------------------------------------------------------------ */
+
+/** Sincroniza o visual das abas de biblioteca com o estado. */
+function syncKindTabs() {
+  for (const button of els.libTabs) {
+    const active = button.dataset.kind === state.kind;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-selected', String(active));
+  }
+  updateSearchPlaceholder();
+}
+
+/**
+ * O que o campo de busca procura.
+ *
+ * A busca olha a aba inteira (todos os canais, todos os filmes, todas as
+ * series), independente da categoria escolhida — o placeholder diz isso
+ * enquanto a busca esta ativa.
+ */
+function updateSearchPlaceholder() {
+  const escopo = { live: 'canais', movie: 'filmes', series: 'séries' }[state.kind] || 'conteúdo';
+  els.search.placeholder = state.query ? `Buscar em todos os ${escopo}` : 'Buscar';
+}
+
+/** O usuario entrou na aba Canais: o canal deve comecar a tocar. */
+let liveAutoplayPending = false;
+
+/**
+ * Primeira categoria de uma biblioteca (a que a aba abre por padrao).
+ *
+ * @param {string} [kind] biblioteca (live, movie, series)
+ * @returns {object|null} a categoria ou null quando a biblioteca nao tem nenhuma
+ */
+function primeiraCategoria(kind = state.kind) {
+  const lista = state.categories[kind] || [];
+  return lista.length ? lista[0] : null;
+}
+
+/**
+ * Abre a aba Canais: primeira categoria do provedor e primeiro canal.
+ *
+ * Toda entrada na aba de TV ao vivo comeca pela primeira categoria — a lista
+ * ja aparece preenchida — e pelo primeiro canal dela, que comeca a tocar.
+ * Antes a aba abria vazia, esperando o usuario escolher uma categoria.
+ */
+function abrirCanais() {
+  if (state.kind !== 'live') return;
+  const primeira = primeiraCategoria('live');
+  state.group = primeira ? primeira.key : null;
+  state.favoritesOnly = false;
+  state.continueOnly = false;
+  state.recentOnly = false;
+  // O primeiro canal da lista assume assim que ela aparece.
+  liveAutoplayPending = true;
+  renderGroups();
+  loadChannels({ reset: true });
+}
+
+function setKind(kind) {
+  if (!KINDS[kind]) return;
+  // Entrar na aba Canais e intencao de assistir: o canal comeca a tocar.
+  if (kind === 'live') liveAutoplayPending = true;
+  if (state.kind === kind) {
+    // Ja estamos nesta aba: reabre na primeira categoria, com o primeiro
+    // canal tocando.
+    if (kind === 'live') {
+      abrirCanais();
+    } else {
+      maybeStartLivePlayback();
+    }
+    return;
+  }
+  state.kind = kind;
+  // Canais abre na primeira categoria do provedor; Filmes/Series abrem em
+  // "Continue Assistindo" (o que o usuario parou de assistir).
+  state.group = kind === 'live' ? (primeiraCategoria('live')?.key || null) : null;
+  state.favoritesOnly = false;
+  state.continueOnly = isVodKind(kind);
+  state.recentOnly = false;
+  state.vodContexto = null;
+  syncKindTabs();
+  renderGroups();
+  applyKindLayout();
+  loadChannels({ reset: true });
+}
+
+/* ------------------------------------------------------------------ */
+/* autoplay ao entrar na aba "Canais"                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Comeca a reproducao do primeiro canal da lista da aba Canais.
+ *
+ * A aba abre na primeira categoria do provedor; o primeiro canal dela e o
+ * que comeca a tocar. Entrar na aba e uma intencao explicita do usuario,
+ * entao o navegador libera o play com audio (o clique na aba conta como
+ * gesto).
+ */
+async function startLivePlayback() {
+  if (state.kind !== 'live') return;
+  // O primeiro canal da lista (a primeira categoria) assume.
+  const row = els.channels.querySelector('.channel');
+  if (!row) return;
+  let channel = null;
+  try {
+    const data = await api.channels({ id: row.dataset.id, safe: adultBlockOn() });
+    channel = (data.items && data.items[0]) || null;
+  } catch { /* lista indisponivel */ }
+  // O usuario pode ter trocado de aba durante a consulta.
+  if (!channel || state.kind !== 'live') return;
+  // Ja tocando este mesmo canal: nao reinicia a stream.
+  if (player.currentChannel && state.current && state.current.id === channel.id) return;
+  playChannel(channel);
+}
+
+/**
+ * Consome o pedido de autoplay assim que a lista de canais aparece.
+ * Sem lista na tela, o pedido fica pendente ate a proxima carga.
+ */
+function maybeStartLivePlayback() {
+  if (state.kind !== 'live') return;
+  if (!els.channels.children.length) return;
+  // So com a biblioteca visivel: se o usuario saiu para a tela inicial ou
+  // para as configuracoes enquanto a playlist carregava, o autoplay espera.
+  if (els.mainUi.hidden || els.mainLayout.hidden) return;
+  // Entrou na aba Canais: comeca a tocar. Depois de escolher uma categoria,
+  // tambem: se nada estiver tocando, o primeiro canal da lista assume.
+  const entrando = liveAutoplayPending;
+  if (!entrando && player.currentChannel) return;
+  liveAutoplayPending = false;
+  // Entrando na aba: o primeiro canal da primeira categoria assume.
+  // Escolhendo uma categoria: tambem o primeiro canal da lista.
+  startLivePlayback();
+}
+
+/* ------------------------------------------------------------------ */
+/* catalogo de VOD (filmes / series)                                   */
+/* ------------------------------------------------------------------ */
+
+/** A aba ativa e de VOD (filmes ou series)? */
+function isVodKind(kind = state.kind) {
+  return kind === 'movie' || kind === 'series';
+}
+
+/**
+ * Aplica o layout da aba ativa.
+ *
+ * Em Filmes/Series o conteudo e um catalogo de capas: o player (stage) e a
+ * lista de linhas saem da tela. Ao escolher um item, o player volta em tela
+ * cheia (classe "playing") e o botao "← Catalogo" devolve a navegacao.
+ */
+function applyKindLayout() {
+  closeVodDetail();
+  const vod = isVodKind();
+  els.mainLayout.classList.toggle('vod', vod);
+  // Saindo do player em tela cheia: encerra o stream. Sem isso o video
+  // continuaria consumindo a conexao do provedor com a tela trocada.
+  if (els.mainLayout.classList.contains('playing')) stopPlayback('Playback parado.');
+  // Saindo da aba Canais para um catalogo de VOD: a transmissao ao vivo
+  // tambem para (o catalogo ocupa a tela e o provedor limita conexoes
+  // simultaneas).
+  if (isVodKind() && player.currentChannel) stopPlayback('Playback parado.');
+  els.mainLayout.classList.remove('playing');
+  els.stageBar.hidden = true;
+  els.channels.hidden = vod;
+  els.catalog.hidden = !vod;
+  // A grade do catalogo ganha largura junto com a aba: recalcula as colunas
+  // (no maximo 10 cartoes por linha).
+  syncVodColumns(els.catalog, VOD_MIN_CARD);
+  // No proximo quadro a area ja tem a largura definitiva: uma aba em segundo
+  // plano so calcula o layout quando volta para a frente.
+  requestAnimationFrame(() => syncVodColumns(els.catalog, VOD_MIN_CARD));
+}
+
+/** Entra no modo player de VOD (o catalogo cede lugar ao video). */
+function enterVodPlayer() {
+  if (!isVodKind()) return;
+  els.mainLayout.classList.add('playing');
+  els.stageBar.hidden = false;
+  // O botao de voltar devolve para a pagina de detalhes do item (quando o
+  // playback veio de la) ou para o catalogo.
+  const temDetalhes = Boolean(state.vodContexto);
+  els.backCatalog.textContent = temDetalhes ? '← Detalhes' : '← Catálogo';
+  els.backCatalog.title = temDetalhes ? 'Voltar para a página de detalhes' : 'Voltar ao catálogo';
+}
+
+/**
+ * Volta do player de VOD para a pagina de detalhes do item.
+ *
+ * O destino padrao do "voltar" e a pagina de informacoes do filme/serie
+ * (de la o usuario escolhe outro episodio ou volta ao catalogo). Sem
+ * contexto — playback vindo da busca, por exemplo — volta ao catalogo.
+ */
+function voltarParaDetalhes() {
+  const contexto = state.vodContexto;
+  leaveVodPlayer();
+  if (!contexto) {
+    toast('De volta ao catálogo.');
+    return;
+  }
+  // Ja esta na pagina de detalhes: nao abre de novo.
+  if (state.vodDetail.aberto && state.vodDetail.id === contexto.id) return;
+  openVodDetail(contexto);
+}
+
+/** Volta do player de VOD para o catalogo (encerra a reproducao). */
+function leaveVodPlayer() {
+  if (!els.mainLayout.classList.contains('playing')) return;
+  els.mainLayout.classList.remove('playing');
+  els.stageBar.hidden = true;
+  stopPlayback('Playback parado.');
+}
+
+/**
+ * O palco so mostra conteudo quando ha algo selecionado.
+ *
+ * Sem escolha, a coluna do player fica realmente vazia (sem o video, sem o
+ * aviso "Nenhum canal selecionado" e sem o painel de Programacao).
+ */
+function updateStageState() {
+  els.stage.classList.toggle('vazia', !state.current);
+}
+
+/* ------------------------------------------------------------------ */
+/* grade do catalogo: no maximo 10 cartoes por linha                    */
+/* ------------------------------------------------------------------ */
+
+/** Teto de cartoes por linha no catalogo de filmes/series. */
+const VOD_MAX_COLS = 10;
+/** Largura minima de um cartao no catalogo (abaixo disso a linha aperta). */
+const VOD_MIN_CARD = 132;
+/** Espacamento entre cartoes (o mesmo do CSS). */
+const VOD_GAP = 14;
+
+/**
+ * Publica quantos cartoes cabem por linha no catalogo.
+ *
+ * O teto e 10 cartoes por linha; em telas estreitas o numero de colunas cai
+ * para a capa continuar legivel. Como as colunas dividem a largura em partes
+ * iguais, todas as linhas ficam do mesmo tamanho (so a ultima fica
+ * incompleta) — nada "pula" de linha no meio da grade.
+ *
+ * @param {HTMLElement} container grade que recebe o valor
+ * @param {number} minCard largura minima de um cartao (0 = sem minimo)
+ * @param {number} maxCols teto de cartoes por linha
+ */
+function syncVodColumns(container, minCard, maxCols = VOD_MAX_COLS) {
+  if (!container) return;
+  const styles = getComputedStyle(container);
+  const width = container.clientWidth
+    - (parseFloat(styles.paddingLeft) || 0)
+    - (parseFloat(styles.paddingRight) || 0);
+  // Container escondido (display:none): a largura e 0 e nao da para calcular.
+  // O ResizeObserver chama de novo quando ele aparece na tela.
+  if (!(width > 0)) return;
+  const cols = Math.max(1, Math.min(
+    maxCols,
+    Math.floor((width + VOD_GAP) / (minCard + VOD_GAP)),
+  ));
+  const value = String(cols);
+  if (container.style.getPropertyValue('--vod-cols') === value) return;
+  container.style.setProperty('--vod-cols', value);
+}
+
+/**
+ * Recalcula as colunas quando a area do catalogo muda de tamanho: janela
+ * redimensionada, aba trocada, pagina de busca aberta.
+ */
+function watchVodColumns() {
+  syncVodColumns(els.catalog, VOD_MIN_CARD);
+  // A pagina de busca mostra uma linha de 10 filmes e uma de 10 series: as
+  // grades sempre tem 10 colunas (sem largura minima, senao os 10 cartoes
+  // quebrariam em duas linhas).
+  syncVodColumns(els.vodMovies, 0, VOD_SEARCH_ROW);
+  syncVodColumns(els.vodSeries, 0, VOD_SEARCH_ROW);
+}
+
+function startVodColumnWatcher() {
+  watchVodColumns();
+  // Redimensionar a janela e voltar para a aba tambem mudam a largura da
+  // area do catalogo.
+  window.addEventListener('resize', watchVodColumns);
+  document.addEventListener('visibilitychange', watchVodColumns);
+  if (typeof ResizeObserver === 'undefined') return;
+  const observer = new ResizeObserver(watchVodColumns);
+  observer.observe(els.catalog);
+  observer.observe(els.vodMovies);
+  observer.observe(els.vodSeries);
+}
+
+/* ------------------------------------------------------------------ */
+/* telas (inicial / biblioteca / configuracoes)                         */
+/* ------------------------------------------------------------------ */
+
+let previousView = 'main';
+
+/**
+ * Encerra o playback e libera a conexao com o provedor.
+ *
+ * Sem isso, voltar para a tela inicial deixava o stream MPEG-TS/HLS rodando
+ * em segundo plano (o <video> some da tela, mas continua consumindo dados e
+ * ocupando uma das poucas conexoes simultaneas do provedor) — a proxima
+ * transmissao entao sofria com "conexao recusada".
+ */
+function stopPlayback(message = 'Playback parado.') {
+  if (!player.currentChannel) return;
+  player.stop();
+  els.nowStatus.textContent = message;
+  els.overlay.hidden = true;
+  els.overlayText.textContent = message;
+}
+
+/** Exibe uma das telas: 'home' (inicial), 'main' (biblioteca), 'settings', 'playlists', 'search'. */
+function showView(view) {
+  const atHome = view === 'home';
+  const atSettings = view === 'settings';
+  const atSearch = view === 'search';
+  const atPlaylists = view === 'playlists';
+  els.home.hidden = !atHome;
+  els.mainUi.hidden = atHome || atSearch;
+  els.mainLayout.hidden = atSettings || atPlaylists;
+  els.settingsPage.hidden = !atSettings;
+  els.playlistsPage.hidden = !atPlaylists;
+  els.searchPage.hidden = !atSearch;
+  // As abas de biblioteca moram na barra do topo, que e compartilhada com a
+  // pagina de Playlists: la elas continuam no topo (e levam para a biblioteca
+  // quando o usuario escolhe uma). Na pagina de Configuracoes elas nao fariam
+  // sentido, porque nao ha biblioteca em cena.
+  els.libraryTabs.hidden = atSettings;
+  document.body.classList.toggle('at-home', atHome);
+  // A tela inicial, a de Configuracoes, a de Playlists e a de busca escondem o
+  // player: o stream ficaria rodando em segundo plano, gastando a conexao do
+  // provedor.
+  if (atHome || atSettings || atSearch || atPlaylists) stopPlayback();
+  // Voltando da tela inicial/de busca: o player de VOD em tela cheia cede
+  // lugar de novo ao catalogo (o catalogo e o estado padrao das abas VOD).
+  if (view === 'main') {
+    els.mainLayout.classList.remove('playing');
+    els.stageBar.hidden = true;
+    applyKindLayout();
+  }
+  if (atHome) {
+    updateHome();
+    updateAccountInfo();
+    // Quem veio do botao "Inicio" deixou o foco num botao que sumiu da tela:
+    // sem devolver o foco ao launcher, o teclado fica sem alvo.
+    focarLauncherInicial();
+  }
+  if (atSettings) renderSettings();
+  if (atPlaylists) renderPlaylists();
+}
+
+function currentView() {
+  if (!els.settingsPage.hidden) return 'settings';
+  if (!els.playlistsPage.hidden) return 'playlists';
+  if (!els.searchPage.hidden) return 'search';
+  if (!els.mainUi.hidden) return 'main';
+  return 'home';
+}
+
+function timeFmtLong(date) {
+  return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(date);
+}
+
+/** Formata "terca-feira, 3 de novembro" com maiuscula apenas na iniciale. */
+function diaExtensao(date) {
+  const texto = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+/** Atualiza relogio e o estado da tela inicial. */
+function updateHome() {
+  const now = new Date();
+  els.homeClock.textContent = timeFmtLong(now);
+  els.homeDate.textContent = diaExtensao(now);
+
+  const counts = state.typeCounts;
+  const loaded = state.groups.length > 0 || counts.live + counts.movie + counts.series > 0;
+
+  // O launcher mostra o que esta acontecendo. Antes ele dizia "Playlist
+  // salva — entre por uma biblioteca para carrega-la", o que era falso: a
+  // carga acontece sozinha, em segundo plano.
+  if (loaded) {
+    els.homeStats.hidden = true;
+    return;
+  }
+
+  els.homeStats.hidden = false;
+  if (playlistLoading) {
+    els.homeStats.dataset.kind = 'loading';
+    els.homeHintText.textContent = 'Carregando playlist…';
+  } else if (playlistErro) {
+    els.homeStats.dataset.kind = 'error';
+    els.homeHintText.textContent = 'Não foi possível carregar a playlist. Abra Configurações para tentar de novo.';
+  } else if (readStored(STORE.playlist, '')) {
+    // A playlist salva so e carregada quando o usuario entra numa biblioteca
+    // (ver openLibrary): a tela inicial avisa isso em vez de prometer uma
+    // carga que nao esta acontecendo.
+    els.homeStats.dataset.kind = '';
+    els.homeHintText.textContent = 'Playlist salva — toque em uma biblioteca para carregar.';
+  } else {
+    els.homeStats.dataset.kind = '';
+    els.homeHintText.textContent = 'Nenhuma playlist carregada. Abra Configurações para adicionar a sua.';
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* validade da playlist (rodape da tela inicial)                       */
+/* ------------------------------------------------------------------ */
+
+/** Dados da conta do provedor (validade, estado, conexoes). */
+let accountInfo = null;
+/** Momento da ultima consulta: a validade nao muda a cada minuto. */
+let accountFetchedAt = 0;
+const ACCOUNT_REFRESH = 5 * 60 * 1000;
+
+/**
+ * Busca a validade da playlist e escreve no rodape da tela inicial.
+ *
+ * O servidor consulta `user_info` do provedor (Xtream), que traz a data de
+ * expiracao da assinatura. Quando o provedor nao informa expiracao, o
+ * rodape avisa que a playlist nao tem data de vencimento.
+ */
+async function updateAccountInfo({ force = false } = {}) {
+  if (!els.homeFoot) return;
+  if (!force && accountFetchedAt && Date.now() - accountFetchedAt < ACCOUNT_REFRESH) {
+    renderAccountInfo();
+    return;
+  }
+  accountFetchedAt = Date.now();
+  try {
+    accountInfo = await api.account(readStored(STORE.playlist, ''));
+  } catch {
+    accountInfo = null;
+  }
+  renderAccountInfo();
+}
+
+/** Status do provedor em ingles -> rotulo em portugues. */
+const ACCOUNT_STATUS = {
+  active: 'Ativa',
+  expired: 'Expirada',
+  disabled: 'Desativada',
+  trial: 'Teste',
+  unauthorized: 'Sem acesso',
+};
+
+/** Escreve a validade no rodape da tela inicial. */
+function renderAccountInfo() {
+  if (!els.homeFoot) return;
+  els.homeFoot.replaceChildren();
+  if (!accountInfo || !accountInfo.ok) {
+    els.homeFoot.hidden = true;
+    return;
+  }
+  els.homeFoot.hidden = false;
+
+  const badge = document.createElement('span');
+  badge.className = 'foot-badge';
+  const texto = document.createElement('span');
+
+  const expira = accountInfo.expiresAt ? new Date(accountInfo.expiresAt) : null;
+  if (expira && !Number.isNaN(expira.getTime())) {
+    const data = expira.toLocaleDateString('pt-BR');
+    const dias = Math.ceil((expira.getTime() - Date.now()) / 86_400_000);
+    if (dias < 0) {
+      badge.textContent = 'Expirada';
+      texto.textContent = `A playlist expirou em ${data}.`;
+    } else {
+      badge.textContent = 'Validade';
+      texto.textContent = `A playlist expira em ${data} (${dias} ${dias === 1 ? 'dia' : 'dias'}).`;
+    }
+  } else {
+    const status = String(accountInfo.status || '').toLowerCase();
+    badge.textContent = ACCOUNT_STATUS[status] || (accountInfo.status || 'Ativa');
+    texto.textContent = 'Sem data de expiração.';
+  }
+  els.homeFoot.append(badge, texto);
+}
+
+/** Entra na area pelo tipo de biblioteca; carrega a playlist salva se puder. */
+function enterApp(kind) {
+  // O clique da tela inicial e uma intencao explicita: restaura o "ultimo
+  // canal" apenas quando o usuario simplesmente recarregou a pagina.
+  skipNextRestore = true;
+  showView('main');
+  if (KINDS[kind] && state.kind !== kind) {
+    setKind(kind);
+  } else if (kind === 'live') {
+    // Ja estava na aba Canais: abre na primeira categoria, com o primeiro
+    // canal tocando.
+    abrirCanais();
+  }
+  if (!state.groups.length) {
+    const stored = readStored(STORE.playlist, '');
+    if (stored) loadPlaylist(stored);
+  }
+}
+
+function openSettingsView() {
+  // Recorda a tela de origem para o "Fechar"/Esc retornarem a ela.
+  const here = currentView();
+  if (here !== 'settings') previousView = here;
+  showView('settings');
+}
+
+els.home.querySelectorAll('.home-btn').forEach((button) => {
+  button.addEventListener('click', () => {
+    if (button.dataset.action === 'settings') openSettingsView();
+    else if (button.dataset.action === 'playlists') openPlaylistsView();
+    else if (KINDS[button.dataset.kind]) enterApp(button.dataset.kind);
+  });
+});
+
+els.homeSearch.addEventListener('click', () => {
+  openSearchPage();
+});
+
+els.homeRefresh.addEventListener('click', () => {
+  const stored = readStored(STORE.playlist, '');
+  if (!stored) {
+    toast('Nenhuma playlist salva para recarregar.', 'error');
+    return;
+  }
+  skipNextRestore = true;
+  showView('main');
+  loadPlaylist(stored, true);
+});
+
+els.backHome.addEventListener('click', () => showView('home'));
+
+/* ------------------------------------------------------------------ */
+/* pagina de busca de filmes e series                                   */
+/* ------------------------------------------------------------------ */
+
+const VOD_LIMIT = 24;
+/** A pagina de busca mostra uma linha so: 10 filmes e 10 series. */
+const VOD_SEARCH_ROW = 10;
+
+/**
+ * Titulo "limpo" de um item de VOD.
+ *
+ * As series vem como "Nome da serie (2026) S01E08" (um item por episodio) e
+ * os filmes repetem o mesmo titulo com tags como "[L]" (legendado). Limpar o
+ * texto deixa o cartao mais legivel e permite agrupar episodios do mesmo
+ * programa em um unico cartao.
+ */
+function cleanVodTitle(name) {
+  return String(name)
+    .replace(/\s*S\d{1,3}E\d{1,3}\b/gi, '')   // codigo do episodio
+    .replace(/\s*\[[^\]]*\]/g, '')           // tags [L], [D], [4K]...
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+/** Cria o bloco de iniciais usado quando o item nao tem poster. */
+function vodInitials(name) {
+  const span = document.createElement('span');
+  span.className = 'vod-initials';
+  span.textContent = initials(name);
+  return span;
+}
+
+/**
+ * Desenha os cartoes (poster + titulo) de uma linha de resultados.
+ *
+ * @param {HTMLElement} container onde os cartoes sao inseridos
+ * @param {Array} items itens vindos da API
+ * @param {boolean} semLogo sem logo no cartao (series: a capa chega depois,
+ *   resolvida pelo servidor — o logo da playlist vem trocado)
+ * @param {number} limite quantos cartoes desenhar (a pagina de busca mostra
+ *   uma linha so: 10 filmes e 10 series)
+ * @returns {number} quantos cartoes foram desenhados
+ */
+function renderVodCards(container, items, semLogo = false, limite = VOD_LIMIT) {
+  container.innerHTML = '';
+  const seen = new Set();
+  const chosen = [];
+
+  for (const item of items) {
+    const title = cleanVodTitle(item.name) || item.name;
+    const key = title.toLowerCase();
+    // Episodios da mesma serie (e o mesmo filme com tags diferentes) viram
+    // um unico cartao.
+    if (seen.has(key)) continue;
+    seen.add(key);
+    chosen.push({ item, title });
+    if (chosen.length >= limite) break;
+  }
+
+  // Alguns provedores reutilizam a mesma imagem em obras diferentes. Quando a
+  // mesma capa aparece em 3+ cartoes ela e um placeholder: nesse caso o poster
+  // vira um bloco com as iniciais do titulo (evita dezenas de capas iguais).
+  const logoCount = new Map();
+  for (const entry of chosen) {
+    if (!entry.item.logo) continue;
+    logoCount.set(entry.item.logo, (logoCount.get(entry.item.logo) || 0) + 1);
+  }
+
+  for (const { item, title } of chosen) {
+    const logo = semLogo ? '' : item.logo;
+    const placeholder = logo && logoCount.get(logo) >= 3;
+
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'vod-card';
+    card.dataset.id = item.id;
+    card.dataset.type = item.type || 'movie';
+    card.title = item.name;
+
+    const poster = document.createElement('span');
+    poster.className = 'vod-poster';
+    // As iniciais ficam atras da capa (veja buildVodCard): o cartao nunca
+    // fica vazio enquanto a imagem nao chega.
+    poster.appendChild(vodInitials(item.name));
+    if (logo && !placeholder) {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      // Sem o Referer: alguns hosts de imagem recusam o hotlink.
+      img.referrerPolicy = 'no-referrer';
+      img.src = posterUrl(logo);
+      img.addEventListener('error', () => img.remove());
+      poster.appendChild(img);
+    }
+
+    const label = document.createElement('span');
+    label.className = 'vod-title';
+    label.textContent = title;
+
+    card.append(poster, label);
+    card.addEventListener('click', () => {
+      // Abre o player: volta para a biblioteca e inicia o item escolhido.
+      showView('main');
+      playChannel(item);
+    });
+
+    container.appendChild(card);
+  }
+
+  return chosen.length;
+}
+
+let vodSearchGeneration = 0;
+let vodSearchTimer = null;
+
+/** Busca filmes e series na playlist (a indexacao fica no servidor). */
+async function runVodSearch(query) {
+  const generation = ++vodSearchGeneration;
+  const term = String(query || '').trim();
+
+  els.vodEmpty.hidden = true;
+  els.vodHint.hidden = true;
+
+  try {
+    // Sem termo a API devolve o inicio da playlist: como os episodios de uma
+    // serie ficam juntos, pede-se uma janela maior para variar os cartoes.
+    const seriesLimit = term ? VOD_LIMIT * 4 : 500;
+    const safe = adultBlockOn();
+    const [movies, series] = await Promise.all([
+      api.channels({ group: '__all__', type: 'movie', q: term, offset: 0, limit: VOD_LIMIT * 2, safe }),
+      api.channels({ group: '__all__', type: 'series', q: term, offset: 0, limit: seriesLimit, safe }),
+    ]);
+    // Uma resposta antiga (busca anterior, mais lenta) nao pode pintar a tela.
+    if (generation !== vodSearchGeneration) return;
+
+    const movieCount = renderVodCards(els.vodMovies, movies.items || [], false, VOD_SEARCH_ROW);
+    const seriesCount = renderVodCards(els.vodSeries, series.items || [], true, VOD_SEARCH_ROW);
+    // Capas corretas das series (o logo da playlist vem trocado).
+    if (seriesCount) applySeriesCovers(els.vodSeries);
+
+    els.vodMoviesSection.hidden = movieCount === 0;
+    els.vodSeriesSection.hidden = seriesCount === 0;
+    els.vodEmpty.hidden = movieCount > 0 || seriesCount > 0;
+    // As grades da busca so tem largura depois que as secoes aparecem:
+    // recalcula as colunas (no maximo 10 cartoes por linha).
+    watchVodColumns();
+    if (!movieCount && !seriesCount) {
+      els.vodEmpty.textContent = term
+        ? 'Nenhum filme ou série encontrado.'
+        : 'Nada para mostrar — carregue a playlist em Configurações.';
+    }
+  } catch (error) {
+    if (generation !== vodSearchGeneration) return;
+    els.vodMoviesSection.hidden = true;
+    els.vodSeriesSection.hidden = true;
+    els.vodEmpty.hidden = false;
+    els.vodEmpty.textContent = error.status === 409
+      ? 'Nenhuma playlist carregada no servidor — carregue-a em Configurações.'
+      : error.message;
+  }
+}
+
+/** Abre a pagina de busca (garante a playlist no servidor antes de pesquisar). */
+async function openSearchPage() {
+  // O clique e uma intencao explicita: nao restaura o "ultimo canal".
+  skipNextRestore = true;
+  const from = currentView();
+  if (from !== 'search') previousView = from;
+  showView('search');
+  els.vodSearch.focus();
+  els.vodSearch.select();
+
+  const stored = readStored(STORE.playlist, '');
+  if (!state.groups.length && stored) {
+    await loadPlaylist(stored);
+  }
+  runVodSearch(els.vodSearch.value);
+}
+
+els.vodSearch.addEventListener('input', () => {
+  clearTimeout(vodSearchTimer);
+  vodSearchTimer = setTimeout(() => runVodSearch(els.vodSearch.value), 260);
+});
+
+els.vodSearch.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  clearTimeout(vodSearchTimer);
+  runVodSearch(els.vodSearch.value);
+});
+
+els.searchBack.addEventListener('click', () => {
+  showView(previousView === 'main' ? 'main' : 'home');
+});
+
+/* ------------------------------------------------------------------ */
+/* pagina de configuracoes                                              */
+/* ------------------------------------------------------------------ */
+
+/** Preenche a pagina de configuracoes (volume salvo e filtro parental). */
+function renderSettings() {
+  const stored = readStored(STORE.volume, 1);
+  const volume = typeof stored === 'number' ? stored : 1;
+  // O <video> pode ter sido trocado desde o ultimo save: re-aplica o volume.
+  els.video.volume = volume;
+  // O interruptor do filtro de conteudo adulto.
+  els.adultBlock.checked = adultBlockOn();
+  atualizaInfoParental();
+}
+
+/**
+ * Texto do card "Controle dos pais": o PIN em uso (ou o aviso de que o PIN
+ * padrao ainda nao foi trocado).
+ */
+async function atualizaInfoParental() {
+  try {
+    const info = await api.parental();
+    els.parentalInfo.textContent = info.padrao
+      ? 'PIN padrão (0000) — troque abaixo'
+      : 'PIN personalizado';
+  } catch {
+    els.parentalInfo.textContent = 'PIN das categorias adultas';
+  }
+}
+
+/* --- controles da pagina de configuracoes --- */
+
+/**
+ * Liga/desliga o filtro de conteudo adulto.
+ *
+ * O servidor ja tem o indice da playlist em cache: recarregar a playlist
+ * aqui e' barato (nao baixa os 76 MB de novo) e repinta categorias,
+ * contadores e listas com o filtro valendo.
+ */
+async function alternarFiltroAdulto(ligado) {
+  writeStored(STORE.adultBlock, ligado);
+  toast(ligado ? 'Conteúdo adulto bloqueado.' : 'Conteúdo adulto liberado.');
+  const url = readStored(STORE.playlist, '') || serverPlaylistUrl;
+  if (!url) {
+    renderGroups();
+    await loadChannels({ reset: true });
+    return;
+  }
+  await loadPlaylist(url);
+}
+
+els.adultBlock.addEventListener('change', async () => {
+  await alternarFiltroAdulto(els.adultBlock.checked);
+});
+
+/* ------------------------------------------------------------------ */
+/* controle dos pais (PIN)                                             */
+/* ------------------------------------------------------------------ */
+
+let pinDialog = null; // { promise, resolver }
+
+/**
+ * Pede o PIN do controle dos pais.
+ *
+ * @returns {Promise<boolean>} true quando o PIN foi aceito.
+ */
+function pedirPin() {
+  if (pinDialog) return pinDialog.promise;
+  let resolver = null;
+  const promise = new Promise((resolve) => { resolver = resolve; });
+  pinDialog = { promise, resolver };
+  els.pinInput.value = '';
+  els.pinError.hidden = true;
+  els.pinModal.hidden = false;
+  els.pinInput.focus();
+  return promise;
+}
+
+/** Fecha o dialogo do PIN e resolve a promessa. */
+function fecharDialogoPin(resultado) {
+  if (!pinDialog) return;
+  const { resolver } = pinDialog;
+  pinDialog = null;
+  els.pinModal.hidden = true;
+  els.pinInput.value = '';
+  resolver(resultado);
+}
+
+/** Confere o PIN digitado; se estiver certo, libera o acesso na sessao. */
+async function confirmarPin() {
+  const pin = els.pinInput.value.trim();
+  if (!pin) {
+    els.pinError.textContent = 'Digite o PIN.';
+    els.pinError.hidden = false;
+    return;
+  }
+  try {
+    await api.parentalCheck(pin);
+  } catch (error) {
+    els.pinError.textContent = error.message || 'PIN incorreto.';
+    els.pinError.hidden = false;
+    els.pinInput.select();
+    return;
+  }
+  // O PIN fica so na memoria desta aba: recarregar a pagina tranca tudo.
+  api.setParentalPin(pin);
+  fecharDialogoPin(true);
+  toast('Conteúdo adulto liberado.');
+}
+
+els.pinConfirm.addEventListener('click', () => { confirmarPin(); });
+els.pinCancel.addEventListener('click', () => fecharDialogoPin(false));
+els.pinInput.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  confirmarPin();
+});
+
+/**
+ * Executa uma chamada que pode pedir o PIN.
+ *
+ * O servidor responde 403 com `requiresPin` quando a categoria e' adulta e o
+ * PIN nao foi informado: aqui o app pede a chave e repete a chamada.
+ *
+ * @param {Function} fn chamada da API
+ * @returns {Promise<object>}
+ */
+async function comPin(fn) {
+  try {
+    return await fn();
+  } catch (error) {
+    if (!error.requiresPin) throw error;
+    const liberado = await pedirPin();
+    if (!liberado) throw error;
+    return fn();
+  }
+}
+
+/** Troca o PIN do controle dos pais (o servidor exige o PIN atual). */
+els.parentalForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const atual = els.pinAtual.value.trim();
+  const novo = els.pinNovo.value.trim();
+  const confirma = els.pinConfirma.value.trim();
+  if (!novo || !confirma) {
+    toast('Preencha o novo PIN e a confirmação.', 'error');
+    return;
+  }
+  if (novo !== confirma) {
+    toast('A confirmação não bate com o novo PIN.', 'error');
+    els.pinConfirma.select();
+    return;
+  }
+  try {
+    await api.parentalChangePin(atual, novo);
+  } catch (error) {
+    toast(error.message || 'Não foi possível trocar o PIN.', 'error');
+    return;
+  }
+  // O novo PIN ja' esta' na mao de quem trocou: a sessao fica liberada.
+  api.setParentalPin(novo);
+  els.pinAtual.value = '';
+  els.pinNovo.value = '';
+  els.pinConfirma.value = '';
+  await atualizaInfoParental();
+  toast('PIN do controle dos pais atualizado.');
+});
+
+/* ------------------------------------------------------------------ */
+/* pagina de playlists (varios provedores M3U)                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Playlist padrao do servidor (config.json).
+ *
+ * Ela nao mora na lista do navegador: e a entrada fixa da pagina, sempre
+ * disponivel (e sem credencial no storage).
+ */
+let serverPlaylistUrl = '';
+/** EPG padrao do servidor (config.json). */
+let serverEpgUrl = '';
+
+/**
+ * Id da playlist que esta em edicao na pagina "Playlists" (vazio = nenhuma).
+ *
+ * A edicao acontece na propria linha da lista: o item vira o formulario
+ * (nome + URL) enquanto o usuario edita.
+ */
+let playlistEditando = '';
+
+/** Lista de playlists guardadas no navegador. */
+function readPlaylists() {
+  const lista = readStored(STORE.playlists, []);
+  if (!Array.isArray(lista)) return [];
+  return lista
+    .filter((p) => p && typeof p.url === 'string' && p.url.trim())
+    .map((p) => ({
+      id: String(p.id || p.url),
+      name: String(p.name || '').trim(),
+      url: p.url.trim(),
+      epgUrl: typeof p.epgUrl === 'string' ? p.epgUrl.trim() : '',
+    }));
+}
+
+function writePlaylists(lista) {
+  writeStored(STORE.playlists, lista);
+}
+
+/** Nome de exibicao: o que o usuario digitou ou, na falta, o host. */
+function playlistName(entrada) {
+  if (entrada.name) return entrada.name;
+  try {
+    return new URL(entrada.url).host;
+  } catch {
+    return entrada.url;
+  }
+}
+
+/** URL sem a query string: as credenciais do provedor nao vao para a tela. */
+function playlistUrlResumo(url) {
+  try {
+    const u = new URL(url);
+    return `${u.host}${u.pathname}`;
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * EPG derivado da URL da playlist (Xtream: get.php vira xmltv.php).
+ *
+ * @returns {string} a URL do XMLTV ou '' quando nao da para derivar.
+ */
+function derivarEpgUrl(url) {
+  try {
+    const u = new URL(url);
+    if (!/\/get\.php$/i.test(u.pathname)) return '';
+    u.pathname = u.pathname.replace(/\/get\.php$/i, '/xmltv.php');
+    u.searchParams.delete('type');
+    return u.toString();
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * A entrada fixa "Padrao do servidor" foi removida da lista?
+ *
+ * Remover a lixeira da entrada fixa nao apaga nada no servidor: ela so
+ * some da lista deste navegador (e para de ser auto-carregada). O botao
+ * "Adicionar playlist" traz a URL de volta quando o usuario quiser.
+ */
+function servidorOculto() {
+  return readStored(STORE.serverHidden, false) === true;
+}
+
+/**
+ * Desenha a lista de playlists: a padrao do servidor e as salvas.
+ */
+function renderPlaylists() {
+  const lista = readPlaylists();
+  const ativa = readStored(STORE.playlist, '');
+  els.playlistsList.innerHTML = '';
+
+  const entradas = [];
+  if (serverPlaylistUrl && !servidorOculto()) {
+    entradas.push({ id: '__server__', name: 'Padrão do servidor', url: serverPlaylistUrl, fixa: true });
+  }
+  entradas.push(...lista);
+
+  for (const entrada of entradas) {
+    const emUso = entrada.url === ativa;
+
+    const item = document.createElement('li');
+    item.className = 'pl-item';
+    if (emUso) item.classList.add('on');
+
+    // Em edicao: a linha inteira vira o formulario (nome + URL).
+    if (!entrada.fixa && playlistEditando === entrada.id) {
+      item.classList.add('editando');
+      item.appendChild(formularioEdicaoPlaylist(entrada));
+      els.playlistsList.appendChild(item);
+      continue;
+    }
+
+    const info = document.createElement('div');
+    info.className = 'pl-info';
+    const nome = document.createElement('span');
+    nome.className = 'pl-name';
+    nome.textContent = playlistName(entrada);
+    const resumo = document.createElement('span');
+    resumo.className = 'pl-url';
+    resumo.textContent = playlistUrlResumo(entrada.url);
+    const estado = document.createElement('span');
+    estado.className = 'pl-state';
+    estado.textContent = emUso ? 'Em uso' : (entrada.fixa ? 'Do servidor' : '');
+    info.append(nome, resumo, estado);
+
+    const acoes = document.createElement('div');
+    acoes.className = 'pl-actions';
+    if (!emUso) {
+      const usar = document.createElement('button');
+      usar.type = 'button';
+      usar.className = 'btn ghost';
+      usar.textContent = 'Usar';
+      usar.dataset.action = 'use';
+      usar.dataset.url = entrada.url;
+      acoes.appendChild(usar);
+    }
+    if (!entrada.fixa) {
+      // Editar: abre o formulario da linha (nome e URL).
+      const editar = document.createElement('button');
+      editar.type = 'button';
+      editar.className = 'ico-btn';
+      editar.title = 'Editar playlist';
+      editar.setAttribute('aria-label', `Editar ${playlistName(entrada)}`);
+      editar.dataset.action = 'edit';
+      editar.dataset.id = entrada.id;
+      editar.appendChild(icone('M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z', 'M14.5 5.5l3 3'));
+      // Remover: apaga a entrada da lista do navegador.
+      const remover = document.createElement('button');
+      remover.type = 'button';
+      remover.className = 'ico-btn';
+      remover.title = 'Remover playlist';
+      remover.setAttribute('aria-label', `Remover ${playlistName(entrada)}`);
+      remover.dataset.action = 'remove';
+      remover.dataset.id = entrada.id;
+      remover.appendChild(icone('M4 7h16', 'M9 7V5h6v2', 'M6 7l1 12h10l1-12', 'M10 11v5', 'M14 11v5'));
+      acoes.append(editar, remover);
+    } else {
+      // A entrada fixa do servidor tambem sai da lista: a lixeira esconde a
+      // playlist padrao neste navegador (ela pode voltar pelo botao
+      // "Adicionar playlist").
+      const remover = document.createElement('button');
+      remover.type = 'button';
+      remover.className = 'ico-btn';
+      remover.title = 'Remover playlist do servidor';
+      remover.setAttribute('aria-label', `Remover ${playlistName(entrada)}`);
+      remover.dataset.action = 'remove-server';
+      remover.appendChild(icone('M4 7h16', 'M9 7V5h6v2', 'M6 7l1 12h10l1-12', 'M10 11v5', 'M14 11v5'));
+      acoes.appendChild(remover);
+    }
+
+    item.append(info, acoes);
+    els.playlistsList.appendChild(item);
+  }
+}
+
+/** Icone em SVG (o mesmo desenho de traço dos botoes do app). */
+function icone(...caminhos) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.8');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of caminhos) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+  }
+  return svg;
+}
+
+/** Formulario de edicao de uma playlist salva (nome + URL). */
+function formularioEdicaoPlaylist(entrada) {
+  const form = document.createElement('form');
+  form.className = 'pl-edit';
+  form.dataset.id = entrada.id;
+
+  const campos = document.createElement('div');
+  campos.className = 'pl-edit-campos';
+
+  const nome = document.createElement('input');
+  nome.type = 'text';
+  nome.className = 'pl-edit-nome';
+  nome.value = entrada.name || '';
+  nome.placeholder = 'Nome (opcional)';
+  nome.setAttribute('aria-label', 'Nome da playlist');
+
+  const url = document.createElement('input');
+  url.type = 'text';
+  url.className = 'pl-edit-url';
+  url.value = entrada.url;
+  url.placeholder = 'https://servidor.com/get.php?username=...&type=m3u_plus';
+  url.setAttribute('aria-label', 'URL da playlist');
+
+  campos.append(nome, url);
+
+  const acoes = document.createElement('div');
+  acoes.className = 'pl-actions';
+  const salvar = document.createElement('button');
+  salvar.type = 'submit';
+  salvar.className = 'btn primary';
+  salvar.textContent = 'Salvar';
+  const cancelar = document.createElement('button');
+  cancelar.type = 'button';
+  cancelar.className = 'btn ghost';
+  cancelar.textContent = 'Cancelar';
+  cancelar.dataset.action = 'edit-cancel';
+  acoes.append(salvar, cancelar);
+
+  form.append(campos, acoes);
+  return form;
+}
+
+/** Abre o formulario de edicao de uma playlist salva. */
+function editarPlaylist(id) {
+  if (!readPlaylists().some((p) => p.id === id)) return;
+  playlistEditando = id;
+  renderPlaylists();
+  const campo = els.playlistsList.querySelector('.pl-edit-nome');
+  if (campo) {
+    campo.focus();
+    campo.select();
+  }
+}
+
+/** Fecha o formulario de edicao sem gravar nada. */
+function cancelarEdicaoPlaylist() {
+  if (!playlistEditando) return;
+  playlistEditando = '';
+  renderPlaylists();
+}
+
+/**
+ * Grava a edicao de uma playlist salva.
+ *
+ * @param {string} id id da entrada
+ * @param {string} nome novo nome (opcional)
+ * @param {string} url nova URL da playlist M3U
+ */
+function salvarEdicaoPlaylist(id, nome, url) {
+  const lista = readPlaylists();
+  const alvo = lista.find((p) => p.id === id);
+  if (!alvo) return;
+  const limpa = String(url || '').trim();
+  if (!limpa) {
+    toast('Informe a URL da playlist M3U.', 'error');
+    return;
+  }
+  let parsed = null;
+  try {
+    parsed = new URL(limpa);
+  } catch {
+    toast('URL inválida.', 'error');
+    return;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    toast('A URL da playlist precisa ser http ou https.', 'error');
+    return;
+  }
+  if (lista.some((p) => p.id !== id && p.url === limpa)) {
+    toast('Essa playlist já está na lista.', 'error');
+    return;
+  }
+
+  const urlMudou = limpa !== alvo.url;
+  const eraAtiva = readStored(STORE.playlist, '') === alvo.url;
+  alvo.name = String(nome || '').trim();
+  alvo.url = limpa;
+  // A URL trocada invalida o EPG derivado: ele e derivado de novo.
+  if (urlMudou) alvo.epgUrl = derivarEpgUrl(limpa);
+  writePlaylists(lista);
+  playlistEditando = '';
+  renderPlaylists();
+  toast(`Playlist "${playlistName(alvo)}" atualizada.`);
+  // A playlist em uso, com a URL trocada, precisa recarregar.
+  if (urlMudou && eraAtiva) usarPlaylist(limpa).catch(() => {});
+}
+
+/**
+ * Passa a usar uma playlist.
+ *
+ * O servidor guarda a playlist em cache por 30 minutos: voltar para uma
+ * playlist usada ha pouco nao baixa os 76 MB de novo.
+ *
+ * @param {string} url URL da playlist M3U
+ * @returns {Promise<boolean>} true quando a carga deu certo.
+ */
+async function usarPlaylist(url) {
+  if (!url) return false;
+  beginFreshLoad();
+  // Trocar de provider nao pode "restaurar" o canal da playlist anterior.
+  skipNextRestore = true;
+  const ok = await loadPlaylist(url);
+  if (!ok) {
+    renderPlaylists();
+    return false;
+  }
+  // O EPG segue a playlist: quando o XMLTV pode ser derivado da URL (Xtream),
+  // ele troca junto — senao os canais do provider novo ficariam sem grade.
+  const entrada = readPlaylists().find((p) => p.url === url);
+  const epgUrl = (entrada && entrada.epgUrl) || derivarEpgUrl(url);
+  const epgAtual = readStored(STORE.epg, '');
+  if (epgUrl && epgUrl !== epgAtual) {
+    loadEpg(epgUrl).catch(() => {});
+  }
+  renderPlaylists();
+  return true;
+}
+
+/**
+ * Salva uma playlist na lista do navegador.
+ *
+ * A lista nao tem limite: o usuario pode guardar quantas playlists quiser.
+ *
+ * @param {string} nome nome de exibicao (opcional)
+ * @param {string} url URL da playlist M3U
+ * @returns {boolean} true quando a playlist foi salva
+ */
+function salvarPlaylist(nome, url) {
+  const limpa = String(url || '').trim();
+  if (!limpa) {
+    toast('Informe a URL da playlist M3U.', 'error');
+    return false;
+  }
+  let parsed = null;
+  try {
+    parsed = new URL(limpa);
+  } catch {
+    toast('URL inválida.', 'error');
+    return false;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    toast('A URL da playlist precisa ser http ou https.', 'error');
+    return false;
+  }
+  const lista = readPlaylists();
+  if (lista.some((p) => p.url === limpa)) {
+    // Ja esta na lista: nao e' erro — a playlist so precisa ser carregada.
+    return true;
+  }
+  if (serverPlaylistUrl && limpa === serverPlaylistUrl) {
+    // A playlist padrao do servidor ja aparece na lista (entrada fixa). Se o
+    // usuario tinha removido essa entrada, adicionar a URL de volta traz a
+    // entrada fixa — sem duplicar a mesma URL na lista.
+    removeStored(STORE.serverHidden);
+    return true;
+  }
+  const entrada = {
+    // Id unico mesmo quando duas playlists sao salvas no mesmo instante.
+    id: `pl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    name: String(nome || '').trim(),
+    url: limpa,
+    epgUrl: derivarEpgUrl(limpa),
+  };
+  lista.push(entrada);
+  writePlaylists(lista);
+  renderPlaylists();
+  return true;
+}
+
+/** Remove uma playlist da lista do navegador. */
+function removerPlaylist(id) {
+  const lista = readPlaylists();
+  const alvo = lista.find((p) => p.id === id);
+  if (!alvo) return;
+  const restantes = lista.filter((p) => p.id !== id);
+  writePlaylists(restantes);
+  if (playlistEditando === id) playlistEditando = '';
+  // A playlist em uso sumiu: o app volta para a primeira que sobrou (ou para
+  // a padrao do servidor).
+  if (readStored(STORE.playlist, '') === alvo.url) {
+    removeStored(STORE.playlist);
+    const proxima = restantes[0]?.url || (servidorOculto() ? '' : serverPlaylistUrl);
+    if (proxima) usarPlaylist(proxima).catch(() => {});
+  }
+  renderPlaylists();
+  toast(`Playlist "${playlistName(alvo)}" removida.`);
+}
+
+/**
+ * Remove da lista a playlist padrao do servidor (a entrada fixa).
+ *
+ * Nada e apagado no servidor: a entrada so some deste navegador e o app
+ * para de auto-carregar o padrao do `config.json`. Para usar a URL de novo,
+ * basta cadastra-la pelo botao "Adicionar playlist".
+ */
+function removerPlaylistServidor() {
+  if (!serverPlaylistUrl) return;
+  writeStored(STORE.serverHidden, true);
+  // Se era a playlist em uso, o navegador fica sem URL salva: a proxima
+  // abertura nao carrega mais nada por conta propria.
+  if (readStored(STORE.playlist, '') === serverPlaylistUrl) {
+    removeStored(STORE.playlist);
+    writeStored(STORE.playlistIgnorado, true);
+  }
+  renderPlaylists();
+  toast('Playlist padrão do servidor removida.');
+}
+
+/**
+ * Abre o formulario de adicionar playlist.
+ *
+ * O botao do cabecalho da pagina da lugar ao formulario (nome + URL), que
+ * ocupa o topo do card "Salvas": assim a acao fica onde a lista aparece, sem
+ * empurrar a pagina para outra tela.
+ */
+function abrirFormularioPlaylist() {
+  els.playlistsForm.hidden = false;
+  els.playlistsAdd.hidden = true;
+  els.playlistsName.focus();
+}
+
+/** Fecha o formulario e devolve o foco ao botao "Adicionar playlist". */
+function fecharFormularioPlaylist(devolverFoco = false) {
+  if (els.playlistsForm.hidden) return;
+  els.playlistsForm.hidden = true;
+  els.playlistsName.value = '';
+  els.playlistsUrl.value = '';
+  els.playlistsAdd.hidden = false;
+  if (devolverFoco) els.playlistsAdd.focus();
+}
+
+/** Abre a pagina de playlists (recordando a tela de origem). */
+function openPlaylistsView() {
+  const here = currentView();
+  if (here !== 'playlists') previousView = here;
+  showView('playlists');
+  // Entrar na pagina sempre comeca pela lista, nao pelo formulario de add.
+  fecharFormularioPlaylist();
+}
+
+els.playlistsAdd.addEventListener('click', () => abrirFormularioPlaylist());
+els.playlistsCancel.addEventListener('click', () => fecharFormularioPlaylist(true));
+
+els.playlistsForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const url = els.playlistsUrl.value.trim();
+  // salvarPlaylist valida a URL e nao duplica uma playlist ja salva (nem a
+  // padrao do servidor, que ja aparece na lista).
+  if (!salvarPlaylist(els.playlistsName.value, url)) return;
+  fecharFormularioPlaylist();
+  // Adicionar e' adicionar e usar: carrega a playlist recem-salva.
+  await usarPlaylist(url);
+});
+
+els.playlistsList.addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-action]');
+  if (!button) return;
+  const acao = button.dataset.action;
+  if (acao === 'use') usarPlaylist(button.dataset.url).catch(() => {});
+  else if (acao === 'edit') editarPlaylist(button.dataset.id);
+  else if (acao === 'edit-cancel') cancelarEdicaoPlaylist();
+  else if (acao === 'remove') removerPlaylist(button.dataset.id);
+  else if (acao === 'remove-server') removerPlaylistServidor();
+});
+
+// Edicao do nome/URL: o formulario vive dentro da linha da lista.
+els.playlistsList.addEventListener('submit', (event) => {
+  const form = event.target.closest('form.pl-edit');
+  if (!form) return;
+  event.preventDefault();
+  salvarEdicaoPlaylist(
+    form.dataset.id,
+    form.querySelector('.pl-edit-nome').value,
+    form.querySelector('.pl-edit-url').value
+  );
+});
+
+/* ------------------------------------------------------------------ */
+/* navegacao por teclado da tela inicial (estilo controle de TV)         */
+/* ------------------------------------------------------------------ */
+
+/** Todos os controles do launcher, na ordem em que aparecem na tela. */
+function launcherControls() {
+  return [...els.home.querySelectorAll('.ico-btn, .home-btn')];
+}
+
+/** Os quatro cartoes grandes (Canais, Filmes, Series, Configuracoes). */
+function launcherCards() {
+  return [...els.home.querySelectorAll('.home-btn')];
+}
+
+/** Move o foco para um controle do launcher, mantendo-o visivel. */
+function focarLauncher(alvo) {
+  if (!alvo) return;
+  alvo.focus();
+  alvo.scrollIntoView({ block: 'nearest' });
+}
+
+/**
+ * Devolve o foco para a tela inicial.
+ *
+ * Quem chega aqui pelo botao "Inicio" (ou pelo Esc) deixa o foco num botao
+ * que acabou de sumir da tela: sem isso o teclado fica sem alvo, as setas
+ * param de responder e o leitor de tela perde o contexto.
+ */
+function focarLauncherInicial() {
+  const ativo = document.activeElement;
+  const semAlvo = !ativo
+    || ativo === document.body
+    || (ativo.closest && ativo.closest('[hidden]'));
+  if (!semAlvo) return;
+  focarLauncher(launcherCards()[0]);
+}
+
+/**
+ * Setas movem o foco na tela inicial.
+ *
+ * ←/→ percorrem todos os controles do launcher (busca, recarregar e os
+ * cartoes) na ordem visual; ↑/↓ andam entre as linhas dos cartoes quando
+ * eles quebram em telas estreitas; Home/End vao para o primeiro/ultimo
+ * cartao.
+ */
+document.addEventListener('keydown', (event) => {
+  if (els.home.hidden) return;
+  const alvo = event.target;
+  if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.tagName === 'SELECT')) return;
+
+  const cartoes = launcherCards();
+  const controles = launcherControls();
+
+  if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+    event.preventDefault();
+    const passo = event.key === 'ArrowRight' ? 1 : -1;
+    const atual = controles.indexOf(document.activeElement);
+    const proximo = atual === -1
+      ? (passo === 1 ? 0 : controles.length - 1)
+      : (atual + passo + controles.length) % controles.length;
+    focarLauncher(controles[proximo]);
+    return;
+  }
+
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (!cartoes.length) return;
+    const posicao = cartoes.indexOf(document.activeElement);
+    if (posicao === -1) {
+      focarLauncher(cartoes[0]);
+      return;
+    }
+    // As linhas sao detectadas pela posicao vertical: quando os cartoes
+    // quebram em duas fileiras, ↑/↓ pulam de uma fileira para a outra.
+    const atual = cartoes[posicao];
+    const linhaAtual = Math.round(atual.offsetTop);
+    const outras = event.key === 'ArrowDown'
+      ? cartoes.filter((c) => Math.round(c.offsetTop) > linhaAtual + 4)
+      : cartoes.filter((c) => Math.round(c.offsetTop) < linhaAtual - 4);
+    if (!outras.length) return;
+    const destino = outras.reduce((melhor, c) => (
+      event.key === 'ArrowDown'
+        ? (c.offsetTop < melhor.offsetTop ? c : melhor)
+        : (c.offsetTop > melhor.offsetTop ? c : melhor)
+    ), outras[0]);
+    const linhaDestino = Math.round(destino.offsetTop);
+    const naLinha = cartoes.filter((c) => Math.abs(Math.round(c.offsetTop) - linhaDestino) < 4);
+    // Dentro da linha, fica com o cartao mais proximo na horizontal.
+    const maisProximo = naLinha.reduce((melhor, c) => (
+      Math.abs(c.offsetLeft - atual.offsetLeft) < Math.abs(melhor.offsetLeft - atual.offsetLeft) ? c : melhor
+    ), naLinha[0]);
+    focarLauncher(maisProximo);
+    return;
+  }
+
+  if (event.key === 'Home' || event.key === 'End') {
+    event.preventDefault();
+    focarLauncher(event.key === 'Home' ? cartoes[0] : cartoes[cartoes.length - 1]);
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* grupos                                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Fecha a pagina de detalhes quando o usuario escolhe uma categoria.
+ *
+ * O painel de categorias fica visivel ao lado da pagina de detalhes:
+ * escolher outra categoria ali significa "voltar para o catalogo", entao a
+ * pagina de detalhes sai de cena.
+ */
+function fecharDetalhesAoEscolherCategoria() {
+  if (!state.vodDetail.aberto) return;
+  closeVodDetail();
+  // Sem pagina de detalhes: o proximo playback nao tem para onde voltar.
+  state.vodContexto = null;
+}
+
+function renderGroups() {
+  els.groups.innerHTML = '';
+
+  // Pseudo-categorias no topo da lista: "Continue Assistindo" (o que o
+  // usuario comecou e nao terminou) e "Favoritos" (os itens marcados com
+  // estrela). Nenhuma vem do provedor: sao filtros do app. O "Todos" nao
+  // existe — a aba comeca vazia, esperando o usuario escolher uma categoria.
+  const pseudo = [];
+  if (isVodKind()) {
+    pseudo.push({
+      key: '__continue__',
+      label: 'Continue Assistindo',
+      count: countProgressOfKind(state.kind),
+      selected: state.continueOnly,
+      title: 'Retomar o que você parou de assistir',
+    });
+  }
+  pseudo.push({
+    key: '__fav__',
+    label: 'Favoritos',
+    count: countFavoritesOfKind(state.kind),
+    selected: state.favoritesOnly,
+    title: state.favoritesOnly ? 'Clique de novo para ver todos' : 'Mostrar apenas os favoritos',
+  });
+  if (state.kind === 'live') {
+    // "Visto Recentemente": os canais que o usuario assistiu, do mais
+    // recente para o mais antigo (o historico fica no navegador).
+    pseudo.push({
+      key: '__recent__',
+      label: 'Visto Recentemente',
+      count: state.recent.length,
+      selected: state.recentOnly,
+      title: state.recentOnly ? 'Clique de novo para ver todos' : 'Mostrar os canais vistos recentemente',
+    });
+  }
+
+  for (const entry of pseudo) {
+    const li = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('role', 'option');
+    button.setAttribute('aria-selected', String(entry.selected));
+    button.dataset.key = entry.key;
+    button.title = entry.title;
+
+    const label = document.createElement('span');
+    label.className = 'label';
+    label.textContent = entry.label;
+
+    const count = document.createElement('span');
+    count.className = 'count';
+    count.textContent = entry.count.toLocaleString('pt-BR');
+
+    button.append(label, count);
+    button.addEventListener('click', () => {
+      if (entry.key === '__continue__') {
+        // "Continue Assistindo" e um interruptor: clicar de novo desliga e a
+        // aba volta a ficar vazia, esperando uma categoria.
+        const ligando = !state.continueOnly;
+        state.continueOnly = ligando;
+        state.favoritesOnly = false;
+        state.recentOnly = false;
+        state.group = null;
+      } else if (entry.key === '__recent__') {
+        // "Visto Recentemente" tambem e um interruptor: clicar de novo
+        // desliga o filtro e a aba volta a ficar vazia.
+        const ligando = !state.recentOnly;
+        state.recentOnly = ligando;
+        state.continueOnly = false;
+        state.favoritesOnly = false;
+        state.group = null;
+      } else {
+        // "Favoritos" tambem e um interruptor (sem o pseudo-categoria "Todos",
+        // e o unico jeito de sair do filtro de favoritos).
+        const ligando = !state.favoritesOnly;
+        state.continueOnly = false;
+        state.recentOnly = false;
+        state.favoritesOnly = ligando;
+        state.group = null;
+      }
+      // Escolher uma categoria fecha a pagina de detalhes (o catalogo volta
+      // a ser a tela principal).
+      fecharDetalhesAoEscolherCategoria();
+      renderGroups();
+      loadChannels({ reset: true });
+    });
+    li.appendChild(button);
+    els.groups.appendChild(li);
+  }
+
+  // As categorias do provedor, ja separadas por tipo de conteudo: a aba
+  // "Canais" ve so as categorias de live, "Filmes" as de vod e "Series" as
+  // de series (a API Xtream entrega a taxonomia de cada uma).
+  for (const category of state.categories[state.kind] || []) {
+    const entry = {
+      key: category.key,
+      label: category.label,
+      count: category.count,
+      depth: category.depth || 0,
+      // Categoria adulta: trancada ate o PIN do controle dos pais.
+      locked: Boolean(category.locked),
+    };
+    const selected = entry.key === state.group && !state.favoritesOnly;
+
+    const li = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('role', 'option');
+    button.setAttribute('aria-selected', String(selected));
+    button.dataset.key = entry.key;
+    button.title = selected ? 'Clique de novo para ver todos' : entry.label;
+    // Categoria-filha (hierarquia do Xtream): recuada para dar contexto.
+    if (entry.depth) li.classList.add('child');
+
+    const label = document.createElement('span');
+    label.className = 'label';
+    label.textContent = entry.label;
+
+    const count = document.createElement('span');
+    count.className = 'count';
+    count.textContent = entry.count.toLocaleString('pt-BR');
+
+    if (entry.locked) {
+      // Cadeado: avisa que a categoria pede o PIN.
+      const cadeado = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      cadeado.setAttribute('class', 'cat-lock');
+      cadeado.setAttribute('viewBox', '0 0 24 24');
+      cadeado.setAttribute('fill', 'none');
+      cadeado.setAttribute('stroke', 'currentColor');
+      cadeado.setAttribute('stroke-width', '1.8');
+      cadeado.setAttribute('stroke-linecap', 'round');
+      cadeado.setAttribute('stroke-linejoin', 'round');
+      cadeado.setAttribute('aria-hidden', 'true');
+      const corpo = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      corpo.setAttribute('d', 'M7 10V7a5 5 0 0 1 10 0v3');
+      const arco = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      arco.setAttribute('x', '5');
+      arco.setAttribute('y', '10');
+      arco.setAttribute('width', '14');
+      arco.setAttribute('height', '10');
+      arco.setAttribute('rx', '2');
+      cadeado.append(corpo, arco);
+      button.appendChild(cadeado);
+    }
+
+    button.append(label, count);
+    button.addEventListener('click', () => {
+      // Clicar na categoria ativa desmarca ela: a aba volta a ficar vazia,
+      // esperando outra categoria.
+      state.group = selected ? null : entry.key;
+      state.favoritesOnly = false;
+      state.continueOnly = false;
+      state.recentOnly = false;
+      // Escolher uma categoria fecha a pagina de detalhes (o catalogo volta
+      // a ser a tela principal).
+      fecharDetalhesAoEscolherCategoria();
+      renderGroups();
+      loadChannels({ reset: true });
+    });
+    li.appendChild(button);
+    els.groups.appendChild(li);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* lista de canais                                                     */
+/* ------------------------------------------------------------------ */
+
+let loadGeneration = 0;
+
+async function loadChannels({ reset = false } = {}) {
+  // Toda nova chamada invalida a resposta de chamadas anteriores (trocando
+  // de aba/categoria a resposta antiga de uma API lenta poderia pintar a
+  // lista da aba nova).
+  const generation = ++loadGeneration;
+  state.loading = true;
+  if (reset) {
+    state.offset = 0;
+    els.channels.innerHTML = '';
+    els.catalog.innerHTML = '';
+    els.empty.hidden = true;
+  }
+
+  try {
+    let data;
+    if (state.continueOnly && !state.query) {
+      // A lista vem do navegador (o progresso guardado): nenhum pedido ao
+      // servidor e preciso.
+      const items = state.progress
+        .filter((item) => item.type === state.kind)
+        .map((item) => ({
+          id: item.id,
+          name: item.name,
+          logo: item.logo,
+          url: item.url,
+          kind: 'direct',
+          type: item.type,
+          groupLabel: 'Continue Assistindo',
+          epLabel: item.epLabel,
+          epTemporada: item.epTemporada,
+          epNum: item.epNum,
+          progresso: { position: item.position, duration: item.duration },
+        }));
+      data = { total: items.length, items };
+    } else if (state.favoritesOnly && !state.query) {
+      const ids = [...state.favorites];
+      data = { total: 0, items: [] };
+      if (ids.length) {
+        const response = await api.favorites(ids, adultBlockOn());
+        // Favoritos sao uma lista unica: a aba recorta pela biblioteca ativa.
+        data.items = response.items.filter((item) => item.type === state.kind);
+        data.total = data.items.length;
+      }
+    } else if (state.recentOnly && !state.query) {
+      // "Visto Recentemente": os ids guardados no navegador, na ordem do
+      // historico (do mais recente para o mais antigo). O servidor devolve os
+      // canais a partir dos ids.
+      const ids = state.recent.slice(0, RECENT_MAX);
+      data = { total: 0, items: [] };
+      if (ids.length) {
+        const response = await api.channelsByIds(ids, adultBlockOn());
+        const porId = new Map(response.items.map((item) => [item.id, item]));
+        data.items = ids.map((id) => porId.get(id)).filter(Boolean);
+        data.total = data.items.length;
+      }
+    } else if (!state.group && !state.query) {
+      // Sem categoria escolhida (e sem busca): a aba fica vazia, esperando o
+      // usuario escolher uma categoria no painel. Nada e pedido ao servidor.
+      data = { total: 0, items: [] };
+    } else {
+      // Uma categoria adulta responde 403 pedindo o PIN: o app pede a chave
+      // e repete o pedido.
+      data = await comPin(() => api.channels({
+        // A busca da barra do topo olha a aba INTEIRA: a categoria escolhida
+        // (e os filtros de Favoritos/Continue Assistindo) nao recortam o
+        // resultado. Em "Canais" a busca acha qualquer canal, em "Filmes"
+        // qualquer filme e em "Series" qualquer serie.
+        group: state.query ? '__all__' : (state.group || '__all__'),
+        type: state.kind,
+        q: state.query,
+        offset: state.offset,
+        limit: PAGE_SIZE,
+        safe: adultBlockOn(),
+      }));
+    }
+    if (generation !== loadGeneration) return; // resposta de outra era: descarta
+
+    state.totalMatches = data.total;
+    const fragment = document.createDocumentFragment();
+    // Filmes/series viram catalogo de capas; canais continuam como lista.
+    if (isVodKind()) {
+      const novos = [];
+      for (const channel of data.items) {
+        const card = buildVodCard(channel);
+        fragment.appendChild(card);
+        novos.push(card);
+      }
+      els.catalog.appendChild(fragment);
+      // Series: as capas do provedor chegam em lote (o logo da playlist
+      // repete cartazes errados entre series diferentes). So os cartoes
+      // novos: cada pagina tem o seu lote.
+      if (state.kind === 'series') applySeriesCovers(novos);
+    } else {
+      for (const channel of data.items) fragment.appendChild(buildChannelRow(channel));
+      els.channels.appendChild(fragment);
+    }
+    state.offset += data.items.length;
+    // Entrou na aba Canais: o canal comeca a tocar assim que a lista aparece.
+    maybeStartLivePlayback();
+    // Pagina vazia com "total" maior = a playlist mudou no servidor durante
+    // a rolagem: insistir no mesmo offset geraria um laco de requisicoes.
+    if (!data.items.length) state.offset = state.totalMatches;
+
+    els.empty.hidden = data.items.length > 0;
+    if (!data.items.length) {
+      if (state.continueOnly) {
+        els.empty.textContent = `Nada para continuar em ${KINDS[state.kind].label.toLowerCase()} ainda. Comece um item e ele aparece aqui.`;
+      } else if (state.favoritesOnly) {
+        els.empty.textContent = `Nenhum favorito em ${KINDS[state.kind].label.toLowerCase()}. Clique na estrela ao lado de um item.`;
+      } else if (state.recentOnly) {
+        els.empty.textContent = 'Nenhum canal visto ainda. Assiste a um canal e ele aparece aqui.';
+      } else if (!state.group && !state.query) {
+        els.empty.textContent = 'Escolha uma categoria na lista de categorias para ver o conteúdo.';
+      } else {
+        els.empty.textContent = KINDS[state.kind].empty;
+      }
+    }
+
+    if (state.epgLoaded) refreshNowBadges();
+  } catch (error) {
+    if (generation === loadGeneration) toast(error.message, 'error');
+  } finally {
+    if (generation === loadGeneration) state.loading = false;
+  }
+}
+
+/**
+ * Cartao de catalogo (filme/serie): capa + titulo.
+ *
+ * O catalogo mostra a obra, nao o episodio: episodios da mesma serie viram
+ * um cartao so (o titulo perde o codigo S01E08). O primeiro episodio
+ * encontrado e o que abre no play.
+ */
+/**
+ * URL da capa no tamanho do catalogo.
+ *
+ * A playlist entrega o cartaz grande (`w600_and_h900_bestv2`, ~120 kB) e a
+ * grade mostra o cartao com no maximo ~200 px de largura: pedir a imagem
+ * grande e desperdicio — 4x mais dado para a mesma aparencia (e a fila de
+ * downloads do navegador demora muito mais). O catalogo usa a versao `w300`
+ * (~30 kB), que o CDN do provedor serve a partir do mesmo hash.
+ *
+ * @param {string} url URL da capa original
+ * @returns {string} a URL da capa no tamanho do catalogo
+ */
+function posterUrl(url) {
+  const text = String(url || '');
+  if (!text) return '';
+  return text.replace(/\/w\d+_and_h\d+_bestv2\//, '/w300_and_h450_bestv2/');
+}
+
+function buildVodCard(channel) {
+  const title = cleanVodTitle(channel.name) || channel.name;
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'vod-card';
+  card.dataset.id = channel.id;
+  card.dataset.type = channel.type;
+  card.title = channel.name;
+  card.setAttribute('role', 'option');
+  card.setAttribute('aria-selected', String(channel.id === state.currentId));
+  if (state.favorites.has(channel.id)) card.classList.add('is-fav');
+
+  const poster = document.createElement('span');
+  poster.className = 'vod-poster';
+  // Series: a capa so entra depois que o servidor devolve o cartao do
+  // provedor (o logo da playlist repete o mesmo poster em series
+  // diferentes). Ate la, o cartao mostra as iniciais do titulo.
+  // Na lista "Continue Assistendo" a capa guardada veio da pagina de
+  // detalhes (portanto do provedor) e pode ser usada direto.
+  //
+  // As iniciais ficam SEMPRE no cartao, atras da imagem: enquanto a capa nao
+  // chega (CDN do provedor lento, fila do navegador) o cartao mostra o
+  // titulo em vez de um retangulo vazio — e a capa entra por cima quando
+  // carrega. Antes a imagem era descartada depois de 5 s, o que matava as
+  // capas que ainda estavam na fila do lazy-load.
+  poster.appendChild(vodInitials(channel.name));
+  if (channel.logo && (channel.type !== 'series' || channel.progresso)) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    // Decodificar fora da thread principal: a grade nao engasga quando
+    // chegam varias capas ao mesmo tempo.
+    img.decoding = 'async';
+    // Sem o Referer: alguns hosts de imagem recusam o hotlink.
+    img.referrerPolicy = 'no-referrer';
+    img.src = posterUrl(channel.logo);
+    // Imagem quebrada: as iniciais do titulo continuam no lugar.
+    img.addEventListener('error', () => img.remove());
+    poster.appendChild(img);
+  }
+
+  const label = document.createElement('span');
+  label.className = 'vod-title';
+  label.textContent = title;
+
+  // "Continue Assistindo": barra de progresso sobre a capa e selo do
+  // episodio que ficou pela metade (series). A barra e o percentual vao para
+  // o cartao (e nao para o poster): assim ficam acima do nome, que agora
+  // aparece sobre a capa.
+  const progresso = [];
+  if (channel.progresso) {
+    const pct = progressPercent(channel.progresso.position, channel.progresso.duration);
+    const barra = document.createElement('span');
+    barra.className = 'vod-progress';
+    const fill = document.createElement('span');
+    fill.className = 'vod-progress-fill';
+    fill.style.width = `${pct.toFixed(1)}%`;
+    barra.appendChild(fill);
+    const marca = document.createElement('span');
+    marca.className = 'vod-progress-pct';
+    marca.textContent = `${Math.round(pct)}%`;
+    progresso.push(barra, marca);
+    // O percentual fica no canto inferior direito: o titulo reserva esse
+    // espaco so nos cartoes que mostram progresso.
+    card.classList.add('has-pct');
+  }
+  if (channel.epLabel) {
+    const selo = document.createElement('span');
+    selo.className = 'vod-ep-badge';
+    selo.textContent = channel.epLabel;
+    poster.appendChild(selo);
+  }
+
+  card.append(poster, label, ...progresso);
+  // Clique no cartao abre a pagina de detalhes; o playback fica para o
+  // botao "▶ Assista agora" (e para os episodios, na pagina).
+  card.addEventListener('click', () => openVodDetail(channel));
+  return card;
+}
+
+/**
+ * Troca as capas das series pelos cartoes corretos do provedor.
+ *
+ * O tvg-logo da playlist repete o mesmo cartaz em series diferentes (o
+ * provedor copia o poster por bloco), entao o catalogo aparece com capas
+ * erradas. O servidor resolve a capa de cada show pela API do provedor
+ * (`get_series`) e devolve em lote; enquanto a resposta nao vem, o cartao
+ * mostra as iniciais do titulo.
+ *
+ * @param {HTMLElement[]|HTMLElement} cartoes cartoes novos ou o container
+ */
+async function applySeriesCovers(carteoes) {
+  const cards = Array.isArray(carteoes)
+    ? carteoes
+    : [...carteoes.querySelectorAll('.vod-card[data-type="series"]')];
+  if (!cards.length) return;
+  const ids = [];
+  const vistos = new Set();
+  for (const card of cards) {
+    const id = card.dataset.id;
+    if (!id || vistos.has(id)) continue;
+    vistos.add(id);
+    ids.push(id);
+    if (ids.length >= 200) break;
+  }
+  if (!ids.length) return;
+  try {
+    const resposta = await api.vodCovers(ids);
+    const covers = resposta.covers || {};
+    for (const card of cards) {
+      const capa = covers[card.dataset.id];
+      if (!capa) continue;
+      const poster = card.querySelector('.vod-poster');
+      if (!poster) continue;
+      let img = poster.querySelector('img');
+      if (!img) {
+        // O cartao estava com as iniciais (series): agora cabe a capa real,
+        // por cima delas.
+        img = document.createElement('img');
+        img.alt = '';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.referrerPolicy = 'no-referrer';
+        img.addEventListener('error', () => img.remove());
+        poster.appendChild(img);
+      }
+      if (img.getAttribute('src') === capa) continue;
+      img.src = posterUrl(capa);
+    }
+  } catch {
+    // Provedor indisponivel: as capas da playlist continuam valendo.
+  }
+}
+
+function buildChannelRow(channel) {
+  const li = document.createElement('li');
+  li.className = 'channel';
+  li.dataset.id = channel.id;
+  li.dataset.type = channel.type; // identifica a biblioteca do item (texto/badge)
+  li.title = KINDS[channel.type] ? KINDS[channel.type].badge : '';
+  li.setAttribute('role', 'option');
+  li.setAttribute('aria-selected', String(channel.id === state.currentId));
+  li.tabIndex = 0;
+
+  const logo = document.createElement('div');
+  logo.className = 'logo';
+  logo.textContent = initials(channel.name);
+  if (channel.logo) {
+    const img = document.createElement('img');
+    img.loading = 'lazy';
+    img.alt = '';
+    // Sem o Referer: alguns hosts de logo (imgur, p.ex.) recusam o hotlink
+    // e devolvem 403, deixando o console cheio de erro.
+    img.referrerPolicy = 'no-referrer';
+    img.src = channel.logo;
+    img.addEventListener('error', () => img.remove());
+    logo.appendChild(img);
+  }
+
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = channel.name;
+  const sub = document.createElement('span');
+  sub.className = 'sub';
+  // A lista ja filtra por biblioteca; o rotulo so aparece quando as linhas
+  // sao mistas (favoritos).
+  const badge = KINDS[channel.type] ? KINDS[channel.type].badge : '';
+  // O rotulo vem da categoria oficial (organizada pela API do provedor);
+  // sem ela, cai no grupo da playlist.
+  const rotulo = channel.categoryLabel || channel.groupLabel;
+  sub.textContent = state.favoritesOnly
+    ? `${rotulo} · ${badge}`
+    : rotulo;
+  meta.append(name, sub);
+
+  const now = document.createElement('span');
+  now.className = 'prog-now';
+  now.dataset.channelId = channel.id;
+
+  const fav = document.createElement('button');
+  fav.type = 'button';
+  fav.className = state.favorites.has(channel.id) ? 'fav on' : 'fav';
+  fav.textContent = state.favorites.has(channel.id) ? '★' : '☆';
+  fav.title = state.favorites.has(channel.id) ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
+  fav.addEventListener('click', (event) => {
+    event.stopPropagation();
+    toggleFavorite(channel.id, channel.type);
+  });
+
+  li.append(logo, meta, now, fav);
+  li.addEventListener('click', () => playChannel(channel));
+  li.addEventListener('keydown', (event) => {
+    // So Enter abre o item: a tecla de espaco e o atalho global de
+    // pausar/retomar. Se a linha tratasse o espaco, cada pausa seria uma
+    // nova conexao com o provedor (o canal recomeciava do zero).
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      playChannel(channel);
+    }
+  });
+  return li;
+}
+
+function updateRowSelection() {
+  for (const row of els.channels.children) {
+    row.setAttribute('aria-selected', String(row.dataset.id === state.currentId));
+    row.classList.toggle('active', row.dataset.id === state.currentId);
+  }
+  // Catalogo de VOD: marca o cartao aberto.
+  for (const card of els.catalog.children) {
+    card.setAttribute('aria-selected', String(card.dataset.id === state.currentId));
+  }
+}
+
+function toggleFavorite(id, type) {
+  if (state.favorites.has(id)) {
+    state.favorites.delete(id);
+    state.favoriteKinds.delete(id);
+    toast('Removido dos favoritos.');
+  } else {
+    state.favorites.add(id);
+    if (type) state.favoriteKinds.set(id, type);
+    toast('Adicionado aos favoritos.', 'ok');
+  }
+  writeStored(favoritesKey(favoritesScope), [...state.favorites]);
+  els.favToggle.setAttribute('aria-pressed', String(state.favorites.has(state.currentId)));
+  els.favToggle.textContent = state.favorites.has(state.currentId) ? '★' : '☆';
+
+  for (const row of els.channels.children) {
+    if (row.dataset.id === id) {
+      const fav = row.querySelector('.fav');
+      const isFav = state.favorites.has(id);
+      fav.classList.toggle('on', isFav);
+      fav.textContent = isFav ? '★' : '☆';
+    }
+  }
+  // Catalogo de VOD: a estrela aparece no canto da capa.
+  for (const card of els.catalog.children) {
+    if (card.dataset.id === id) card.classList.toggle('is-fav', state.favorites.has(id));
+  }
+  // O contador do grupo "Favoritos" mudou.
+  renderGroups();
+  if (state.favoritesOnly) loadChannels({ reset: true });
+}
+
+/* ------------------------------------------------------------------ */
+/* playback                                                            */
+/* ------------------------------------------------------------------ */
+
+/** Canal que sera carregado no proximo playback (o progresso usa este). */
+let pendingPlayback = null;
+
+/** Pedido de tela cheia do navegador para o proximo playback (VOD). */
+let pendingFullscreen = false;
+
+function selectChannel(channel) {
+  state.current = channel;
+  state.currentId = channel.id;
+  writeStored(STORE.lastChannel, channel.id);
+  // Canal visto: entra no grupo "Visto Recentemente" (historico do navegador).
+  recordRecent(channel);
+  // Com algo escolhido o palco volta a mostrar player, informacoes e EPG.
+  els.stage.classList.remove('vazia');
+
+  const badge = KINDS[channel.type] ? KINDS[channel.type].badge : channel.kind.toUpperCase();
+  els.nowTitle.textContent = channel.name;
+  els.nowGroup.textContent = `${channel.categoryLabel || channel.groupLabel} · ${badge}`;
+  // Limpa antes de escrever: o `textContent` abaixo apagaria a imagem.
+  els.nowLogo.innerHTML = '';
+  els.nowLogo.textContent = initials(channel.name);
+  if (channel.logo) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer';
+    img.src = channel.logo;
+    img.addEventListener('error', () => img.remove());
+    els.nowLogo.appendChild(img);
+  }
+
+  const isFav = state.favorites.has(channel.id);
+  els.favToggle.setAttribute('aria-pressed', String(isFav));
+  els.favToggle.textContent = isFav ? '★' : '☆';
+
+  updateRowSelection();
+  const row = els.channels.querySelector(`[data-id="${channel.id}"]`);
+  if (row) row.scrollIntoView({ block: 'nearest' });
+  const card = els.catalog.querySelector(`[data-id="${channel.id}"]`);
+  if (card) card.scrollIntoView({ block: 'nearest' });
+
+  // O EPG (XMLTV) descreve transmissao ao vivo; filme/serie nao tem grade.
+  if (channel.type === 'live') {
+    if (state.epgLoaded) loadEpgForChannel(channel.id);
+  } else {
+    renderEpgNotAvailable();
+  }
+}
+
+function playChannel(channel) {
+  selectChannel(channel);
+  // Filmes/series: o catalogo cede lugar ao player em tela cheia.
+  if (isVodKind()) {
+    // De onde veio o playback: a pagina de detalhes (o "voltar" do player
+    // devolve para la). Sem contexto (busca, por exemplo), o proprio item.
+    if (!state.vodContexto) state.vodContexto = channel;
+    enterVodPlayer();
+  }
+  // O player troca o <video> durante o load(): o canal precisa estar
+  // registrado antes, para o progresso saber o que esta tocando.
+  pendingPlayback = channel;
+  // `player.load` e assincrono (troca o <video>, espera o reset): qualquer
+  // excecao precisa chegar ao usuario em vez de virar "unhandled rejection".
+  Promise.resolve(player.load(channel)).catch((error) => {
+    const message = error?.message || 'Falha ao iniciar o playback.';
+    els.nowStatus.textContent = message;
+    els.overlay.hidden = false;
+    els.overlayText.textContent = message;
+    toast(message, 'error');
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* pagina de detalhes (filme / serie)                                   */
+/* ------------------------------------------------------------------ */
+
+/** Id local estavel para episodios fora do indice da playlist (hash djb2). */
+function localId(text) {
+  let h = 5381;
+  for (let i = 0; i < text.length; i += 1) {
+    h = ((h << 5) + h + text.charCodeAt(i)) >>> 0;
+  }
+  return `loc${h.toString(36)}`;
+}
+
+/**
+ * Abre a pagina de detalhes a partir de um cartao do catalogo.
+ *
+ * Nao chama selectChannel: o playback continua parado ate "Assista agora"
+ * (glyph) ou um episodio ser escolhido. Os dados vao da API /api/vod/info
+ * (metadados do provedor sob demanda); enquanto nao chegam, o titulo e a
+ * logo do cartao ja preenchem a pagina.
+ */
+function openVodDetail(channel) {
+  const detalhe = state.vodDetail;
+  detalhe.aberto = true;
+  detalhe.id = channel.id;
+  detalhe.canal = channel;
+  detalhe.dados = null;
+  detalhe.carregando = true;
+  detalhe.erro = '';
+  detalhe.temporada = '';
+  // O "voltar" do player devolve para esta pagina: o contexto e o cartao
+  // que a abriu.
+  state.vodContexto = channel;
+  els.mainLayout.classList.add('vod-detail');
+  renderVodDetail();
+  // Item adulto sem o PIN do controle dos pais: o servidor pede a chave e o
+  // app repete o pedido depois que ela e' informada.
+  comPin(() => api.vodInfo(channel.id, adultBlockOn())).then((res) => {
+    // O usuario pode ter aberto outro titulo enquanto este carregava.
+    if (!state.vodDetail.aberto || state.vodDetail.id !== channel.id) return;
+    state.vodDetail.dados = res.detail;
+    state.vodDetail.carregando = false;
+    renderVodDetail();
+  }).catch((error) => {
+    if (!state.vodDetail.aberto || state.vodDetail.id !== channel.id) return;
+    state.vodDetail.carregando = false;
+    state.vodDetail.erro = error.message || 'Falha ao carregar os detalhes.';
+    renderVodDetail();
+  });
+}
+
+/** Fecha o detalhe e devolve o catalogo (Esc / botao ↩). */
+function closeVodDetail() {
+  if (!state.vodDetail.aberto) return;
+  const detalhe = state.vodDetail;
+  detalhe.aberto = false;
+  detalhe.id = '';
+  detalhe.canal = null;
+  detalhe.dados = null;
+  detalhe.carregando = false;
+  detalhe.erro = '';
+  detalhe.temporada = '';
+  els.mainLayout.classList.remove('vod-detail');
+  renderVodDetail();
+}
+
+/** Imagem com fallback silencioso (sem encher o console de erro). */
+function setVdImg(img, src, alt = '') {
+  if (!src) {
+    img.hidden = true;
+    img.removeAttribute('src');
+    return;
+  }
+  img.alt = alt;
+  img.referrerPolicy = 'no-referrer';
+  img.onerror = () => { img.hidden = true; };
+  img.hidden = false;
+  img.src = src;
+}
+
+/** Estrelas com preenchimento parcial: nota 0-10 do provedor -> 5 estrelas. */
+function renderVdStars(nota) {
+  els.vdStars.textContent = '';
+  if (nota === null || nota === undefined) return;
+  const wrap = document.createElement('span');
+  wrap.className = 'stars-wrap';
+  wrap.setAttribute('role', 'img');
+  wrap.setAttribute('aria-label', `Nota ${String(nota.toFixed(1)).replace('.', ',')} de 10`);
+  const base = document.createElement('span');
+  base.className = 'stars-base';
+  base.textContent = '★★★★★';
+  const fill = document.createElement('span');
+  fill.className = 'stars-fill';
+  fill.textContent = '★★★★★';
+  fill.style.width = `${Math.round(nota * 10)}%`; // 0-10 -> 0-100%
+  wrap.append(base, fill);
+  els.vdStars.appendChild(wrap);
+}
+
+function renderVodDetail() {
+  const detalhe = state.vodDetail;
+  const dados = detalhe.dados;
+  els.vodDetail.hidden = !detalhe.aberto;
+  if (!detalhe.aberto) return;
+
+  // Capa/fundo: antes dos metadados chegarem, a logo do cartao ja adianta.
+  const capa = (dados && (dados.capa || dados.fundo)) || detalhe.canal.logo || '';
+  const fundo = (dados && dados.fundo) || capa;
+  setVdImg(els.vdBackdrop, fundo);
+
+  els.vdError.hidden = true;
+  // "Continue Assistindo": com progresso guardado, o botao vira "continuar".
+  const salvo = state.progress.find((item) => item.id === detalhe.id)
+    || state.progress.find((item) => item.url === (detalhe.canal && detalhe.canal.url));
+  els.vdWatch.textContent = salvo
+    ? (salvo.epLabel ? `▶ Continuar · ${salvo.epLabel}` : `▶ Continuar de ${formatClock(salvo.position)}`)
+    : '▶ Assista agora';
+  if (detalhe.carregando) {
+    els.vdKicker.textContent = '';
+    els.vdTitle.textContent = 'Carregando detalhes…';
+    els.vdStars.textContent = '';
+    els.vdDuration.textContent = '';
+    els.vdPlot.textContent = '';
+    els.vdCast.textContent = '';
+    els.vdSeasonNote.textContent = '';
+    els.vdSeasonNote.hidden = true;
+    els.vdWatch.disabled = true;
+    els.vdTrailer.hidden = true;
+    els.vdSeasons.hidden = true;
+    els.vdEpisodes.replaceChildren();
+    els.vdEpisodes.hidden = true;
+    els.vdEpisodesSection.hidden = true;
+    return;
+  }
+  els.vdWatch.disabled = false;
+  if (detalhe.erro) {
+    els.vdError.textContent = detalhe.erro;
+    els.vdError.hidden = false;
+  }
+
+  els.vdTitle.textContent = (dados && dados.titulo) || detalhe.canal.name;
+
+  // Linha de tipo: "Serie · 2018 · Comedia, Familia" (o que a API devolve).
+  const kicker = [];
+  if (dados) kicker.push(dados.tipo === 'series' ? 'Série' : 'Filme');
+  if (dados && dados.ano) kicker.push(dados.ano);
+  if (dados && dados.generos && dados.generos.length) kicker.push(dados.generos.join(', '));
+  els.vdKicker.textContent = kicker.join(' · ');
+
+  renderVdStars(dados ? dados.nota : null);
+  const notas = [];
+  // Nota 0 e "sem nota" no provedor: nao vale a linha "Nota 0,0/10".
+  if (dados && dados.nota) {
+    notas.push(`Nota ${String(dados.nota.toFixed(1)).replace('.', ',')}/10`);
+  }
+  if (dados && dados.duracao) {
+    notas.push(dados.tipo === 'series' ? `${dados.duracao} por episódio` : dados.duracao);
+  }
+  if (dados && dados.classificacao) notas.push(dados.classificacao);
+  els.vdDuration.textContent = notas.join(' · ');
+
+  // A sinopse aparece uma vez so, no corpo (secao "Sinopse").
+  const plot = (dados && dados.plot) || '';
+  els.vdPlot.textContent = plot || 'Sinopse indisponível para este título.';
+
+  // Elenco em pils com a direcao no fim (o provedor traz nomes separados por
+  // virgula).
+  els.vdCast.textContent = '';
+  if (dados && dados.elenco && dados.elenco.length) {
+    const label = document.createElement('span');
+    label.className = 'vd-cast-label';
+    label.textContent = 'Elenco: ';
+    els.vdCast.appendChild(label);
+    const pill = (texto) => {
+      const span = document.createElement('span');
+      span.className = 'cast-pill';
+      span.textContent = texto;
+      return span;
+    };
+    for (const nome of dados.elenco.slice(0, 12)) els.vdCast.appendChild(pill(nome));
+    const resto = dados.elenco.length - 12;
+    if (resto > 0) els.vdCast.appendChild(pill(`+${resto}`));
+    if (dados.diretor) els.vdCast.appendChild(pill(`Direção: ${dados.diretor}`));
+  }
+
+  const ehFav = state.favorites.has(detalhe.id);
+  els.vdFav.setAttribute('aria-pressed', String(ehFav));
+  els.vdFav.textContent = ehFav ? '★' : '☆';
+  els.vdFav.title = ehFav ? 'Remover dos favoritos' : 'Favoritar';
+
+  els.vdTrailer.hidden = !(dados && dados.trailer);
+  renderVdEpisodes(dados);
+}
+
+/**
+ * Temporadas (pilulas) + episodios da temporada ativa.
+ *
+ * Cada episodio e uma linha larga: capa 16/9 a esquerda, numero, titulo,
+ * sinopse e metadados a direita. As temporadas sao pilulas ("Temporada 1") —
+ * a pagina abre na primeira e nenhum episodio vem pre-selecionado.
+ */
+function renderVdEpisodes(dados) {
+  const temporadas = dados && Array.isArray(dados.temporadas) ? dados.temporadas : [];
+  if (!temporadas.length) {
+    els.vdSeasons.hidden = true;
+    els.vdEpisodes.replaceChildren();
+    els.vdEpisodes.hidden = true;
+    els.vdEpisodesSection.hidden = true;
+    return;
+  }
+  els.vdEpisodesSection.hidden = false;
+  els.vdSeasons.hidden = false;
+
+  // Temporada ativa: a que o usuario escolheu. Ao abrir a pagina (nenhuma
+  // escolha ainda), comeca na PRIMEIRA temporada — o catalogo nunca escolhe
+  // uma temporada por conta propria (nem a do episodio salvo, nem a ultima).
+  const ativaAtual = temporadas.some((t) => String(t.temporada) === String(state.vodDetail.temporada));
+  if (!ativaAtual) state.vodDetail.temporada = String(temporadas[0].temporada);
+
+  // Pilulas de temporada: cada uma troca a lista de episodios. O bloco
+  // `seasons` da API da o nome, a capa, a estreia e o total de cada uma.
+  const infos = Array.isArray(dados && dados.temporadaInfos) ? dados.temporadaInfos : [];
+  const infoDe = (temporada) => infos.find((s) => String(s.temporada) === String(temporada)) || null;
+  const pilulas = temporadas.map((t) => {
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.className = 'vd-season';
+    botao.textContent = `Temporada ${t.temporada}`;
+    botao.dataset.temporada = String(t.temporada);
+    botao.setAttribute('aria-pressed', String(String(t.temporada) === String(state.vodDetail.temporada)));
+    const total = Array.isArray(t.episodios) ? t.episodios.length : 0;
+    const info = infoDe(t.temporada);
+    const extras = [];
+    if (info && info.estreia) extras.push(`estreia ${info.estreia}`);
+    // O total so entra quando difere do que a lista traz (o provedor conta
+    // a temporada inteira, a lista traz o que veio na resposta).
+    if (info && info.total && info.total !== total) extras.push(`${info.total} episódios`);
+    if (info && info.nota) extras.push(`nota ${String(info.nota.toFixed(1)).replace('.', ',')}`);
+    botao.title = `Temporada ${t.temporada} — ${total} episódio${total === 1 ? '' : 's'}${extras.length ? ` · ${extras.join(' · ')}` : ''}`;
+    botao.addEventListener('click', () => {
+      state.vodDetail.temporada = String(t.temporada);
+      renderVdEpisodes(state.vodDetail.dados);
+    });
+    return botao;
+  });
+  els.vdSeasons.replaceChildren(...pilulas);
+
+  const ativa = temporadas.find((t) => String(t.temporada) === String(state.vodDetail.temporada)) || temporadas[0];
+
+  // Ficha da temporada ativa (vem do bloco `seasons` do provedor).
+  const infoAtiva = infoDe(ativa.temporada);
+  const partes = [];
+  if (infoAtiva && infoAtiva.nome) partes.push(infoAtiva.nome);
+  if (infoAtiva && infoAtiva.estreia) partes.push(`estreia ${infoAtiva.estreia}`);
+  if (infoAtiva && infoAtiva.total) partes.push(`${infoAtiva.total} episódios`);
+  if (infoAtiva && infoAtiva.nota) partes.push(`nota ${String(infoAtiva.nota.toFixed(1)).replace('.', ',')}/10`);
+  if (infoAtiva && infoAtiva.resumo) partes.push(infoAtiva.resumo);
+  els.vdSeasonNote.textContent = partes.join(' · ');
+  els.vdSeasonNote.hidden = !partes.length;
+  // "Continue Assistindo": o episodio guardado fica marcado na lista.
+  const salvo = state.progress.find((item) => item.id === state.vodDetail.id) || null;
+
+  const linhas = ativa.episodios.map((ep) => {
+    const li = document.createElement('li');
+    li.className = 'vd-ep-row';
+
+    const salvoAqui = Boolean(salvo) && (
+      ep.url === salvo.url
+      || (String(salvo.epTemporada) === String(ativa.temporada) && Number(salvo.epNum) === Number(ep.num))
+    );
+    if (salvoAqui) li.classList.add('continuar');
+
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.className = 'vd-ep-btn';
+    botao.setAttribute('aria-label', `Assistir T${ativa.temporada} E${ep.num}: ${ep.titulo || ''}`.trim());
+    // Tooltip: a sinopse e o resto do que a API diz do episodio.
+    const dica = [ep.plot].filter(Boolean);
+    if (ep.lancamento) dica.push(`Estreia: ${ep.lancamento}`);
+    if (ep.duracaoSegundos) dica.push(`${ep.duracaoSegundos}s`);
+    if (ep.adicionado) dica.push(`Adicionado: ${ep.adicionado}`);
+    if (ep.legendas && ep.legendas.length) {
+      dica.push(`Legendas: ${ep.legendas.map((l) => l.idioma || 's/?').join(', ')}`);
+    }
+    if (ep.direto) dica.push('Fonte direta do provedor');
+    if (ep.customSid) dica.push(`custom_sid: ${ep.customSid}`);
+    if (ep.tmdb) dica.push(`TMDB: ${ep.tmdb}`);
+    if (dica.length) botao.title = dica.join('\n');
+
+    // Capa do episodio (o provedor manda a imagem do proprio episodio; sem
+    // ela, a capa da serie ocupa o lugar).
+    const thumb = document.createElement('span');
+    thumb.className = 'vd-ep-thumb';
+    const capa = ep.capa || (dados && dados.capa) || '';
+    if (capa) {
+      const img = document.createElement('img');
+      img.className = 'vd-ep-img';
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.referrerPolicy = 'no-referrer';
+      img.src = capa;
+      img.addEventListener('error', () => img.remove());
+      thumb.appendChild(img);
+    }
+    const play = document.createElement('span');
+    play.className = 'vd-ep-play';
+    play.textContent = '▶';
+    play.setAttribute('aria-hidden', 'true');
+    thumb.appendChild(play);
+
+    // "Continue Assistindo": a barra de progresso fica sobre a capa.
+    let pct = 0;
+    if (salvoAqui) {
+      pct = progressPercent(salvo.position, salvo.duration);
+      const barra = document.createElement('span');
+      barra.className = 'vd-ep-progress';
+      const fill = document.createElement('span');
+      fill.className = 'vd-ep-fill';
+      fill.style.width = `${pct.toFixed(1)}%`;
+      barra.appendChild(fill);
+      thumb.appendChild(barra);
+    }
+
+    // Numero, titulo, sinopse e metadados do episodio.
+    const info = document.createElement('span');
+    info.className = 'vd-ep-info';
+    const head = document.createElement('span');
+    head.className = 'vd-ep-head';
+    const num = document.createElement('span');
+    num.className = 'vd-ep-num';
+    num.textContent = `T${ativa.temporada} · E${ep.num}`;
+    const nome = document.createElement('span');
+    nome.className = 'vd-ep-title';
+    nome.textContent = ep.titulo || `Episódio ${ep.num}`;
+    head.append(num, nome);
+    info.appendChild(head);
+
+    const plot = document.createElement('span');
+    plot.className = 'vd-ep-plot';
+    plot.textContent = ep.plot || 'Este episódio não tem sinopse na API do provedor.';
+    info.appendChild(plot);
+
+    const meta = document.createElement('span');
+    meta.className = 'vd-ep-meta';
+    const etiquetas = [];
+    if (ep.duracao) etiquetas.push(ep.duracao);
+    if (ep.lancamento) etiquetas.push(ep.lancamento);
+    // Nota 0 e "sem nota" no provedor: nao vale uma etiqueta.
+    if (ep.nota) etiquetas.push(`Nota ${String(ep.nota.toFixed(1)).replace('.', ',')}`);
+    if (ep.legendas && ep.legendas.length) etiquetas.push(`${ep.legendas.length} legenda(s)`);
+    if (ep.direto) etiquetas.push('Direto');
+    if (ep.tempoExibicao && ep.tempoExibicao !== ep.duracao) etiquetas.push(ep.tempoExibicao);
+    for (const texto of etiquetas) {
+      const tag = document.createElement('span');
+      tag.className = 'vd-tag';
+      tag.textContent = texto;
+      meta.appendChild(tag);
+    }
+    if (salvoAqui) {
+      const marca = document.createElement('span');
+      marca.className = 'vd-ep-pct';
+      marca.textContent = `Assistido ${Math.round(pct)}%`;
+      meta.appendChild(marca);
+    }
+    info.appendChild(meta);
+
+    botao.append(thumb, info);
+
+    // Episodio como canal sintetico: o player e o proxy conhecem somente a
+    // URL; o id local e deterministico (a serie muda: o id muda junto).
+    botao.addEventListener('click', () => {
+      const detalhe = state.vodDetail;
+      if (!detalhe.dados || !detalhe.canal) return;
+      // O playback entra em tela cheia do navegador (como o filme): o pedido
+      // de tela cheia sai no mesmo gesto do clique e, ao sair da tela cheia,
+      // o app volta para esta pagina de detalhes (botao "← Detalhes").
+      pendingFullscreen = true;
+      playChannel({
+        id: localId(ep.url),
+        name: `${detalhe.dados.titulo} · T${ativa.temporada}E${ep.num}`,
+        groupLabel: detalhe.dados.titulo,
+        logo: ep.capa || detalhe.dados.capa || detalhe.canal.logo,
+        url: ep.url,
+        kind: 'direct',
+        type: 'series',
+        // "Continue Assistindo": o que volta para a lista e o cartao da
+        // serie (nao o do episodio), com o episodio parado marcado.
+        cardId: detalhe.canal.id,
+        cardName: detalhe.dados.titulo,
+        cardLogo: detalhe.dados.capa || detalhe.canal.logo,
+        epLabel: `T${ativa.temporada}E${ep.num}`,
+        epTemporada: String(ativa.temporada),
+        epNum: ep.num,
+      });
+      closeVodDetail();
+    });
+
+    li.appendChild(botao);
+    return li;
+  });
+  els.vdEpisodes.replaceChildren(...linhas);
+  els.vdEpisodes.hidden = false;
+}
+
+els.vdBack.addEventListener('click', () => {
+  closeVodDetail();
+  // De volta ao catalogo: o proximo playback nao tem mais pagina de
+  // detalhes para onde voltar.
+  state.vodContexto = null;
+  toast('De volta ao catálogo.');
+});
+els.vdWatch.addEventListener('click', () => {
+  const detalhe = state.vodDetail;
+  const canal = detalhe.canal;
+  if (!canal) return;
+  // "Continue Assistindo": com progresso guardado, o botao retoma o item
+  // exato — o episodio parado de uma serie ou o filme de onde parou.
+  const salvo = state.progress.find((item) => item.id === detalhe.id)
+    || state.progress.find((item) => item.url === canal.url);
+  const idDetalhe = detalhe.id;
+  const titulo = (detalhe.dados && detalhe.dados.titulo) || canal.name;
+  const capa = (detalhe.dados && detalhe.dados.capa) || canal.logo;
+  closeVodDetail();
+  // O playback entra em tela cheia do navegador (o pedido sai no mesmo
+  // gesto do clique, quando o player troca o <video>).
+  pendingFullscreen = true;
+  if (salvo && salvo.url && salvo.url !== canal.url) {
+    playChannel({
+      id: localId(salvo.url),
+      name: `${titulo} · ${salvo.epLabel || ''}`.trim(),
+      groupLabel: titulo,
+      logo: capa,
+      url: salvo.url,
+      kind: 'direct',
+      type: 'series',
+      cardId: idDetalhe,
+      cardName: titulo,
+      cardLogo: capa,
+      epLabel: salvo.epLabel,
+      epTemporada: salvo.epTemporada,
+      epNum: salvo.epNum,
+    });
+    return;
+  }
+  playChannel(canal);
+});
+els.vdTrailer.addEventListener('click', () => {
+  const dados = state.vodDetail.dados;
+  if (dados && dados.trailer) window.open(dados.trailer, '_blank', 'noopener');
+});
+els.vdFav.addEventListener('click', () => {
+  const detalhe = state.vodDetail;
+  if (!detalhe.id) return;
+  toggleFavorite(detalhe.id, detalhe.canal && detalhe.canal.type);
+  const ehFav = state.favorites.has(detalhe.id);
+  els.vdFav.setAttribute('aria-pressed', String(ehFav));
+  els.vdFav.textContent = ehFav ? '★' : '☆';
+  els.vdFav.title = ehFav ? 'Remover dos favoritos' : 'Favoritar';
+  refreshFavoriteStars();
+});
+/* ------------------------------------------------------------------ */
+/* EPG                                                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Carrega o EPG (XMLTV) do provedor.
+ * @returns {Promise<boolean>} true quando deu certo.
+ */
+async function loadEpg(url) {
+  if (!url) {
+    toast('Informe a URL do XMLTV.', 'error');
+    return false;
+  }
+  setStatus('Carregando EPG (XMLTV)...', 'loading');
+  try {
+    const data = await api.epg(url);
+    state.epgLoaded = true;
+    writeStored(STORE.epg, url);
+    // Carregar o EPG de fato cancela o "esquecido": o app pode voltar a
+    // usar o EPG padrao do servidor.
+    removeStored(STORE.epgIgnorado);
+    setStatus(`EPG carregado: ${data.programmes.toLocaleString('pt-BR')} programas em ${data.channels.toLocaleString('pt-BR')} canais.`, 'ok');
+    updateHome();
+    if (state.currentId) loadEpgForChannel(state.currentId);
+    refreshNowBadges();
+    return true;
+  } catch (error) {
+    setStatus(error.message, 'error');
+    // Como a URL so e salva em caso de sucesso, uma falha nao trava o app:
+    // a proxima abertura (ou o botao "Carregar EPG") tenta de novo.
+    return false;
+  }
+}
+
+async function loadEpgForChannel(channelId) {
+  try {
+    const data = await api.epgChannel(channelId);
+    renderEpgPanel(data);
+  } catch (error) {
+    els.epgNow.innerHTML = '';
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = error.message;
+    els.epgNow.appendChild(p);
+  }
+}
+
+/** Filme/serie nao possuem grade de programacao (EPG e para TV ao vivo). */
+function renderEpgNotAvailable() {
+  els.epgNow.innerHTML = '';
+  els.epgList.innerHTML = '';
+  const p = document.createElement('p');
+  p.className = 'muted';
+  p.textContent = 'EPG não se aplica a filmes ou séries — apenas a canais ao vivo.';
+  els.epgNow.appendChild(p);
+}
+
+function renderEpgPanel(data) {
+  els.epgNow.innerHTML = '';
+  const nowBlock = document.createElement('div');
+  nowBlock.className = 'prog';
+  const nowTitle = document.createElement('b');
+  nowTitle.textContent = data.now ? data.now.title : 'Sem programação no ar';
+  const nowTime = document.createElement('span');
+  nowTime.className = 'muted';
+  nowTime.textContent = data.now ? formatRange(data.now.start, data.now.stop) : '—';
+  nowBlock.append(nowTitle, nowTime);
+  els.epgNow.appendChild(nowBlock);
+
+  if (data.next) {
+    const nextBlock = document.createElement('div');
+    nextBlock.className = 'prog next';
+    const nextTitle = document.createElement('b');
+    nextTitle.textContent = data.next.title;
+    const nextTime = document.createElement('span');
+    nextTime.className = 'muted';
+    nextTime.textContent = `Próximo · ${formatRange(data.next.start, data.next.stop)}`;
+    nextBlock.append(nextTitle, nextTime);
+    els.epgNow.appendChild(nextBlock);
+  }
+
+  els.epgList.innerHTML = '';
+  // Ordem cronologica: a janela da API ja traz 2h antes e 12h depois de agora.
+  const timeline = data.timeline || [];
+  const now = Date.now();
+  for (const programme of timeline) {
+    const li = document.createElement('li');
+    const isNow = programme.start <= now && (programme.stop === null || programme.stop > now);
+    if (isNow) li.classList.add('now');
+    const time = document.createElement('span');
+    time.className = 'time';
+    time.textContent = formatRange(programme.start, programme.stop);
+    const title = document.createElement('span');
+    title.className = 'name';
+    title.style.maxWidth = 'none';
+    title.textContent = programme.title;
+    li.append(time, title);
+    els.epgList.appendChild(li);
+  }
+}
+
+async function refreshNowBadges() {
+  try {
+    const data = await api.epgNow({ group: state.group || '__all__' });
+    state.nowMap = new Map(data.items.map((item) => [item.channelId, item]));
+    for (const node of els.channels.querySelectorAll('.prog-now')) {
+      const item = state.nowMap.get(node.dataset.channelId);
+      node.textContent = item ? item.title : '';
+    }
+  } catch {
+    // Sem EPG no servidor: limpa os badges "agora" que ficaram na tela.
+    state.nowMap.clear();
+    for (const node of els.channels.querySelectorAll('.prog-now')) node.textContent = '';
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* eventos                                                             */
+/* ------------------------------------------------------------------ */
+
+els.libTabs.forEach((button) => {
+  button.addEventListener('click', () => {
+    // A barra do topo e compartilhada com a pagina de Playlists: escolher uma
+    // aba ali leva para a biblioteca (a aba e o que o usuario pediu).
+    if (currentView() !== 'main') showView('main');
+    setKind(button.dataset.kind);
+  });
+});
+
+els.favToggle.addEventListener('click', () => {
+  if (state.currentId) toggleFavorite(state.currentId, state.current && state.current.type);
+});
+
+let searchTimer = null;
+els.search.addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    state.query = els.search.value.trim();
+    updateSearchPlaceholder();
+    loadChannels({ reset: true });
+  }, 300);
+});
+
+/**
+ * Rolagem infinita na lista de canais (ou no catalogo de VOD).
+ *
+ * O container e o proprio alvo da rolagem (overflow-y: auto). Se a listagem
+ * ainda couber inteira na tela, nao existe barra de rolagem e o evento
+ * "scroll" nunca dispara — nesse caso carregamos a proxima pagina assim
+ * mesmo, senao os itens restantes ficariam inacessiveis.
+ */
+function maybeLoadMore() {
+  if (state.loading || state.favoritesOnly) return;
+  if (state.offset >= state.totalMatches) return;
+  // No modo player de VOD o catalogo esta escondido: nao ha o que rolar.
+  if (els.mainLayout.classList.contains('playing')) return;
+  const box = isVodKind() ? els.catalog : els.channels;
+  const { scrollTop, scrollHeight, clientHeight } = box;
+  const nearBottom = scrollTop + clientHeight >= scrollHeight - 300;
+  const fitsOnScreen = scrollHeight <= clientHeight + 1;
+  if (nearBottom || fitsOnScreen) loadChannels({ reset: false });
+}
+
+els.channels.addEventListener('scroll', maybeLoadMore, { passive: true });
+els.catalog.addEventListener('scroll', maybeLoadMore, { passive: true });
+
+// Volta do player para a pagina de detalhes do item (filmes/series).
+els.backCatalog.addEventListener('click', () => {
+  voltarParaDetalhes();
+});
+
+// Sair da tela cheia do player devolve para a pagina de detalhes do item:
+// o catalogo continua a um clique de la (botao "↩" da pagina de detalhes).
+document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement) return; // entrou em tela cheia
+  if (!els.mainLayout.classList.contains('playing')) return;
+  if (!isVodKind()) return;
+  voltarParaDetalhes();
+});
+
+// Atalhos de teclado.
+document.addEventListener('keydown', (event) => {
+  const target = event.target;
+  const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+
+  // Na tela inicial nao ha player em cena: os atalhos do video (Espaco, F,
+  // M) nao valem ali. O Espaco precisa ativar o botao focado — sequestrar a
+  // tecla ligava o <video> oculto (conexao com o provedor) e o cartao
+  // escolhido nunca era aberto. A "/" abre a pagina de busca de filmes e
+  // series, que existe para isso.
+  if (!els.home.hidden) {
+    if (event.key === '/' && !typing) {
+      event.preventDefault();
+      openSearchPage();
+    }
+    return;
+  }
+
+  if (event.key === '/' && !typing) {
+    event.preventDefault();
+    // Na pagina de busca o campo e o da propria pagina; na biblioteca, o da
+    // barra do topo.
+    if (!els.searchPage.hidden) {
+      els.vodSearch.focus();
+      els.vodSearch.select();
+    } else {
+      els.search.focus();
+      els.search.select();
+    }
+    return;
+  }
+  if (event.key === 'Escape') {
+    // Edicao de playlist aberta: Esc cancela a edicao (nao fecha a pagina).
+    if (playlistEditando) {
+      cancelarEdicaoPlaylist();
+      return;
+    }
+    // Detalhe de VOD aberto: Esc volta ao catalogo.
+    if (state.vodDetail.aberto) {
+      closeVodDetail();
+      // De volta ao catalogo: o proximo playback nao tem mais pagina de
+      // detalhes para onde voltar.
+      state.vodContexto = null;
+      return;
+    }
+    // Player de VOD em tela cheia: Esc devolve para a pagina de detalhes do
+    // item (o mesmo destino do botao "voltar").
+    if (els.mainLayout.classList.contains('playing') && isVodKind()) {
+      voltarParaDetalhes();
+      return;
+    }
+    if (!els.searchPage.hidden) {
+      showView(previousView === 'main' ? 'main' : 'home');
+      return;
+    }
+    if (!els.settingsPage.hidden) {
+      showView(previousView === 'settings' ? 'main' : previousView);
+      return;
+    }
+    if (!els.playlistsPage.hidden) {
+      // Formulario de adicionar playlist aberto: Esc fecha o formulario
+      // (nao sai da pagina).
+      if (!els.playlistsForm.hidden) {
+        fecharFormularioPlaylist(true);
+        return;
+      }
+      showView(previousView === 'playlists' ? 'main' : previousView);
+      return;
+    }
+    if (typing && target === els.search) {
+      els.search.value = '';
+      state.query = '';
+      loadChannels({ reset: true });
+      els.search.blur();
+    }
+    return;
+  }
+  if (typing) return;
+
+  if (event.key === ' ') {
+    event.preventDefault();
+    if (els.video.paused) els.video.play().catch(() => {});
+    else els.video.pause();
+  } else if (event.key.toLowerCase() === 'f') {
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    else els.video.requestFullscreen?.().catch(() => {});
+  } else if (event.key.toLowerCase() === 'm') {
+    els.video.muted = !els.video.muted;
+  } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    const rows = [...els.channels.querySelectorAll('.channel')];
+    if (!rows.length) return;
+    event.preventDefault();
+    const index = rows.findIndex((row) => row.dataset.id === state.currentId);
+    const next = event.key === 'ArrowDown'
+      ? Math.min(rows.length - 1, index + 1)
+      : Math.max(0, index <= 0 ? 0 : index - 1);
+    rows[next].focus();
+    rows[next].scrollIntoView({ block: 'nearest' });
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* inicializacao                                                       */
+/* ------------------------------------------------------------------ */
+
+function restorePreferences() {
+  const volume = readStored(STORE.volume, 1);
+  const muted = readStored(STORE.muted, false);
+  els.video.volume = typeof volume === 'number' ? volume : 1;
+  els.video.muted = Boolean(muted);
+}
+
+restorePreferences();
+// Define o layout da aba ativa (catalogo de VOD vs. lista de canais) antes da
+// primeira entrada: sem isso a primeira aba Filmes abriria com o player.
+applyKindLayout();
+// Nada selecionado ainda: o palco comeca vazio.
+updateStageState();
+// Grade do catalogo: no maximo 10 cartoes por linha, recalculado quando a
+// area muda de tamanho (redimensionar a janela, trocar de aba).
+startVodColumnWatcher();
+showView('home');
+
+// Relogio da tela inicial (e contagens, caso outro aba carregue playlist).
+setInterval(() => { if (!els.home.hidden) updateHome(); }, 10000);
+
+/**
+ * Repete a carga padrao quando o provedor falha na hora de abrir.
+ *
+ * O servidor ja repete o download (3 tentativas com espera crescente), mas
+ * o provedor pode recusar conexoes por mais tempo que isso. Uma segunda
+ * rodada, alguns segundos depois, evita que o app abra vazio por causa de
+ * uma falha passageira. A repeticao roda por tras: nao trava a abertura.
+ */
+async function repetirCargaPadrao(url, carregar) {
+  for (let tentativa = 1; tentativa <= 2; tentativa += 1) {
+    const espera = 4000 * tentativa;
+    await new Promise((resolve) => setTimeout(resolve, espera));
+    if (await carregar(url)) return true;
+  }
+  return false;
+}
+
+// Estado do servidor (cache da playlist/EPG sobrevive ao relod da pagina):
+// sincroniza contagens/pill da tela inicial sem disparar download.
+(async () => {
+  try {
+    const health = await api.health();
+    if (health.playlistTypes) state.typeCounts = health.playlistTypes;
+    if (health.epgLoaded) state.epgLoaded = true;
+    // A playlist e o EPG padrao do servidor (config.json) entram na pagina de
+    // playlists como a entrada fixa.
+    serverPlaylistUrl = health.defaultPlaylist || '';
+    serverEpgUrl = health.defaultEpg || '';
+    renderPlaylists();
+
+    // Playlist padrao do servidor (config.json). Quando este navegador ainda
+    // nao tem URL salva, usa a do servidor e carrega uma vez - assim o app
+    // abre pronto para uso em qualquer navegador da maquina.
+    //
+    // A URL so e gravada no localStorage quando a carga da certo (e' o que
+    // loadPlaylist/loadEpg fazem): gravar antes faria uma falha do provedor
+    // desativar o auto-carregamento para sempre, obrigando o usuario a
+    // carregar na mao a cada nova abertura.
+    if (!readStored(STORE.playlist, '') && !readStored(STORE.playlistIgnorado, false)
+        && !servidorOculto() && health.defaultPlaylist) {
+      if (!await loadPlaylist(health.defaultPlaylist)) {
+        repetirCargaPadrao(health.defaultPlaylist, loadPlaylist).catch(() => {});
+      }
+    }
+
+    // O EPG e' independente da playlist: um EPG que falhou nao pode
+    // impedir a carga automatica do EPG na proxima abertura. Sem o card
+    // de configuracao, o EPG carrega sozinho: a URL ja guardada no
+    // navegador (se houver) ou, como padrao, a do servidor. O usuario
+    // pode ter ignorado o EPG de proposito — ai nada e' carregado.
+    const epgUrl = readStored(STORE.epg, '') || health.defaultEpg;
+    if (epgUrl && !readStored(STORE.epgIgnorado, false)) {
+      if (!await loadEpg(epgUrl)) {
+        repetirCargaPadrao(epgUrl, loadEpg).catch(() => {});
+      }
+    }
+  } catch { /* servidor ainda subindo: pills mostram estado sob demanda */ }
+  updateHome();
+})();
+
+// Hook de debug/automacao (util para diagnostico e testes).
+window.iptv = {
+  player,
+  state,
+  playChannel,
+  loadChannels,
+  loadPlaylist,
+  loadEpg,
+  setKind,
+  showView,
+  enterApp,
+  openVodDetail,
+  closeVodDetail,
+  updateAccountInfo,
+  // Playlists (varios provedores M3U).
+  renderPlaylists,
+  openPlaylistsView,
+  usarPlaylist,
+  salvarPlaylist,
+  removerPlaylist,
+  // Filtro de conteudo adulto.
+  adultBlockOn,
+  alternarFiltroAdulto,
+  // Progresso do VOD ("Continue Assistindo").
+  bindProgressEvents,
+  rememberProgress,
+  forgetProgress,
+  findProgress,
+  renderGroups,
+};
