@@ -33,6 +33,22 @@ const M3U = [
   '',
 ].join('\n');
 
+// Segunda playlist: DUAS categorias normais de filmes (mais uma adulta) e
+// duas linhas na mesma categoria normal. E' o cenario que quebrava o resumo
+// com o filtro ligado (safe=1) e que revela o "limit" padrao quebrado.
+const M3U_MULTI = [
+  '#EXTM3U',
+  '#EXTINF:-1 group-title="Filmes | Lancamentos",Filme Normal 1',
+  'https://cdn.example.com/movie/u/p/2001.mp4',
+  '#EXTINF:-1 group-title="Filmes | Lancamentos",Filme Normal 2',
+  'https://cdn.example.com/movie/u/p/2002.mp4',
+  '#EXTINF:-1 group-title="Filmes | Comedia",Filme Normal 3',
+  'https://cdn.example.com/movie/u/p/2003.mp4',
+  '#EXTINF:-1 group-title="Filmes | Adultos",Filme Adulto',
+  'https://cdn.example.com/movie/u/p/2004.mp4',
+  '',
+].join('\n');
+
 let server = null;
 let m3uServer = null;
 let configFile = '';
@@ -61,7 +77,7 @@ before(async () => {
   fs.writeFileSync(configFile, JSON.stringify({ parentalPin: '0000' }), 'utf8');
   m3uServer = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'audio/x-mpegurl' });
-    res.end(M3U);
+    res.end(req.url.startsWith('/multi.m3u') ? M3U_MULTI : M3U);
   });
   await new Promise((resolve) => m3uServer.listen(M3U_PORT, '127.0.0.1', resolve));
   server = startServer();
@@ -77,6 +93,7 @@ after(() => {
 });
 
 const PLAYLIST = `http://127.0.0.1:${M3U_PORT}/demo.m3u`;
+const PLAYLIST_MULTI = `http://127.0.0.1:${M3U_PORT}/multi.m3u`;
 
 /** Carrega a playlist de teste e devolve o resumo. */
 async function carregarPlaylist() {
@@ -207,4 +224,45 @@ test('trocar o PIN exige o atual, grava no config e libera o novo', async () => 
     body: JSON.stringify({ atual: '1234', novo: '0000' }),
   });
   assert.equal(volta.status, 200);
+});
+
+/* ------------------------------------------------------------------ */
+/* regressoes                                                         */
+/* ------------------------------------------------------------------ */
+
+test('o filtro ligado nao quebra o resumo com varias categorias normais', async () => {
+  // A playlist tem duas categorias normais de filmes (mais a adulta). Com o
+  // filtro ligado, as duas normais sobrevivem: o resumo precisa responder
+  // 200 e listar as duas.
+  const res = await fetch(`${BASE}/api/playlist?url=${encodeURIComponent(PLAYLIST_MULTI)}&safe=1`);
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.ok, true);
+
+  const movie = data.categories.movie || [];
+  assert.equal(movie.length, 2);
+  // A categoria adulta saiu; as duas normais ficaram.
+  assert.equal(movie.some((cat) => cat.locked), false);
+  assert.deepEqual(movie.map((cat) => cat.label).sort(), ['Comedia', 'Lancamentos']);
+  // O contador da categoria com dois filmes continua 2.
+  const lancamentos = movie.find((cat) => cat.label === 'Lancamentos');
+  assert.equal(lancamentos.count, 2);
+});
+
+test('sem "limit" o servidor usa a janela padrao (nao devolve 1 item)', async () => {
+  await fetch(`${BASE}/api/playlist?url=${encodeURIComponent(PLAYLIST_MULTI)}`);
+  const key = 'movie:m3u:Filmes | Lancamentos';
+
+  const semLimit = await fetch(`${BASE}/api/channels?group=${encodeURIComponent(key)}&type=movie`);
+  const semLimitData = await semLimit.json();
+  assert.equal(semLimit.status, 200);
+  assert.equal(semLimitData.limit, 200);
+  assert.equal(semLimitData.items.length, 2);
+  assert.equal(semLimitData.total, 2);
+
+  // Com o filtro ligado, a categoria normal continua valendo.
+  const comSafe = await fetch(`${BASE}/api/channels?group=${encodeURIComponent(key)}&type=movie&safe=1`);
+  const comSafeData = await comSafe.json();
+  assert.equal(comSafe.status, 200);
+  assert.equal(comSafeData.items.length, 2);
 });
