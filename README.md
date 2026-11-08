@@ -168,7 +168,12 @@ URL à mão em **Configurações**.
    - **Continue Assistindo**: nas abas Filmes e Séries, o app guarda no navegador
      (uma lista por playlist, em `localStorage`) o que você começou a assistir.
      Um item entra na lista depois de 30 s e sai quando chega perto do fim
-     (ou quando termina). O cartão mostra a **barra de progresso** e o
+     (ou quando termina). A lista é **por título**: uma série aparece em **um
+     cartão só** — assistir outro episódio atualiza esse cartão (o episódio mais
+     recente é o que ele retoma), em vez de duplicar a série na categoria. Cada
+     episódio começado guarda o seu próprio ponto, então a página de detalhes
+     marca todos eles com a barra de progresso e o player retoma cada um de onde
+     parou. O cartão mostra a **barra de progresso** e o
      percentual — a barra e o percentual são desenhados **sobre o cartão**, por cima do
      nome (que agora aparece sobre a capa), e o selo do episódio fica na capa;
      na página de detalhes o episódio parado fica marcado e o
@@ -472,6 +477,15 @@ navegador ──> servidor Node local (http://127.0.0.1:4300)
   - `mpegts.js` → MPEG-TS ao vivo (`video/mp2t` não toca nativo no Chromium),
     transmux via MSE;
   - `<video>` direto → MP4/WebM (VOD), com Range pelo proxy.
+- `public/js/progress.js` — o registro do "Continue Assistindo" (funções
+  puras, testadas em `tests/progress.test.js`): uma **entrada por título** —
+  uma série é uma entrada só, que guarda a posição de cada episódio começado
+  (até 12) e aponta para o mais recente. Assinar outro episódio atualiza a
+  entrada em vez de duplicar o cartão da série; a identidade da série é o
+  `seriesId` do provedor (a playlist repete o mesmo show em várias
+  categorias, cada uma com o seu cartão). O `app.js` cuida do storage e da
+  tela; este módulo só decide o que entra, o que sai e o que cada URL
+  retoma.
 
 ### Índice em memória
 
@@ -754,7 +768,11 @@ ocupada (a segunda instância precisa sair com código 1, não ficar viva sem
 escutar) e as da
 robustez com o provedor (download repetido após 502, erro 4xx não repetido,
 `fetchJson` rejeitando em vez de travar quando o provedor corta a conexão no
-meio do corpo).
+meio do corpo) e o registro do **"Continue Assistindo"** (`tests/progress.test.js`):
+série com **uma entrada só** quando o usuário assiste outro episódio (a
+regressão do cartão duplicado), identidade pelo `seriesId`, ponto de cada
+episódio preservado, migração do formato antigo e o limite de episódios por
+série.
 
 ## Escala testada
 
@@ -911,8 +929,11 @@ meio do corpo).
   `iptv:favorites:<hash da URL>`): trocar de provedor não mistura as listas.
   A lista antiga (sem escopo) é migrada automaticamente para a playlist salva.
 - O progresso do VOD ("Continue Assistindo") também fica no `localStorage`,
-  escopado por playlist (`iptv:progress:<hash da URL>`) e com a URL do stream
-  como chave: a mesma série assistida em outra playlist não se mistura.
+  escopado por playlist (`iptv:progress:<hash da URL>`). A lista é **por
+  título**: uma série é uma entrada só (o registro do módulo
+  `public/js/progress.js`), que guarda a posição de cada episódio começado —
+  a mesma série assistida em outra playlist não se mistura, e assistir outro
+  episódio não duplica o cartão.
 - O histórico de canais ("Visto Recentemente") segue a mesma regra: ids em
   `iptv:recent:<hash da URL>`, do mais recente para o mais antigo (máximo de
   40). Os dados do canal vêm do servidor por `POST /api/channels/ids`, então o

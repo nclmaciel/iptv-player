@@ -1,5 +1,17 @@
 import { api } from './api.js';
 import { StreamPlayer } from './player.js';
+import {
+  PROGRESS_MIN,
+  PROGRESS_FIM,
+  PROGRESS_MAX,
+  PROGRESS_INTERVAL,
+  readProgress,
+  progressKeyOf,
+  mergeProgressEntry,
+  forgetEpisodeProgress,
+  findProgressEntry,
+  episodeProgressOf,
+} from './progress.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -74,16 +86,6 @@ const STORE = {
 };
 
 const PAGE_SIZE = 200;
-
-/* Regras do progresso de VOD ("Continue Assistindo"):
- *  - so entra na lista o que passou de PROGRESS_MIN segundos;
- *  - perto do fim (menos de PROGRESS_FIM segundos) o item sai da lista;
- *  - a lista guarda no maximo PROGRESS_MAX itens, do mais recente para o
- *    mais antigo. */
-const PROGRESS_MIN = 30;
-const PROGRESS_FIM = 20;
-const PROGRESS_MAX = 40;
-const PROGRESS_INTERVAL = 5000;
 
 /* "Visto Recentemente": quantos canais ficam guardados por playlist (ids, do
    mais recente para o mais antigo). */
@@ -217,9 +219,10 @@ const state = {
   // playlist, do mais recente para o mais antigo.
   recent: readRecent(recentScope),
   recentOnly: false,
-  // Progresso do VOD ("Continue Assistindo"): itens comecados e nao
-  // terminados, guardados no navegador por playlist.
-  progress: readProgress(progressKey(progressScope)),
+  // Progresso do VOD ("Continue Assistindo"): um titulo por entrada (filme
+  // ou serie), comecados e nao terminados, guardados no navegador por
+  // playlist.
+  progress: readProgress(readStored(progressKey(progressScope), [])),
   continueOnly: false,
   vodDetail: { aberto: false, id: '', canal: null, dados: null, carregando: false, erro: '', temporada: '' },
   // Item que originou o playback de VOD (o cartao do catalogo): o "voltar"
@@ -346,44 +349,17 @@ async function refreshFavoriteKinds() {
 //
 // A categoria "Continue Assistindo" junta os filmes e series que o usuario
 // comecou e nao terminou. O progresso fica no navegador (localStorage), com
-// um registro por playlist: a chave e a URL do stream, entao trocar de
-// provedor nao mistura as listas.
+// um registro por playlist: trocar de provedor nao mistura as listas.
+//
+// A lista e de TITULOS: um filme e uma entrada, uma serie e UMA entrada —
+// comecar outro episodio atualiza a entrada da serie em vez de duplicar o
+// cartao (ver progress.js, onde vive o registro).
 //
 // Regras:
 //  - so entra na lista o que passou de PROGRESS_MIN segundos;
 //  - perto do fim (menos de PROGRESS_FIM segundos) o item sai da lista;
 //  - a lista guarda no maximo PROGRESS_MAX itens, do mais recente para o
 //    mais antigo.
-
-/**
- * Le a lista de progresso do storage (descartando registros invalidos).
- *
- * @param {string} key chave do storage
- * @returns {Array} entradas de progresso, da mais recente para a mais antiga
- */
-function readProgress(key) {
-  const raw = readStored(key, []);
-  if (!Array.isArray(raw)) return [];
-  const lista = [];
-  for (const item of raw) {
-    if (!item || typeof item.url !== 'string' || !item.url) continue;
-    lista.push({
-      url: item.url,
-      id: String(item.id || ''),
-      name: String(item.name || ''),
-      logo: String(item.logo || ''),
-      type: item.type === 'series' ? 'series' : 'movie',
-      epLabel: String(item.epLabel || ''),
-      epTemporada: String(item.epTemporada || ''),
-      epNum: Number(item.epNum) || 0,
-      position: Math.max(0, Number(item.position) || 0),
-      duration: Math.max(0, Number(item.duration) || 0),
-      updatedAt: Number(item.updatedAt) || 0,
-    });
-  }
-  lista.sort((a, b) => b.updatedAt - a.updatedAt);
-  return lista.slice(0, PROGRESS_MAX);
-}
 
 /** Grava a lista de progresso no storage da playlist atual. */
 function saveProgress() {
@@ -395,14 +371,18 @@ function applyProgressScope(url) {
   const scope = playlistScope(url);
   if (scope === progressScope) return;
   progressScope = scope;
-  state.progress = readProgress(progressKey(scope));
+  state.progress = readProgress(readStored(progressKey(scope), []));
   refreshContinueCount();
 }
 
-/** Registro do progresso de uma URL (ou null se nao houver). */
+/**
+ * Progresso guardado de uma URL (ou null se nao houver).
+ *
+ * Numa serie, cada episodio comecado tem a sua posicao: abrir de novo um
+ * episodio que nao e o mais recente retoma do ponto dele.
+ */
 function findProgress(url) {
-  if (!url) return null;
-  return state.progress.find((item) => item.url === url) || null;
+  return findProgressEntry(state.progress, url);
 }
 
 /** Quantos itens para continuar existem de um tipo (contador do painel). */
@@ -487,25 +467,40 @@ function refreshRecentCount() {
   if (count) count.textContent = state.recent.length.toLocaleString('pt-BR');
 }
 
-/** Guarda (ou atualiza) o progresso de um item e move para o topo da lista. */
+/**
+ * Guarda (ou atualiza) o progresso de um titulo e move para o topo.
+ *
+ * A unica lista e o titulo: outro episodio da mesma serie (ou outro filme
+ * ja comecado) atualiza a entrada que existe, sem duplicar o cartao. O
+ * cartao do catalogo so precisa de repintura quando a entrada e nova ou
+ * quando o episodio que ela retoma mudou.
+ */
 function rememberProgress(entry) {
-  const indice = state.progress.findIndex((item) => item.url === entry.url);
-  const novo = indice < 0;
+  const chave = progressKeyOf(entry);
+  const indice = state.progress.findIndex((item) => progressKeyOf(item) === chave);
+  const anterior = indice >= 0 ? state.progress[indice] : null;
+  const mesclado = mergeProgressEntry(anterior, entry);
+  const repintar = !anterior || anterior.url !== mesclado.url;
   if (indice >= 0) state.progress.splice(indice, 1);
-  state.progress.unshift(entry);
+  state.progress.unshift(mesclado);
   if (state.progress.length > PROGRESS_MAX) state.progress.length = PROGRESS_MAX;
   saveProgress();
   refreshContinueCount();
-  // Item novo na lista: a categoria "Continue Assistindo" (se estiver
-  // aberta) precisa mostrar o cartao recem-chegado.
-  if (novo) refreshContinueList();
+  // Entrada nova (ou episodio novo como o retomado): a categoria "Continue
+  // Assistindo" (se estiver aberta) precisa mostrar o cartao certo.
+  if (repintar) refreshContinueList();
 }
 
-/** Remove um item da lista (terminou ou recomecou do zero). */
+/** Esquece o progresso de um stream (terminou ou recomecou do zero). */
 function forgetProgress(url) {
-  const indice = state.progress.findIndex((item) => item.url === url);
+  if (!url) return;
+  const temStream = (item) => item.url === url
+    || (item.episodios && Object.prototype.hasOwnProperty.call(item.episodios, url));
+  const indice = state.progress.findIndex(temStream);
   if (indice < 0) return;
-  state.progress.splice(indice, 1);
+  const atualizado = forgetEpisodeProgress(state.progress[indice], url);
+  if (atualizado) state.progress[indice] = atualizado;
+  else state.progress.splice(indice, 1);
   saveProgress();
   refreshContinueCount();
   refreshContinueList();
@@ -540,7 +535,10 @@ function progressPercent(position, duration) {
  *
  * Os campos card* existem para as series: o cartao do catalogo e o da serie
  * (nao o do episodio), entao o progresso guarda o id do cartao para a
- * categoria "Continue Assistindo" conseguir abrir a pagina de detalhes.
+ * categoria "Continue Assistindo" conseguir abrir a pagina de detalhes. O
+ * seriesId (id da serie no provedor) identifica a serie em qualquer
+ * categoria: a playlist repete o mesmo show em varias, cada uma com o seu
+ * cartao.
  */
 function progressEntryFor(channel, position, duration) {
   return {
@@ -549,6 +547,7 @@ function progressEntryFor(channel, position, duration) {
     name: String(channel.cardName || channel.name || ''),
     logo: String(channel.cardLogo || channel.logo || ''),
     type: channel.type === 'series' ? 'series' : 'movie',
+    seriesId: String(channel.seriesId || ''),
     epLabel: String(channel.epLabel || ''),
     epTemporada: String(channel.epTemporada || ''),
     epNum: Number(channel.epNum) || 0,
@@ -3308,6 +3307,23 @@ function renderVdStars(nota) {
   els.vdStars.appendChild(wrap);
 }
 
+/**
+ * Entrada de "Continue Assistindo" do titulo aberto (ou null).
+ *
+ * A serie e uma entrada so, mas ela pode ter sido criada por outro cartao
+ * (a playlist repete o show em outras categorias): o seriesId do provedor
+ * reconhece a mesma serie de novo. Sem ele, valem o id do cartao e a url.
+ */
+function progressDoDetalhe(detalhe) {
+  if (!detalhe) return null;
+  const canal = detalhe.canal;
+  const seriesId = detalhe.dados && detalhe.dados.seriesId;
+  return state.progress.find((item) => item.id === detalhe.id)
+    || (seriesId ? state.progress.find((item) => item.seriesId === seriesId) : null)
+    || (canal && canal.url ? state.progress.find((item) => item.url === canal.url) : null)
+    || null;
+}
+
 function renderVodDetail() {
   const detalhe = state.vodDetail;
   const dados = detalhe.dados;
@@ -3321,8 +3337,7 @@ function renderVodDetail() {
 
   els.vdError.hidden = true;
   // "Continue Assistindo": com progresso guardado, o botao vira "continuar".
-  const salvo = state.progress.find((item) => item.id === detalhe.id)
-    || state.progress.find((item) => item.url === (detalhe.canal && detalhe.canal.url));
+  const salvo = progressDoDetalhe(detalhe);
   els.vdWatch.textContent = salvo
     ? (salvo.epLabel ? `▶ Continuar · ${salvo.epLabel}` : `▶ Continuar de ${formatClock(salvo.position)}`)
     : '▶ Assista agora';
@@ -3468,18 +3483,23 @@ function renderVdEpisodes(dados) {
   if (infoAtiva && infoAtiva.resumo) partes.push(infoAtiva.resumo);
   els.vdSeasonNote.textContent = partes.join(' · ');
   els.vdSeasonNote.hidden = !partes.length;
-  // "Continue Assistindo": o episodio guardado fica marcado na lista.
-  const salvo = state.progress.find((item) => item.id === state.vodDetail.id) || null;
+  // "Continue Assistindo": o episodio guardado fica marcado na lista (cada
+  // episodio comecado tem a sua posicao; o que a lista retoma e o mais
+  // recente).
+  const salvo = progressDoDetalhe(state.vodDetail);
 
   const linhas = ativa.episodios.map((ep) => {
     const li = document.createElement('li');
     li.className = 'vd-ep-row';
 
-    const salvoAqui = Boolean(salvo) && (
+    // O episodio que a lista retoma (o mais recente) leva a marca
+    // "continuar" — a url pode variar (extensao/fonte direta) sem que o
+    // episodio seja outro, e a temporada/numero reconhecem ele de novo.
+    const ehAtual = Boolean(salvo) && (
       ep.url === salvo.url
       || (String(salvo.epTemporada) === String(ativa.temporada) && Number(salvo.epNum) === Number(ep.num))
     );
-    if (salvoAqui) li.classList.add('continuar');
+    if (ehAtual) li.classList.add('continuar');
 
     const botao = document.createElement('button');
     botao.type = 'button';
@@ -3520,10 +3540,13 @@ function renderVdEpisodes(dados) {
     play.setAttribute('aria-hidden', 'true');
     thumb.appendChild(play);
 
-    // "Continue Assistindo": a barra de progresso fica sobre a capa.
+    // "Continue Assistindo": a barra de progresso fica sobre a capa — cada
+    // episodio comecado mostra a sua (a lista nao duplica a serie, mas o
+    // ponto de cada episodio continua guardado).
+    const epSalvo = episodeProgressOf(salvo, ep.url, ativa.temporada, ep.num);
     let pct = 0;
-    if (salvoAqui) {
-      pct = progressPercent(salvo.position, salvo.duration);
+    if (epSalvo) {
+      pct = progressPercent(epSalvo.position, epSalvo.duration);
       const barra = document.createElement('span');
       barra.className = 'vd-ep-progress';
       const fill = document.createElement('span');
@@ -3568,7 +3591,7 @@ function renderVdEpisodes(dados) {
       tag.textContent = texto;
       meta.appendChild(tag);
     }
-    if (salvoAqui) {
+    if (epSalvo) {
       const marca = document.createElement('span');
       marca.className = 'vd-ep-pct';
       marca.textContent = `Assistido ${Math.round(pct)}%`;
@@ -3600,6 +3623,9 @@ function renderVdEpisodes(dados) {
         cardId: detalhe.canal.id,
         cardName: detalhe.dados.titulo,
         cardLogo: detalhe.dados.capa || detalhe.canal.logo,
+        // "Continue Assistindo": a serie e uma entrada so em qualquer
+        // categoria — o seriesId do provedor e o que reconhece ela.
+        seriesId: detalhe.dados.seriesId || '',
         epLabel: `T${ativa.temporada}E${ep.num}`,
         epTemporada: String(ativa.temporada),
         epNum: ep.num,
@@ -3627,11 +3653,11 @@ els.vdWatch.addEventListener('click', () => {
   if (!canal) return;
   // "Continue Assistindo": com progresso guardado, o botao retoma o item
   // exato — o episodio parado de uma serie ou o filme de onde parou.
-  const salvo = state.progress.find((item) => item.id === detalhe.id)
-    || state.progress.find((item) => item.url === canal.url);
+  const salvo = progressDoDetalhe(detalhe);
   const idDetalhe = detalhe.id;
   const titulo = (detalhe.dados && detalhe.dados.titulo) || canal.name;
   const capa = (detalhe.dados && detalhe.dados.capa) || canal.logo;
+  const seriesId = (detalhe.dados && detalhe.dados.seriesId) || '';
   closeVodDetail();
   // O playback entra em tela cheia do navegador (o pedido sai no mesmo
   // gesto do clique, quando o player troca o <video>).
@@ -3648,13 +3674,14 @@ els.vdWatch.addEventListener('click', () => {
       cardId: idDetalhe,
       cardName: titulo,
       cardLogo: capa,
+      seriesId,
       epLabel: salvo.epLabel,
       epTemporada: salvo.epTemporada,
       epNum: salvo.epNum,
     });
     return;
   }
-  playChannel(canal);
+  playChannel(seriesId ? { ...canal, seriesId } : canal);
 });
 els.vdTrailer.addEventListener('click', () => {
   const dados = state.vodDetail.dados;
