@@ -1,4 +1,4 @@
-# Nox Player (web, local)
+﻿# Nox Player (web, local)
 
 Player de IPTV no navegador que consome uma playlist **M3U/M3U_plus por URL**
 (ou arquivo servido localmente), com busca, favoritos, categorias, EPG (XMLTV)
@@ -41,13 +41,14 @@ URL à mão em **Configurações**.
 
 ## Como usar
 
-1. Abra `http://127.0.0.1:4300` — a **tela inicial** abre primeiro: relógio/data
-   **só como texto** (canto superior esquerdo, sem fundo e sem contorno), busca
-   rápida e recarga da
-   playlist (canto superior direito, só o ícone, sem preenchimento), a
-   **marca no topo** (a lua crescente grande no gradiente violeta, centrada
-   **atrás** do nome "NOXPlayer" em branco suave, sobre o halo violeta da
-   marca) e 5 **cartões no degradê da marca**
+1. Abra `http://127.0.0.1:4300` — a **tela inicial** abre primeiro, com a
+   **barra do topo do app** no lugar (ela é o cabeçalho de todas as telas, no
+   **estilo Netflix**: a **lupa** à esquerda, a **navegação em texto**
+   — **Início**, **Canais**, **Filmes**, **Séries** — **centralizada**, com o
+   item ativo em **pílula branca** (texto escuro) e a marca no canto direito).
+   Abaixo dela vem a **marca no
+   topo** (a lua crescente grande, centrada **atrás** do nome "NOXPlayer" em
+   branco suave) e 5 **cartões no degradê da marca**
    (`--nox-gradient`: de `#7C3AED` a `#6429C4`, a 135°, o mesmo gradiente
    oficial dos botões e dos estados selecionados) — Canais, Filmes, Séries,
    Playlists e Configurações — cada um com
@@ -55,8 +56,7 @@ URL à mão em **Configurações**.
    lista com play), sem círculo nem fundo (o tipo do conteúdo fica no `title`
    do botão). Os **cartões ficam centralizados entre a marca e a validade**
    (rodapé), com o mesmo respiro em cima e em baixo. **Nenhum controle do
-   launcher tem contorno nem preenchimento**: o relógio/data é só texto, os dois
-   botões redondos são só ícone e os cinco cartões são o
+   launcher tem contorno nem preenchimento**: os cinco cartões são o
    degradê da marca — o que os separa é a cor e a sombra
    difusa, não uma borda. O **ícone e o nome ficam centralizados** no cartão (o bloco
    ícone+nome no meio, com o espaço sobrando em cima e em baixo), e o cartão é
@@ -68,18 +68,21 @@ URL à mão em **Configurações**.
    playlist**: o app pergunta ao provedor (`user_info` do Xtream) e mostra a data
    de expiração — quando o provedor não informa expiração, avisa isso no lugar
    ("Sem data de expiração.").
-   - A navegação por teclado passa por **todos** os controles do launcher, na
-     ordem em que aparecem: `←`/`→` vai de um para o outro (busca, recarga e os
-     cinco cartões, com volta ao início no fim), `↑`/`↓` pula de uma fileira
+   - A navegação por teclado passa por **todos** os controles da tela, na
+     ordem em que aparecem: `←`/`→` vai de um para o outro (a barra do topo —
+     lupa, Início e abas — e os cinco cartões, com volta ao início no fim),
+     `↑`/`↓` pula de uma fileira
      de cartões para a outra quando eles quebram em telas estreitas, e
      `Home`/`End` vão para o primeiro/último cartão. `Espaço` e `Enter` ativam
      o controle focado; voltar de outra tela (**Início**, `Esc`) **devolve o
      foco ao launcher**, para o teclado não ficar sem alvo. `Esc` na própria
      tela inicial não faz nada.
    - `Espaço`, `F` e `M` são atalhos do player e **não valem na tela inicial**
-     (não há vídeo em cena): o `Espaço` ativa o cartão focado. A `/` abre a
-     página de busca de filmes e séries — ela mostra **uma linha de 10 filmes
-     e uma linha de 10 séries** (a mesma grade de 10 colunas, sem quebra).
+     (não há vídeo em cena): o `Espaço` ativa o cartão focado. A `/` pede a
+     busca (abre a barra de busca, ou a página de busca de filmes e séries
+     quando a tela inicial está em cena) — ela mostra **uma linha de 10
+     filmes e uma linha de 10 séries** (a mesma grade de 10 colunas, sem
+     quebra).
    - A tela inicial também é o painel de **estado**: enquanto a playlist baixa
      (~76 MB) aparece a pílula "Carregando playlist…" com spinner (o estado é
      anunciado por leitores de tela); se falhar, o aviso em vermelho diz para
@@ -88,21 +91,33 @@ URL à mão em **Configurações**.
 2. **Canais/Filmes/Séries**: entram na biblioteca correspondente (carregando no ato
    a playlist salva, se houver). **Configurações**: abre o filtro parental.
    **Playlists**: gerencia os provedores já salvos. O botão **Início** (topo)
-   volta ao launcher.
+   volta ao launcher (na tela inicial ele já está no lugar e não faz nada).
 3. A playlist M3U (`get.php?...&type=m3u_plus`) vem da `playlistUrl` do
    `config.json` do servidor ou da última URL salva neste navegador; para trocar
    de provedor, use **Adicionar playlist** na página de **Playlists** (ou
    ajuste o `config.json` do servidor e reinicie o servidor).
-4. Use as abas de biblioteca na barra do topo (**Canais / Filmes / Séries**). Cada aba
+4. Use as abas de biblioteca na barra do topo (**Canais / Filmes / Séries**) — a
+   mesma barra é o cabeçalho do app: ela aparece na tela inicial, na biblioteca
+   e na página de busca. Na tela inicial, a aba escolhida leva para a
+   biblioteca correspondente. Cada aba
    tem categorias próprias e **busca na aba inteira**: ao digitar no campo do
    topo, o app procura **todos** os canais, **todos** os filmes ou **todas** as
    séries da aba — a categoria escolhida (e os filtros de Favoritos/Continue
    Assistindo) **não recortam** o resultado. Enquanto a busca está ativa o campo
-   avisa o alcance ("Buscar em todos os canais"). Os botões da barra do topo são
-   em formato de **pílula**: ganham fundo
-   arredondado ao passar o mouse e a aba selecionada mantém o fundo. A **busca fica
-   centralizada na barra do topo** — o campo é só o **contorno** (sem
-   preenchimento), e no foco a borda acende em violeta.
+   avisa o alcance ("Buscar em todos os canais"). Fora da biblioteca, o mesmo
+   campo abre a **página de busca de filmes e séries** (é lá que mora o
+   resultado).
+   - A **navegação da barra** é só texto: os itens ficam com fundo
+     arredondado ao passar o mouse e o item da seção em cena mantém a
+     **pílula branca** (texto escuro). A pílula é um elemento solto sobre a
+     navegação: quando a seção muda, ela **rola de um item para o outro**
+     (0,3 s), em vez de saltar de um lugar para outro.
+   - A **busca fica recolhida** atrás da lupa: o que aparece na barra, em
+     repouso, é só o ícone. Clicar na lupa (ou apertar `/`) **abre a barra de
+     busca com uma animação**: a barra cresce a partir da lupa, que fica
+     exatamente onde estava, enquanto a navegação dá lugar para ela. Na
+     página de busca, a lupa vira a **seta de voltar**. O campo é só o
+     **contorno** (sem preenchimento), e no foco a borda acende em violeta.
    - **Canais**: lista de linhas (logo, nome, categoria e badge "agora") na coluna
      ao lado do player, com rolagem infinita. Ao **entrar na aba, ela abre na
      primeira categoria do provedor e o primeiro canal dessa categoria já começa
@@ -192,9 +207,8 @@ URL à mão em **Configurações**.
 | Tela cheia | `F` (alterna entrada/saída) |
 | Navegar na tela inicial | `←` / `→` (e `↑` / `↓` entre fileiras de cartões) |
 | Primeiro / último cartão | `Home` / `End` |
-| Buscar (na tela inicial, abre a página de filmes e séries) | `/` |
-| Trocar de canal (foco na lista) | `↑` / `↓` + `Enter` |
 | Focar a busca | `/` |
+| Trocar de canal (foco na lista) | `↑` / `↓` + `Enter` |
 | Limpar a busca | `Esc` (com a busca focada) |
 | Fechar a página de detalhes | `Esc` |
 | Cancelar a edição de uma playlist | `Esc` (com a edição aberta) |
@@ -352,10 +366,9 @@ O botão **Adicionar playlist** (no topo da página) abre um formulário curtinh
 lista e passa a usá-la; **Cancelar** (ou `Esc`) fecha o formulário sem mudar
 nada.
 
-- A barra do topo mantém as abas **Canais / Filmes / Séries** na página de
-  Playlists: escolher uma leva para a biblioteca com aquela aba ativa. (Na
-  página de Configurações as abas ficam escondidas — lá não há biblioteca em
-  cena.)
+- A navegação da barra do topo aparece em **todas** as telas (inclusive em
+  Configurações e Playlists): escolher **Canais / Filmes / Séries** leva para a
+  biblioteca com aquela aba ativa.
 - Cada entrada mostra o **nome**, o **endereço sem a credencial** (host +
   caminho — o `username`/`password` da query string não vai para a tela) e o
   estado: **Em uso**, **Do servidor** ou os botões **Usar**, **editar** (ícone
@@ -769,15 +782,29 @@ meio do corpo).
 
 ## Notas técnicas
 
-- **O botão "Início" da barra do topo é uma pílula de texto**: o texto alinha
-  com a borda do conteúdo (a mesma margem da direita) e a pílula em si é a
-  caixa do botão (`margin-left` negativa + `padding-left`), sem
-  pseudo-elemento. Assim o fundo de hover/foco e o **anel violeta** de foco
-  cobrem o controle inteiro — o anel não passa por cima das letras, e o grupo
-  "Início + abas" tem 14 px de folga em relação à borda da tela. A linha de
-  base da barra é **35 px** (e não 38): centralizar a caixa de linha deixava a
-  palavra ~2 px abaixo do centro da pílula; com 35 px o "Início" e as abas
-  ficam opticamente centralizados e na mesma linha.
+- **A barra do topo é uma grade de três colunas** (`1fr auto 1fr`): a lupa +
+  navegação fica na coluna do meio, **exatamente centralizada** na barra, e a
+  marca fica no canto direito. Os itens da navegação são **só texto** (14,5 px,
+  peso 600); o item da seção em cena vira a **pílula branca** (fundo `#fff`,
+  texto `#0b0b12`) e os demais ganham só um véu branco no hover.
+- **A pílula do item ativo rola**: ela é um elemento solto (`#nav-pilula`,
+  `position: absolute`, `pointer-events: none`) sobre a navegação; o JS mede
+  onde está o item ativo e desloca a pílula até lá (`transform` + `width`, com
+  transição de 0,3 s). Por ser `transform`, o movimento é contínuo — a pílula
+  não salta de um item para o outro. Na primeira vez ela nasce no lugar
+  (transição desligada) e acompanha o redimensionamento da janela.
+- **A cor do texto acompanha a pílula**: como a transição de `color` usa o
+  atraso do estado **novo**, cada sentido tem o seu tempo — quem **sai** da
+  seção clareia cedo (0,05 s + 0,12 s), quando a pílula já está saindo de
+  cima dele, e quem **entra** escurece no fim (0,15 s + 0,15 s), quando a
+  pílula chega. Sem esse cuidado o texto ficaria escuro (ou claro) fora do
+  lugar, por cima da pílula branca.
+- **A busca fica recolhida atrás da lupa**: o campo tem largura zero e o
+  elemento `#search-field` recebe `inert` (some da navegação por teclado e do
+  leitor de tela) enquanto está fechado. Ao abrir, o campo é **sobreposto** à
+  navegação (`position: absolute` + `width` animados) — a lupa **não se move**,
+  a navegação dá lugar (`visibility: hidden`, que preserva o espaço) e a barra
+  cresce para a direita.
 - **A tela inicial é uma grade**: os cinco cartões usam
   `repeat(5, minmax(180px, 200px))` — em telas estreitas (< 960 px) a grade
   vira `repeat(auto-fit, minmax(min(150px, 100%), 1fr))` (quantos cartões
@@ -808,14 +835,15 @@ meio do corpo).
   com o halo violeta mais forte. O anel de foco é `--nox-violet-200`
   (`#DCC9FC`), que mantém 3,7:1 contra o cartão (o `--nox-focus-ring` só
   daria 2,1:1 sobre o violeta).
-- **Nenhum controle do launcher tem contorno nem preenchimento**: o relógio/data
-  é só texto (nem pílula de vidro), os botões redondos de busca/recarga são só
-  o ícone e os cinco cartões são só cor sobre o fundo. No hover os dois botões
-  redondos acendem um véu violeta e sobem 2 px.
-- **Luz ambiente no fundo**: a tela inicial e o palco do player têm duas
-  manchas de luz violeta que derivam pelo fundo (ciclos de **18 s** e **24 s**,
-  em `transform` apenas), como o "ambiente" do YouTube. As camadas ficam em
-  `::before`/`::after` com `z-index: -1` dentro de um contexto de
+- **Nenhum controle do launcher tem contorno nem preenchimento**: os cinco
+  cartões são só cor sobre o fundo (o degradê da marca), sem borda. O que
+  separa um cartão do outro é a cor e a sombra difusa.
+- **A tela inicial não tem luz ambiente**: o fundo é o preto profundo
+  (`--nox-bg`), sem gradiente, sem halo atrás da marca e sem brilho em volta
+  dos cartões. Quem tem a luz ambiente é o **palco do player** (duas manchas
+  violeta que derivam pelo fundo, ciclos de **18 s** e **24 s**, em `transform`
+  apenas), como o "ambiente" do YouTube. As camadas ficam em `::before`/`::after`
+  com `z-index: -1` dentro de um contexto de
   empilhamento próprio (`isolation: isolate`), e com `inset: 15%` para o
   `translate` + o `scale` da animação não as jogar para fora da área rolável
   (um pseudo-elemento transformado que passa da borda cria uma barra de

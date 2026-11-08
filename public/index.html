@@ -13,32 +13,69 @@
 </head>
 <body>
   <div class="app">
+    <!-- Cabecalho do app, no estilo Netflix: a lupa a esquerda, a navegacao
+         em texto (o item ativo em pilula branca) e a marca no canto direito.
+         E' o cabecalho do app, nao de uma tela so — por isso mora aqui, fora
+         do #main-ui.
+
+         O campo de busca mora na barra, mas recolhido: so a lupa aparece ate
+         o usuario pedir a busca (clique na lupa ou atalho "/"). Assim a barra
+         fica igual em todas as telas, como na referencia. -->
+    <header class="topbar compact" id="app-topbar">
+      <div class="topbar-center">
+        <!-- A busca: recolhida, ela e' so a lupa. Quando o usuario clica, a
+             barra cresce a partir dela (a lupa fica onde esta). `inert`
+             tira o campo da navegacao por teclado enquanto ele esta
+             recolhido. -->
+        <div class="topbar-search" id="topbar-search">
+          <button type="button" class="topbar-lupa" id="topbar-lupa" title="Buscar" aria-label="Buscar" aria-expanded="false" aria-controls="search">
+            <svg class="lupa-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" /><path d="M20.5 20.5l-5-5" />
+            </svg>
+            <svg class="voltar-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </button>
+
+          <div class="search-field" id="search-field" inert>
+            <label class="sr-only" for="search">Buscar</label>
+            <input id="search" type="search" placeholder="Buscar" spellcheck="false" autocomplete="off" />
+          </div>
+        </div>
+
+        <nav class="topbar-nav" id="topbar-nav" aria-label="Navegação principal">
+          <!-- A pílula do item ativo: ela "rola" de um item para o outro
+               quando a seção muda (e nao salta de um lugar para outro). -->
+          <span class="nav-pilula" id="nav-pilula" aria-hidden="true"></span>
+
+          <button type="button" class="nav-item" id="back-home" data-nav="home" title="Tela inicial">Início</button>
+
+          <div class="library-tabs" id="library-tabs" role="tablist" aria-label="Tipo de conteúdo">
+            <button type="button" class="lib-tab nav-item" role="tab" data-kind="live" aria-selected="true" title="TV ao vivo">Canais</button>
+            <button type="button" class="lib-tab nav-item" role="tab" data-kind="movie" aria-selected="false" title="VOD de filmes">Filmes</button>
+            <button type="button" class="lib-tab nav-item" role="tab" data-kind="series" aria-selected="false" title="VOD de séries">Séries</button>
+          </div>
+        </nav>
+      </div>
+
+      <div class="topbar-end">
+        <div class="brand">
+          <span class="brand-wordmark brand-o" role="img" aria-label="Nox Player"><span class="brand-name">N<img class="brand-o-moon" src="/img/moon.svg" alt="" />XPlayer</span></span>
+        </div>
+      </div>
+    </header>
+
     <!-- A tela inicial e um landmark `main`: enquanto ela esta visivel, a
          biblioteca (que tambem e `main`) fica escondida, e o leitor de tela
          sempre tem um unico ponto de entrada. -->
     <main class="home" id="home" aria-label="Tela inicial">
       <div class="home-head">
-        <div class="home-pill">
-          <span class="home-clock" id="home-clock">--:--</span>
-          <span class="home-sep" aria-hidden="true"></span>
-          <span class="home-date" id="home-date">—</span>
-        </div>
-
         <!-- Estado da carga da playlist: o arquivo tem ~76 MB e some alguns
              segundos. Sem esse aviso a tela parece travada. `role="status"`
              faz o leitor de tela anunciar a troca de estado. -->
         <div class="home-hint" id="home-stats" role="status" hidden>
           <span class="spinner spinner-sm" aria-hidden="true"></span>
           <span id="home-hint-text">Carregando playlist…</span>
-        </div>
-
-        <div class="home-actions">
-          <button type="button" class="ico-btn" id="home-search" title="Buscar filmes e séries" aria-label="Buscar filmes e séries">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M20.5 20.5l-5-5"/></svg>
-          </button>
-          <button type="button" class="ico-btn" id="home-refresh" title="Recarregar playlist do provedor" aria-label="Recarregar playlist do provedor">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
-          </button>
         </div>
       </div>
 
@@ -92,34 +129,6 @@
     </main>
 
     <div id="main-ui" hidden>
-      <header class="topbar compact">
-        <div class="topbar-start">
-          <button type="button" class="btn ghost" id="back-home" title="Voltar para a tela inicial">Início</button>
-
-          <div class="library-tabs" id="library-tabs" role="tablist" aria-label="Tipo de conteúdo">
-            <button type="button" class="lib-tab active" role="tab" data-kind="live" aria-selected="true" title="TV ao vivo">Canais</button>
-            <button type="button" class="lib-tab" role="tab" data-kind="movie" aria-selected="false" title="VOD de filmes">Filmes</button>
-            <button type="button" class="lib-tab" role="tab" data-kind="series" aria-selected="false" title="VOD de séries">Séries</button>
-          </div>
-        </div>
-
-        <div class="topbar-search">
-          <div class="search-field">
-            <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="6.5" /><path d="M20.5 20.5l-5-5" />
-            </svg>
-            <label class="sr-only" for="search">Buscar</label>
-            <input id="search" type="search" placeholder="Buscar" spellcheck="false" autocomplete="off" />
-          </div>
-        </div>
-
-        <div class="topbar-end">
-          <div class="brand">
-            <span class="brand-wordmark brand-o" role="img" aria-label="Nox Player"><span class="brand-name">N<img class="brand-o-moon" src="/img/moon.svg" alt="" />XPlayer</span></span>
-          </div>
-        </div>
-      </header>
-
       <main class="layout" id="main-layout">
         <aside class="panel side-left">
           <ul class="groups" id="groups" role="listbox" aria-label="Categorias de canais"></ul>
@@ -300,18 +309,10 @@
       </section>
     </div>
 
-    <!-- Pagina de pesquisa de filmes e series (estilo "caixa de TV"). -->
+    <!-- Pagina de pesquisa de filmes e series (estilo "caixa de TV").
+         O campo de busca e' o da barra do topo (o mesmo do app): aqui ficam
+         so os resultados. -->
     <section class="search-page" id="page-search" hidden>
-      <div class="search-page-top">
-        <button type="button" class="ico-btn" id="search-back" title="Voltar" aria-label="Voltar">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-        </button>
-        <div class="search-box">
-          <input id="vod-search" type="search" placeholder="Buscar filmes e séries…" autocomplete="off" spellcheck="false" aria-label="Buscar filmes e séries" />
-          <svg class="search-box-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M20.5 20.5l-5-5" /></svg>
-        </div>
-      </div>
-
       <div class="search-page-body" id="vod-results">
         <p class="search-hint" id="vod-hint">Digite o nome de um filme ou série para buscar na playlist.</p>
 

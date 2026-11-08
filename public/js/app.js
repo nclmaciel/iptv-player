@@ -123,18 +123,19 @@ const els = {
   // tela inicial
   home: $('#home'),
   mainUi: $('#main-ui'),
+  // cabecalho do app (presente na tela inicial, na biblioteca e na busca)
+  topbar: $('#app-topbar'),
+  topbarLupa: $('#topbar-lupa'),
+  topbarNav: $('#topbar-nav'),
+  navPilula: $('#nav-pilula'),
+  searchField: $('#search-field'),
   backHome: $('#back-home'),
-  homeClock: $('#home-clock'),
-  homeDate: $('#home-date'),
   homeStats: $('#home-stats'),
   homeHintText: $('#home-hint-text'),
   homeFoot: $('#home-foot'),
-  homeSearch: $('#home-search'),
-  homeRefresh: $('#home-refresh'),
   // pagina de configuracoes
   mainLayout: $('#main-layout'),
   settingsPage: $('#page-settings'),
-  libraryTabs: $('#library-tabs'),
   // pagina de playlists (varios provedores M3U)
   playlistsPage: $('#page-playlists'),
   playlistsList: $('#playlists-list'),
@@ -157,10 +158,8 @@ const els = {
   pinError: $('#pin-error'),
   pinConfirm: $('#pin-confirm'),
   pinCancel: $('#pin-cancel'),
-  // pagina de busca de filmes e series
+  // pagina de busca de filmes e series (o campo de busca e' o da barra do topo)
   searchPage: $('#page-search'),
-  searchBack: $('#search-back'),
-  vodSearch: $('#vod-search'),
   vodHint: $('#vod-hint'),
   vodEmpty: $('#vod-empty'),
   vodMoviesSection: $('#vod-movies-section'),
@@ -939,24 +938,78 @@ function beginFreshLoad() {
 /* biblioteca (canais / filmes / series)                                */
 /* ------------------------------------------------------------------ */
 
-/** Sincroniza o visual das abas de biblioteca com o estado. */
+/**
+ * Sincroniza a barra do topo com o estado.
+ *
+ * A pilula branca marca a secao em cena: "Inicio" na tela inicial (e na
+ * pagina de busca, que e' a busca global e nao pertence a uma aba da
+ * biblioteca) e a aba da biblioteca quando ela esta aberta.
+ */
 function syncKindTabs() {
+  const view = currentView();
+  els.backHome.classList.toggle('active', view === 'home' || view === 'search');
   for (const button of els.libTabs) {
-    const active = button.dataset.kind === state.kind;
+    const active = view === 'main' && button.dataset.kind === state.kind;
     button.classList.toggle('active', active);
     button.setAttribute('aria-selected', String(active));
   }
   updateSearchPlaceholder();
+  moverPilulaNav();
 }
+
+/**
+ * A pilula do item ativo "rola" de um item para o outro.
+ *
+ * A pilula e' um elemento solto sobre a navegacao: o JS mede onde esta o
+ * item ativo e desloca a pilula ate la (`transform` + `width`, com
+ * transicao). Como a transicao e' do `transform`, o movimento e' continuo —
+ * a pilula nao salta de um item para o outro.
+ */
+function moverPilulaNav() {
+  const pilula = els.navPilula;
+  const nav = els.topbarNav;
+  if (!pilula || !nav) return;
+  const ativo = nav.querySelector('.nav-item.active');
+  if (!ativo) {
+    pilula.classList.remove('visivel');
+    return;
+  }
+  const navRect = nav.getBoundingClientRect();
+  const itemRect = ativo.getBoundingClientRect();
+  const x = itemRect.left - navRect.left;
+  const largura = itemRect.width;
+  if (!largura) return;
+  // A primeira vez a pilula nasce no lugar (sem deslizar a partir do nada).
+  if (!pilula.classList.contains('visivel')) {
+    pilula.style.transition = 'none';
+    pilula.style.width = `${largura}px`;
+    pilula.style.transform = `translateX(${x}px)`;
+    pilula.classList.add('visivel');
+    // Libera a transicao para os proximos movimentos (no proximo quadro a
+    // pilula ja esta no lugar, entao o movimento seguinte desliza).
+    setTimeout(() => { pilula.style.transition = ''; }, 0);
+    return;
+  }
+  pilula.style.width = `${largura}px`;
+  pilula.style.transform = `translateX(${x}px)`;
+}
+
+// A pilula acompanha a largura da janela (a posicao dos itens muda).
+window.addEventListener('resize', () => moverPilulaNav());
 
 /**
  * O que o campo de busca procura.
  *
- * A busca olha a aba inteira (todos os canais, todos os filmes, todas as
+ * Na pagina de busca o campo e' a busca de filmes e series. Na biblioteca a
+ * busca olha a aba inteira (todos os canais, todos os filmes, todas as
  * series), independente da categoria escolhida — o placeholder diz isso
  * enquanto a busca esta ativa.
  */
 function updateSearchPlaceholder() {
+  if (!els.searchPage.hidden) {
+    els.search.placeholder = 'Buscar filmes e séries…';
+    return;
+  }
   const escopo = { live: 'canais', movie: 'filmes', series: 'séries' }[state.kind] || 'conteúdo';
   els.search.placeholder = state.query ? `Buscar em todos os ${escopo}` : 'Buscar';
 }
@@ -1255,18 +1308,33 @@ function showView(view) {
   const atSettings = view === 'settings';
   const atSearch = view === 'search';
   const atPlaylists = view === 'playlists';
+  const wasSearch = !els.searchPage.hidden;
   els.home.hidden = !atHome;
   els.mainUi.hidden = atHome || atSearch;
   els.mainLayout.hidden = atSettings || atPlaylists;
   els.settingsPage.hidden = !atSettings;
   els.playlistsPage.hidden = !atPlaylists;
   els.searchPage.hidden = !atSearch;
-  // As abas de biblioteca moram na barra do topo, que e compartilhada com a
-  // pagina de Playlists: la elas continuam no topo (e levam para a biblioteca
-  // quando o usuario escolhe uma). Na pagina de Configuracoes elas nao fariam
-  // sentido, porque nao ha biblioteca em cena.
-  els.libraryTabs.hidden = atSettings;
+  // A busca da pagina de busca e' do contexto dela: ao sair, o campo volta a
+  // ser o filtro da biblioteca (que e' o que state.query guarda).
+  if (wasSearch && !atSearch) els.search.value = state.query;
+  // O campo de busca mora na barra do topo, mas recolhido: ele abre quando o
+  // usuario pede a busca (lupa ou "/") e fica aberto na pagina de busca, onde
+  // e' o que o usuario esta usando.
+  if (atSearch) expandirBusca(false);
+  else if (wasSearch || atHome || atSettings || atPlaylists) recolherBusca();
+  // A barra do topo e' o cabecalho do app: ela fica na tela inicial, na
+  // biblioteca e na pagina de busca (la ela e' o proprio campo de busca).
+  // A navegacao (Início / Canais / Filmes / Séries) e' a mesma em todas as
+  // telas: nas paginas sem biblioteca em cena (Configuracoes, Playlists) ela
+  // continua visivel e leva para a biblioteca quando o usuario escolhe uma.
   document.body.classList.toggle('at-home', atHome);
+  // Na pagina de busca a lupa vira a seta de "voltar" (o campo esta aberto e
+  // ja nao cabe uma lupa ao lado dele).
+  els.topbar.classList.toggle('na-busca', atSearch);
+  els.topbarLupa.title = atSearch ? 'Voltar' : 'Buscar';
+  els.topbarLupa.setAttribute('aria-label', atSearch ? 'Voltar' : 'Buscar');
+  syncKindTabs();
   // A tela inicial, a de Configuracoes, a de Playlists e a de busca escondem o
   // player: o stream ficaria rodando em segundo plano, gastando a conexao do
   // provedor.
@@ -1297,22 +1365,8 @@ function currentView() {
   return 'home';
 }
 
-function timeFmtLong(date) {
-  return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(date);
-}
-
-/** Formata "terca-feira, 3 de novembro" com maiuscula apenas na iniciale. */
-function diaExtensao(date) {
-  const texto = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
-  return texto.charAt(0).toUpperCase() + texto.slice(1);
-}
-
-/** Atualiza relogio e o estado da tela inicial. */
+/** Atualiza o estado da tela inicial (o aviso da carga da playlist). */
 function updateHome() {
-  const now = new Date();
-  els.homeClock.textContent = timeFmtLong(now);
-  els.homeDate.textContent = diaExtensao(now);
-
   const counts = state.typeCounts;
   const loaded = state.groups.length > 0 || counts.live + counts.movie + counts.series > 0;
 
@@ -1451,22 +1505,28 @@ els.home.querySelectorAll('.home-btn').forEach((button) => {
   });
 });
 
-els.homeSearch.addEventListener('click', () => {
-  openSearchPage();
+els.backHome.addEventListener('click', () => {
+  // A barra do topo tambem fica na tela inicial: la o botao "Inicio" ja esta
+  // no lugar e nao ha o que voltar (sem isso ele recarregaria o launcher e
+  // devolveria o foco para o primeiro cartao).
+  if (currentView() === 'home') return;
+  showView('home');
 });
 
-els.homeRefresh.addEventListener('click', () => {
-  const stored = readStored(STORE.playlist, '');
-  if (!stored) {
-    toast('Nenhuma playlist salva para recarregar.', 'error');
+els.topbarLupa.addEventListener('click', () => {
+  // Na pagina de busca a lupa ja virou a seta de "voltar".
+  if (!els.searchPage.hidden) {
+    showView(previousView === 'main' ? 'main' : 'home');
     return;
   }
-  skipNextRestore = true;
-  showView('main');
-  loadPlaylist(stored, true);
+  // Com o campo aberto, o clique fecha a busca.
+  if (els.topbar.classList.contains('buscando')) {
+    recolherBusca();
+    els.search.blur();
+    return;
+  }
+  abrirBuscaTopo();
 });
-
-els.backHome.addEventListener('click', () => showView('home'));
 
 /* ------------------------------------------------------------------ */
 /* pagina de busca de filmes e series                                   */
@@ -1582,7 +1642,6 @@ function renderVodCards(container, items, semLogo = false, limite = VOD_LIMIT) {
 }
 
 let vodSearchGeneration = 0;
-let vodSearchTimer = null;
 
 /** Busca filmes e series na playlist (a indexacao fica no servidor). */
 async function runVodSearch(query) {
@@ -1631,38 +1690,73 @@ async function runVodSearch(query) {
   }
 }
 
-/** Abre a pagina de busca (garante a playlist no servidor antes de pesquisar). */
-async function openSearchPage() {
+/**
+ * Abre o campo de busca da barra do topo.
+ *
+ * A barra fica no estilo Netflix: so a lupa aparece ate o usuario pedir a
+ * busca. O campo cresce a partir da lupa (que fica exatamente onde estava) e
+ * quem o abriu pode escrever imediatamente.
+ */
+function expandirBusca(focar = false) {
+  // O campo volta a existir para o teclado e a animacao o abre a partir da
+  // lupa (que fica no lugar).
+  els.searchField.inert = false;
+  els.topbar.classList.add('buscando');
+  els.topbarLupa.setAttribute('aria-expanded', 'true');
+  if (focar) {
+    els.search.focus();
+    els.search.select();
+  }
+}
+
+/** Recolhe o campo de busca: a barra volta a mostrar so a lupa e a navegacao. */
+function recolherBusca() {
+  els.topbar.classList.remove('buscando');
+  els.searchField.inert = true;
+  els.topbarLupa.setAttribute('aria-expanded', 'false');
+}
+
+/**
+ * Abre a pagina de busca (garante a playlist no servidor antes de pesquisar).
+ *
+ * O campo de busca e' o da barra do topo: a pagina e' so o resultado. Por
+ * isso o campo ja pode estar com o que o usuario digitou — neste caso o
+ * foco nao e' roubado e a busca roda com o texto que esta la.
+ */
+async function openSearchPage({ focar = true } = {}) {
   // O clique e uma intencao explicita: nao restaura o "ultimo canal".
   skipNextRestore = true;
   const from = currentView();
   if (from !== 'search') previousView = from;
   showView('search');
-  els.vodSearch.focus();
-  els.vodSearch.select();
+  updateSearchPlaceholder();
+  if (focar) {
+    els.search.focus();
+    els.search.select();
+  }
 
   const stored = readStored(STORE.playlist, '');
   if (!state.groups.length && stored) {
     await loadPlaylist(stored);
   }
-  runVodSearch(els.vodSearch.value);
+  runVodSearch(els.search.value);
 }
 
-els.vodSearch.addEventListener('input', () => {
-  clearTimeout(vodSearchTimer);
-  vodSearchTimer = setTimeout(() => runVodSearch(els.vodSearch.value), 260);
-});
-
-els.vodSearch.addEventListener('keydown', (event) => {
-  if (event.key !== 'Enter') return;
-  event.preventDefault();
-  clearTimeout(vodSearchTimer);
-  runVodSearch(els.vodSearch.value);
-});
-
-els.searchBack.addEventListener('click', () => {
-  showView(previousView === 'main' ? 'main' : 'home');
-});
+/**
+ * O que a lupa faz, depende da tela em cena.
+ *
+ * Na tela inicial (e nas paginas sem biblioteca) a busca mora na pagina de
+ * busca: a lupa abre essa pagina com o campo aberto. Na biblioteca a busca e'
+ * um filtro da lista em cena: a lupa abre o campo na propria barra.
+ */
+function abrirBuscaTopo() {
+  if (!els.mainUi.hidden) {
+    // Biblioteca em cena: o campo filtra a lista da aba.
+    expandirBusca(true);
+    return;
+  }
+  openSearchPage({ focar: true });
+}
 
 /* ------------------------------------------------------------------ */
 /* pagina de configuracoes                                              */
@@ -2331,9 +2425,26 @@ els.playlistsList.addEventListener('submit', (event) => {
 /* navegacao por teclado da tela inicial (estilo controle de TV)         */
 /* ------------------------------------------------------------------ */
 
-/** Todos os controles do launcher, na ordem em que aparecem na tela. */
+/**
+ * Todos os controles do launcher, na ordem em que aparecem na tela.
+ *
+ * A ordem visual comeca na barra do topo (ela faz parte da tela inicial
+ * agora) e segue pelos cartoes do launcher. Controles recolhidos (o campo de
+ * busca, que so aparece quando o usuario pede a busca) ficam de fora.
+ */
 function launcherControls() {
-  return [...els.home.querySelectorAll('.ico-btn, .home-btn')];
+  return [
+    ...els.topbar.querySelectorAll('button, input'),
+    ...els.home.querySelectorAll('.home-btn'),
+  ].filter((node) => {
+    // Controles recolhidos (o campo de busca e a navegacao, que some
+    // enquanto a busca esta aberta) ficam de fora: o foco nao pode ir para
+    // um elemento invisivel.
+    if (node.hidden || node.closest('[hidden]')) return false;
+    if (node.closest('[inert]')) return false;
+    if (typeof node.checkVisibility === 'function') return node.checkVisibility();
+    return node.offsetParent !== null;
+  });
 }
 
 /** Os quatro cartoes grandes (Canais, Filmes, Series, Configuracoes). */
@@ -3672,10 +3783,18 @@ async function refreshNowBadges() {
 
 els.libTabs.forEach((button) => {
   button.addEventListener('click', () => {
+    const kind = button.dataset.kind;
+    // Da tela inicial a aba leva para a biblioteca — e entra por ela, para
+    // carregar a playlist salva se ainda nao houver uma em memoria (como faz
+    // o cartao "Canais" do launcher).
+    if (currentView() === 'home') {
+      enterApp(kind);
+      return;
+    }
     // A barra do topo e compartilhada com a pagina de Playlists: escolher uma
     // aba ali leva para a biblioteca (a aba e o que o usuario pediu).
     if (currentView() !== 'main') showView('main');
-    setKind(button.dataset.kind);
+    setKind(kind);
   });
 });
 
@@ -3684,13 +3803,54 @@ els.favToggle.addEventListener('click', () => {
 });
 
 let searchTimer = null;
+
+/**
+ * Aplica o que foi digitado no campo de busca, conforme a tela em cena.
+ *
+ * @param {string} query o texto digitado (sem espacos nas pontas)
+ */
+function aplicarBusca(query) {
+  // Na pagina de busca a barra do topo e' a busca de filmes e series.
+  if (!els.searchPage.hidden) {
+    runVodSearch(query);
+    return;
+  }
+  // Da tela inicial (e das paginas sem biblioteca) a busca abre a pagina de
+  // busca (e' la que mora o resultado). O campo ja esta com o texto
+  // digitado: a pagina abre sem roubar o foco de quem esta digitando.
+  if (els.mainUi.hidden) {
+    openSearchPage({ focar: false });
+    return;
+  }
+  // Na biblioteca a busca filtra a lista da aba ativa (canais, filmes ou
+  // series, conforme a aba).
+  state.query = query;
+  updateSearchPlaceholder();
+  loadChannels({ reset: true });
+}
+
 els.search.addEventListener('input', () => {
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => {
-    state.query = els.search.value.trim();
-    updateSearchPlaceholder();
-    loadChannels({ reset: true });
-  }, 300);
+  searchTimer = setTimeout(() => aplicarBusca(els.search.value.trim()), 300);
+});
+
+// Enter aplica a busca na hora (sem esperar o debounce).
+els.search.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  clearTimeout(searchTimer);
+  aplicarBusca(els.search.value.trim());
+});
+
+// O campo vazio que perde o foco recolhe: a barra volta a mostrar so a lupa
+// (como na Netflix). Quando o foco vai para outro controle da barra (a lupa,
+// por exemplo), o campo fica como esta. Na pagina de busca o campo fica
+// aberto: e' o campo da propria pagina.
+els.search.addEventListener('focusout', (event) => {
+  if (!els.searchPage.hidden) return;
+  const destino = event.relatedTarget;
+  if (destino && els.topbar.contains(destino)) return;
+  if (!els.search.value.trim()) recolherBusca();
 });
 
 /**
@@ -3738,27 +3898,21 @@ document.addEventListener('keydown', (event) => {
   // Na tela inicial nao ha player em cena: os atalhos do video (Espaco, F,
   // M) nao valem ali. O Espaco precisa ativar o botao focado — sequestrar a
   // tecla ligava o <video> oculto (conexao com o provedor) e o cartao
-  // escolhido nunca era aberto. A "/" abre a pagina de busca de filmes e
-  // series, que existe para isso.
+  // escolhido nunca era aberto. A "/" pede a busca (abre o campo da barra
+  // do topo ou a pagina de busca, conforme a tela).
   if (!els.home.hidden) {
     if (event.key === '/' && !typing) {
       event.preventDefault();
-      openSearchPage();
+      abrirBuscaTopo();
     }
     return;
   }
 
   if (event.key === '/' && !typing) {
     event.preventDefault();
-    // Na pagina de busca o campo e o da propria pagina; na biblioteca, o da
-    // barra do topo.
-    if (!els.searchPage.hidden) {
-      els.vodSearch.focus();
-      els.vodSearch.select();
-    } else {
-      els.search.focus();
-      els.search.select();
-    }
+    // A barra do topo e' o cabecalho de todas as telas: o campo de busca e'
+    // sempre o mesmo.
+    abrirBuscaTopo();
     return;
   }
   if (event.key === 'Escape') {
@@ -3802,6 +3956,7 @@ document.addEventListener('keydown', (event) => {
     if (typing && target === els.search) {
       els.search.value = '';
       state.query = '';
+      updateSearchPlaceholder();
       loadChannels({ reset: true });
       els.search.blur();
     }

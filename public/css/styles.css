@@ -65,9 +65,14 @@ p { margin: 0; }
 
 /* ---------------- topbar ---------------- */
 
+/* O cabecalho do app, no estilo Netflix: fundo escuro (o do app), a lupa a
+   esquerda, a navegacao em texto simples (o item ativo em pilula branca) e a
+   marca no canto direito. A barra e' o cabecalho de todas as telas — dentro do
+   flex column do .app ela tem a altura do proprio conteudo e nunca encolhe
+   para caber no que sobrou. */
 .topbar {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 16px;
   padding: 12px 14px;
   background: linear-gradient(180deg, var(--panel-2), var(--panel));
@@ -75,111 +80,190 @@ p { margin: 0; }
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   flex-wrap: wrap;
+  flex: none;
 }
 
-/* Topo enxuto usado nas paginas (biblioteca e configuracoes). */
+/* A barra some na pagina de busca (que tem o proprio topo). Sem esta regra o
+   `display: grid` da variante .compact venceria o `hidden` do navegador. */
+.topbar[hidden] { display: none !important; }
+
+/* Topo enxuto usado nas paginas (biblioteca, configuracoes, playlists e
+   busca): sem fundo, sem contorno e sem sombra — a barra flutua direto sobre
+   o fundo da pagina. Tres colunas iguais: a lupa + navegacao fica no meio,
+   exatamente centralizada, e a marca no canto direito. */
 .topbar.compact {
-  /* Sem fundo, sem contorno e sem sombra: a barra flutua direto sobre o
-     fundo da pagina (antes era um "cartao" solto no topo). */
   background: none;
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  /* Tres colunas: o SEARCH fica no meio, de verdade centralizado (as
-     colunas laterais tem o mesmo peso). */
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 460px) minmax(0, 1fr);
-  grid-template-areas: "start search end";
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  column-gap: 16px;
+  column-gap: 12px;
 }
-/* O grupo da esquerda (Inicio + abas) fica 14px para dentro: a pílula do
-   "Inicio" encosta na borda da tela e o anel de foco nao tinha folga. */
-.topbar-start {
-  grid-area: start;
+/* Na tela inicial a barra acompanha o recuo do launcher (o mesmo clamp do
+   padding do .home): sem isso a navegacao e a marca ficariam fora da coluna
+   de conteudo que esta logo abaixo. O padding e simetrico, entao o grupo do
+   meio continua centralizado. */
+body.at-home .topbar.compact {
+  padding-left: clamp(16px, 3vw, 40px);
+  padding-right: clamp(16px, 3vw, 40px);
+}
+
+/* O grupo do meio: a lupa e a navegacao, coladas (como na referencia). */
+.topbar-center {
+  grid-column: 2;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   min-width: 0;
-  padding-left: 14px;
 }
-.topbar-end { grid-area: end; display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+
+/* A lupa: so o icone, sem preenchimento. O hover acende um veu branco
+   discreto (como na Netflix). */
+.topbar-lupa {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--nox-text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.topbar-lupa svg { width: 23px; height: 23px; }
+.topbar-lupa:hover,
+.topbar-lupa:focus-visible { background: rgba(255, 255, 255, 0.12); }
+.topbar-lupa:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* Na pagina de busca a lupa vira a seta de "voltar" (o campo esta aberto e
+   ja nao cabe uma lupa ao lado dele). */
+.voltar-icone { display: none; }
+.topbar.na-busca .lupa-icone { display: none; }
+.topbar.na-busca .voltar-icone { display: block; }
+
+/* A navegacao: os itens sao so texto. O item ativo vira a pilula branca
+   (fundo branco, texto escuro) — a unica "cor" da barra. */
+.topbar-nav {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* A pilula do item ativo: um elementoso que desliza (com `transform` e
+   `width`) de um item para o outro quando a secao muda — a "rolagem" da
+   navegacao. O texto dos itens fica por cima dela. */
+.nav-pilula {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 34px;
+  border-radius: 999px;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.3s cubic-bezier(0.2, 0.7, 0.3, 1),
+    width 0.3s cubic-bezier(0.2, 0.7, 0.3, 1),
+    opacity 0.15s ease;
+}
+.nav-pilula.visivel { opacity: 1; }
+
+.nav-item {
+  position: relative;
+  z-index: 1;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--nox-text);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  /* A cor do texto troca JUNTO com a pilula. Como a transicao usa o
+     atraso do estado NOVO, cada sentido tem o seu tempo: quem SAI da
+     secao clareia cedo (0,05 s + 0,12 s), quando a pilula ja esta
+     saindo de cima dele; quem ENTRA escurece no fim (0,15 s + 0,15 s),
+     quando a pilula chega. Sem esse cuidado o texto ficaria escuro (ou
+     claro) fora do lugar, por cima da pilula branca. */
+  transition: background 0.15s ease, color 0.12s ease 0.05s;
+}
+
+/* O hover de quem nao esta ativo: um veu branco discreto, sem contorno. */
+.nav-item:not(.active):hover,
+.nav-item:not(.active):focus-visible { background: rgba(255, 255, 255, 0.12); }
+.nav-item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* O item ativo: o texto escuro sobre a pilula branca que desliza ate ele. */
+.nav-item.active {
+  background: transparent;
+  color: #0b0b12;
+  transition: background 0.15s ease, color 0.15s ease 0.15s;
+}
+
+.topbar-end {
+  grid-column: 3;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
 .topbar.compact .brand { padding-bottom: 0; }
 
-/* O "Inicio" e um botao de texto: o padding interno (14px) empurrava a
-   palavra para dentro e a margem esquerda da barra ficava maior que a da
-   marca, a direita (40px x 26px). Agora o texto alinha com a borda do
-   conteudo, com a mesma margem da direita; a pilula do hover/foco e
-   devolvida a esquerda pela propria caixa do botao (margem negativa +
-   padding) e nao por um pseudo-elemento: assim o fundo e o anel de foco
-   cobrem exatamente a pilula que o usuario ve — antes o anel era desenhado
-   em volta do texto e passava por cima das letras. */
-.topbar.compact #back-home {
-  position: relative;
-  margin-left: -14px;
-  padding-left: 14px;
-  /* A palavra fica opticamente centrada na pílula: sem padding vertical e
-     com a linha ocupando a altura do botão, abaseline desce o suficiente
-     para o "I" e o acento do "í" ficarem no meio da pílula (centralizar a
-     caixa de linha deixava a palavra ~2px abaixo do centro). */
-  padding-top: 0;
-  padding-bottom: 0;
-}
 #back-home { flex: none; }
 .btn.icon svg { width: 19px; height: 19px; display: block; }
 
-/* Botoes do topo: sem contorno (o fundo marca o estado), em formato de pilula
-   e todos com a mesma altura, para a linha ficar alinhada. */
-.topbar .btn,
-.topbar .lib-tab {
+/* Busca no topo: o campo mora na barra, mas recolhido — o que aparece e' so
+   a lupa. Quando o usuario clica nela, a barra cresce a partir da lupa: a
+   lupa fica exatamente onde estava (a barra e' sobreposta a navegacao, que
+   da lugar enquanto a busca esta em uso). */
+.topbar-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-field {
+  position: absolute;
+  left: 46px;
+  top: 0;
   height: 38px;
-  /* Linha de 35px, e nao 38: a palavra sobe ~2px e fica opticamente
-     centrada na pilula (centralizar a caixa de linha deixava o texto
-     abaixo do centro). O "Inicio" e as abas compartilham a mesma linha de
-     base. */
-  line-height: 35px;
-  border-color: transparent;
+  width: 0;
+  opacity: 0;
+  overflow: hidden;
+  /* O fundo e' o do app: a barra cobre a navegacao que esta atras dela. */
+  background: var(--nox-bg);
   border-radius: 999px;
-  transition: transform 0.08s, background 0.15s, color 0.15s, opacity 0.15s;
+  transition: width 0.22s cubic-bezier(0.2, 0.7, 0.3, 1), opacity 0.16s ease;
 }
-.topbar .lib-tab { padding: 0 14px; }
-/* O hover e o estado ativo traziam o contorno de volta: cancela aqui. */
-.topbar .btn:hover,
-.topbar .btn:focus-visible,
-.topbar .lib-tab:hover,
-.topbar .lib-tab.active { border-color: transparent; }
-/* Fundo arredondado (p pilula) ao passar o mouse e no item selecionado. */
-.topbar .btn.ghost:hover,
-.topbar .btn.ghost:focus-visible,
-.topbar .lib-tab:hover,
-.topbar .lib-tab:focus-visible { background: var(--nox-glass-2); }
-/* A aba selecionada e o primeiro estado de cor da interface: fundo violeta
-   translucido, texto no violeta claro e borda da mesma cor. */
-.topbar .lib-tab.active {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  border-color: var(--accent-line);
-}
-/* Anel de foco: violeta claro (como no resto do app — cartoes do launcher
-   e botoes circulares). Sem isso o navegador desenha o anel automatico,
-   que e' ambar e nao acompanha a pilula do botao. */
-.topbar .btn:focus-visible,
-.topbar .lib-tab:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+.topbar.buscando .search-field {
+  width: clamp(220px, 32vw, 380px);
+  opacity: 1;
 }
 
-/* Busca no topo (o filtro de favoritos virou um grupo na lista de categorias). */
-.topbar-search { grid-area: search; display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* Com o campo aberto, a navegacao da lugar para ele. `visibility` (e nao
+   `display`) mantem o espaco dela: a lupa e a barra nao se mexem. */
+.topbar.buscando .topbar-nav { visibility: hidden; }
 
-.search-field { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; }
 /* Mais especifico que o `input[type="search"]` generico (que vem depois no
    arquivo e zeraria o padding). A barra de busca e arredondada (ponta de
    pilula) e sem preenchimento: o campo e so o contorno — o fundo e o do
    app, e o que separa o campo do resto e a borda. */
 .search-field input[type="search"] {
-  padding-left: 36px;
+  padding-left: 16px;
   height: 38px;
+  width: 100%;
   border-radius: 999px;
   border-color: var(--nox-line-2);
   background: transparent;
@@ -189,14 +273,6 @@ p { margin: 0; }
 .search-field input[type="search"]:focus {
   border-color: var(--nox-accent-line);
   box-shadow: 0 0 0 3px var(--accent-soft-2);
-}
-.search-ico {
-  position: absolute;
-  left: 13px;
-  width: 16px;
-  height: 16px;
-  color: var(--muted);
-  pointer-events: none;
 }
 
 /* O lockup da marca (lua crescente + nome) vive em brand.css. */
@@ -597,6 +673,30 @@ a.btn {
 .pl-state { font-size: 11.5px; color: var(--muted); }
 .pl-actions { display: flex; gap: 6px; flex: none; }
 
+/* Botao redondo so com o icone (as acoes de editar/remover de uma playlist).
+   Sem contorno e sem preenchimento: o icone e' o controle; o hover/foco acende
+   um veu violeta. */
+.ico-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: var(--nox-muted);
+  font: inherit;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: color 0.16s, background 0.16s;
+}
+.ico-btn svg { width: 16px; height: 16px; }
+.ico-btn:hover,
+.ico-btn:focus-visible {
+  color: var(--nox-text);
+  background: var(--nox-glass-2);
+}
+.ico-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
 /* Acoes de icone da linha (editar / remover): a mesma linguagem dos botoes
  * redondos do app, em tamanho compacto para caber ao lado do "Usar". */
 .pl-actions .ico-btn {
@@ -648,8 +748,8 @@ a.btn {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  /* Espaco entre a barra superior e o conteudo abaixo (a grade). */
-  gap: 10px;
+  /* O espaco entre a barra superior e o conteudo abaixo agora vem do gap do
+     .app (a barra subiu para fora do #main-ui: ela e' o cabecalho do app). */
 }
 
 #main-ui[hidden] { display: none !important; }
@@ -1382,31 +1482,12 @@ section.vod-detail[hidden] { display: none !important; }
  * mesmo motivo do .stage-bar[hidden] ali em cima). */
 section.vod-detail [hidden] { display: none !important; }
 
-/* Abas de biblioteca (Canais / Filmes / Series) na barra do topo. */
-.library-tabs { display: flex; gap: 6px; }
-.topbar .library-tabs { margin: 0; max-width: 340px; }
+/* Abas de biblioteca (Canais / Filmes / Series) na barra do topo: sao itens
+   da navegação (estilo Netflix) e vivem dentro do <nav>. */
+.library-tabs { display: flex; align-items: center; gap: 4px; }
 /* O `display: flex` acima vence o `[hidden]` padrao do navegador: sem esta
    regra as abas continuariam visiveis na pagina de Configuracoes. */
 .library-tabs[hidden] { display: none !important; }
-
-.lib-tab {
-  flex: 1;
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.lib-tab.active {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  border-color: var(--accent-line);
-}
 
 .tab-view { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 
@@ -1501,8 +1582,8 @@ section.vod-detail [hidden] { display: none !important; }
   overflow-x: hidden;
   overflow-y: auto;
   padding: 20px clamp(16px, 3vw, 40px) 18px;
-  /* Sem fundo proprio: o preto e o do `body` e a luz ambiente (uma unica
-     camada fixa) atravessa a tela toda, por tras do conteudo. */
+  /* Sem fundo proprio: o preto e o do `html` e a luz ambiente (uma unica
+     camada fixa no `body`) atravessa a tela toda, por tras do conteudo. */
 }
 
 /* ---------------- faixa superior ---------------- */
@@ -1515,37 +1596,6 @@ section.vod-detail [hidden] { display: none !important; }
   gap: 12px;
   flex-wrap: wrap;
 }
-
-/* Relogio + data: so o texto sobre o fundo preto (sem peca de vidro, sem
-   contorno). O relogio e' informacao secundaria; a marca e' o assunto da
-   tela. */
-.home-pill {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 16px;
-  border-radius: 999px;
-  /* Sem contorno e sem fundo: a peca desaparece, fica so o texto. */
-  border: 0;
-  background: transparent;
-}
-
-.home-clock {
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  font-variant-numeric: tabular-nums;
-}
-
-.home-sep {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--nox-line-3);
-  flex: none;
-}
-
-.home-date { color: var(--muted); font-size: 13px; }
 
 /* Estado da carga (a playlist tem ~76 MB e leva alguns segundos). */
 .home-hint {
@@ -1572,47 +1622,17 @@ section.vod-detail [hidden] { display: none !important; }
 
 .spinner-sm { width: 14px; height: 14px; border-width: 2px; }
 
-.home-actions { display: flex; gap: 10px; margin-left: auto; }
-
-.ico-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  /* Sem contorno e sem preenchimento: o botao e so o icone. O hover/foco
-     acende um veu violeta e levanta o botao; o anel de foco de teclado
-     continua marcando onde o cursor esta. */
-  border: 0;
-  background: transparent;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  color: var(--muted);
-  font: inherit;
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-  transition: color 0.16s, background 0.16s, transform 0.16s;
-}
-.ico-btn svg { width: 19px; height: 19px; }
-.ico-btn:hover,
-.ico-btn:focus-visible {
-  color: var(--nox-text);
-  background: var(--home-glass-2);
-  transform: translateY(-2px);
-}
-.ico-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
-
 /* ---------------- marca ---------------- */
 
 /* Logo centralizada na tela inicial, acima dos botoes. O grupo
    (logo + botoes) fica no meio vertical da tela.
 
    A marca e a arte oficial: a lua crescente grande, centrada ATRAS do nome
-   (o nome passa por cima dela). O font-size fica no bloco para a lua, o halo
-   e o espaco reservado escalarem juntos. */
+   (o nome passa por cima dela). O font-size fica no bloco para a lua e o
+   espaco reservado escalarem juntos. */
 .home-brand {
   position: relative;
-  /* Fixa no topo: a marca ocupa a faixa logo abaixo do cabecalho, com o
-     respiro minimo para o halo nao encostar no relogio. */
+  /* Fixa no topo: a marca ocupa a faixa logo abaixo do cabecalho. */
   grid-row: 2;
   grid-column: 1;
   align-self: start;
@@ -1628,21 +1648,8 @@ section.vod-detail [hidden] { display: none !important; }
   margin-bottom: 0;
 }
 
-/* Halo violeta atras da marca: e a assinatura da marca (o unico lugar do app
-   onde a cor de marca aparece em tamanho grande). */
-.home-brand::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 10.5em;
-  height: 7em;
-  transform: translate(-50%, -50%);
-  background: radial-gradient(closest-side, var(--nox-violet-glow), rgba(var(--nox-violet-rgb), 0.10) 50%, transparent 74%);
-  filter: blur(14px);
-  pointer-events: none;
-}
-
+/* Sem halo atras da marca: a tela inicial nao tem luz — so o lockup sobre o
+   fundo preto. */
 .home-brand .brand {
   position: relative;
 }
@@ -1713,7 +1720,8 @@ section.vod-detail [hidden] { display: none !important; }
   /* O degradê oficial da marca (--nox-gradient), como nos botoes e nos
      estados selecionados do app. */
   background: var(--nox-gradient);
-  box-shadow: var(--home-shadow), 0 0 34px rgba(var(--nox-violet-rgb), 0.28);
+  /* Sombra, sem luz: o cartao nao brilha em volta. */
+  box-shadow: var(--home-shadow);
   color: var(--nox-text);
   font: inherit;
   cursor: pointer;
@@ -1745,9 +1753,7 @@ section.vod-detail [hidden] { display: none !important; }
   /* No hover o degradiente desloca um tom (nunca vira cor solida): o
      gradiente continua sendo o gradiente. */
   background: linear-gradient(135deg, var(--nox-violet-400) 0%, var(--nox-violet-500) 100%);
-  box-shadow:
-    0 30px 56px rgba(var(--nox-bg-rgb), 0.6),
-    0 0 48px rgba(var(--nox-violet-rgb), 0.45);
+  box-shadow: 0 30px 56px rgba(var(--nox-bg-rgb), 0.6);
 }
 
 .home-btn:hover .home-ico,
@@ -1828,63 +1834,14 @@ section.vod-detail [hidden] { display: none !important; }
   box-shadow: none;
   overflow: hidden;
   padding: 18px clamp(16px, 2.2vw, 32px) 24px;
-  /* Sem fundo proprio: o preto e o do `body` e a luz ambiente atravessa a
+  /* Sem fundo proprio: o preto e o do `html` e a luz ambiente atravessa a
      busca por tras dos resultados. */
-}
-
-.search-page-top {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex: none;
-}
-
-.search-page-top .ico-btn {
-  width: 42px;
-  height: 42px;
-  color: var(--text);
-  background: var(--nox-glass-1);
-  /* Fora do launcher o botao redondo mantem o contorno: a remocao vale para
-     os controles da tela inicial, que foram os pedidos. */
-  border: 1px solid var(--nox-line-1);
-}
-.search-page-top .ico-btn:hover { background: var(--nox-glass-2); border-color: var(--nox-line-2); }
-
-/* Campo em formato de "pills" (capsula), com a lupa dentro. */
-.search-box {
-  position: relative;
-  flex: 1;
-  max-width: 760px;
-}
-
-.search-box input {
-  width: 100%;
-  height: 46px;
-  padding: 0 46px 0 20px;
-  border-radius: 999px;
-  border: 1px solid var(--nox-line-2);
-  background: var(--nox-glass-1);
-  color: var(--text);
-  font: inherit;
-  font-size: 15px;
-  outline: none;
-  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
-}
-
-.search-box input::placeholder { color: var(--nox-muted); }
-
-.search-box input:focus {
-  border-color: var(--nox-accent-line);
-  background: var(--nox-glass-2);
-  box-shadow: 0 0 0 3px var(--nox-accent-soft);
 }
 
 /* O "x" de limpar a busca na cor da marca.
    O botao nativo e um glifo do sistema e nao aceita `color`; entao ele vira
-   uma mascara pintada com o violeta da paleta (funciona igual nos dois
-   campos de busca: o do topo e o da pagina de busca). */
-.search-field input[type="search"]::-webkit-search-cancel-button,
-.search-box input::-webkit-search-cancel-button {
+   uma mascara pintada com o violeta da paleta. */
+.search-field input[type="search"]::-webkit-search-cancel-button {
   -webkit-appearance: none;
   appearance: none;
   width: 14px;
@@ -1897,19 +1854,7 @@ section.vod-detail [hidden] { display: none !important; }
   transition: opacity 0.15s;
   cursor: pointer;
 }
-.search-field input[type="search"]::-webkit-search-cancel-button:hover,
-.search-box input::-webkit-search-cancel-button:hover { opacity: 1; }
-
-.search-box-ico {
-  position: absolute;
-  right: 15px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 19px;
-  height: 19px;
-  color: var(--nox-text-2);
-  pointer-events: none;
-}
+.search-field input[type="search"]::-webkit-search-cancel-button:hover { opacity: 1; }
 
 .search-page-body {
   flex: 1;
@@ -2282,14 +2227,16 @@ body::before {
 @media (prefers-reduced-motion: reduce) {
   .home-btn,
   .home-ico,
-  .ico-btn,
   .home-label { transition: none; }
   .home-btn:hover,
-  .home-btn:focus-visible,
-  .ico-btn:hover,
-  .ico-btn:focus-visible { transform: none; }
+  .home-btn:focus-visible { transform: none; }
   .home-btn:hover .home-ico,
   .home-btn:focus-visible .home-ico { transform: none; }
+  /* A barra de busca abre sem crescer: o campo ja aparece com o tamanho
+     final (quem nao quer movimento nao perde o controle da busca). */
+  .search-field { transition: none; }
+  .nav-item,
+  .topbar-lupa { transition: none; }
   /* A luz ambiente para de derivar: o brilho fica parado, no lugar. Ele
      fica na forca intermediaria (sem animacao ficaria no valor maximo do
      ciclo, bem mais forte). */
