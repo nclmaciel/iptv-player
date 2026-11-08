@@ -33,11 +33,12 @@ html, body {
   margin: 0;
 }
 
+/* O preto profundo fica no canvas (o `html`): o `body` fica transparente
+   para a luz ambiente (`body::before`, uma camada fixa atras do conteudo)
+   aparecer em todas as telas. */
+html { background: var(--nox-bg); }
+
 body {
-  /* Fundo preto profundo em todas as paginas. O brilho do app e o halo
-     violeta da marca (tela inicial) e o vidro violeta dos paineis —
-     nada de fundo azul-marinho nem de cinza. */
-  background: var(--nox-bg);
   color: var(--nox-text);
   font: var(--nox-fs-body)/1.5 var(--nox-font);
   -webkit-font-smoothing: antialiased;
@@ -326,11 +327,8 @@ a.btn {
   border: 0;
   box-shadow: none;
   overflow: hidden;
-  /* Fundo preto profundo; a unica luz e um halo violeta discreto no topo
-     (profundidade sem inventar cor). */
-  background:
-    radial-gradient(1000px 420px at 85% -18%, var(--nox-halo), transparent 62%),
-    var(--nox-bg);
+  /* Sem fundo proprio: o preto e o do `body` e a luz ambiente atravessa a
+     pagina por tras dos cards. */
 }
 
 .settings-wrap {
@@ -706,14 +704,12 @@ a.btn {
   overflow-x: hidden;
   overflow-y: auto;
   padding-right: 2px;
-  /* O palco e o contexto de empilhamento da luz ambiente (as duas manchas
-     violetas que derivam pelo fundo, atras do video). */
+  /* O palco e o contexto de empilhamento do conteudo (video e paineis)
+     sobre o fundo da pagina. */
   position: relative;
   isolation: isolate;
-  /* Fundo do player: preto profundo. O video (que e preto) se integra ao
-     painel e o bloco inteiro fica com cara de TV, sem o azul-escuro do
-     resto do app. */
-  background: var(--nox-bg);
+  /* Sem fundo proprio: o preto e o do `body` e a luz ambiente atravessa o
+     palco por tras do video. */
 }
 
 /* Os paineis dentro do player (agora tocando, Programacao) ficam em
@@ -1494,9 +1490,6 @@ section.vod-detail [hidden] { display: none !important; }
   flex: 1;
   min-height: 0;
   position: relative;
-  /* Contexto de empilhamento da luz ambiente: as manchas violetas que
-     derivam pelo fundo ficam acima do fundo preto e abaixo do conteudo. */
-  isolation: isolate;
   border-radius: var(--radius);
   /* Sem contorno: a tela inicial e o proprio fundo da janela — nem borda
      nem sombra fecham a moldura em volta dela. */
@@ -1508,11 +1501,8 @@ section.vod-detail [hidden] { display: none !important; }
   overflow-x: hidden;
   overflow-y: auto;
   padding: 20px clamp(16px, 3vw, 40px) 18px;
-  /* Fundo preto profundo. O halo violeta atras da marca (abaixo) e a
-     assinatura do Nox; os cartoes ficam em vidro violeta. */
-  background:
-    radial-gradient(900px 460px at 50% -12%, var(--nox-halo), transparent 60%),
-    var(--nox-bg);
+  /* Sem fundo proprio: o preto e o do `body` e a luz ambiente (uma unica
+     camada fixa) atravessa a tela toda, por tras do conteudo. */
 }
 
 /* ---------------- faixa superior ---------------- */
@@ -1838,11 +1828,8 @@ section.vod-detail [hidden] { display: none !important; }
   box-shadow: none;
   overflow: hidden;
   padding: 18px clamp(16px, 2.2vw, 32px) 24px;
-  /* Fundo preto profundo; a busca e a unica tela com brilho (o halo
-     violeta ajuda a achar o campo). */
-  background:
-    radial-gradient(900px 480px at 50% -22%, var(--nox-halo), transparent 62%),
-    var(--nox-bg);
+  /* Sem fundo proprio: o preto e o do `body` e a luz ambiente atravessa a
+     busca por tras dos resultados. */
 }
 
 .search-page-top {
@@ -2243,62 +2230,48 @@ section.vod-detail [hidden] { display: none !important; }
 
 /* ---------------- luz ambiente no fundo ---------------- */
 
-/* O mesmo "ambiente" do YouTube: manchas de luz violeta que derivam pelo
-   fundo, na cor da marca. O movimento e so `transform` (o navegador compoe a
-   camada) e o desfoque vem do proprio gradiente — um filtro animado repintaria
-   a tela a cada quadro.
+/* UMA luz no fundo, grande e suave, como o ambiente do YouTube e da
+   Netflix: um campo de luz violeta que ocupa a tela inteira e deriva devagar
+   por tras do conteudo.
 
-   A deriva precisa ser PERCEPTIVEL: com 3-4% de deslocamento em 26 s a luz
-   praticamente nao se mexia. As amplitudes sao de 8-10% e os ciclos de 18 s e
-   24 s (uma volta completa a cada ~12 s, no ritmo em que o olho percebe o
-   deslocamento da mancha). */
+   A camada e' UNICA e vive no `body::before`, fixa no viewport: a mesma luz
+   acompanha todas as telas (tela inicial, biblioteca, busca, configuracoes e
+   palco do player) e nao reinicia a animacao ao trocar de pagina. As paginas
+   nao tem mais fundo proprio — o preto e' o do `body` e a luz passa por
+   baixo de todos os paineis.
 
-@keyframes nox-luz-a {
-  0%   { transform: translate3d(-8%, -5%, 0) scale(1.02); }
-  50%  { transform: translate3d(9%, 6%, 0) scale(1.14); }
-  100% { transform: translate3d(-6%, 7%, 0) scale(1.05); }
+   O movimento e' so `transform`/`opacity` (o navegador compoe a camada) e o
+   desfoque vem do proprio gradiente — um filtro animado repintaria a tela a
+   cada quadro. Por ser `fixed`, a camada tambem nunca entra na area rolavel
+   de nenhuma tela (sem barra de rolagem fantasma). */
+
+/* O gradiente e' grande e macio: o brilho cobre quase a tela toda e apaga
+   antes das bordas do elemento — nao existe um limite reto de luz em lugar
+   nenhum. A ancora fica alta e a esquerda, e o `translate` desloca a luz
+   devagar pela largura. */
+@keyframes nox-luz {
+  0%   { opacity: 0.55; transform: translate3d(-4%, 1.5%, 0) scale(1); }
+  50%  { opacity: 1;    transform: translate3d(4%, -1.5%, 0) scale(1.06); }
+  100% { opacity: 0.55; transform: translate3d(-4%, 1.5%, 0) scale(1); }
 }
 
-@keyframes nox-luz-b {
-  0%   { transform: translate3d(7%, 5%, 0) scale(1.1); }
-  50%  { transform: translate3d(-10%, -7%, 0) scale(0.97); }
-  100% { transform: translate3d(8%, -6%, 0) scale(1.16); }
-}
-
-/* As duas camadas ficam no fundo de cada tela (a tela inicial e o palco do
-   player), atras do conteudo: `z-index: -1` dentro de um contexto de
-   empilhamento proprio (isolation) e acima do fundo preto.
-
-   O `inset: 15%` e proposital: as camadas sao menores que a caixa, entao o
-   `translate` + o `scale` da animacao nao as jogam para fora — um
-   pseudo-elemento transformado que passa da borda entra na area rolavel e
-   faria aparecer uma barra de rolagem fantasma. */
-.home::before,
-.home::after,
-.stage::before,
-.stage::after {
+body::before {
   content: "";
-  position: absolute;
-  inset: 15%;
+  position: fixed;
+  /* A camada e' MAIOR que a tela (20% de folga em cada lado): o
+     `translate`/`scale` da animacao nunca traz a borda do elemento para
+     dentro do viewport. Era isso que desenhava o "quadrado" de luz — a
+     borda reta da camada aparecendo na tela quando ela se deslocava. */
+  inset: -20%;
   pointer-events: none;
   z-index: -1;
-  will-change: transform;
-}
-
-.home::before,
-.stage::after {
-  background:
-    radial-gradient(closest-side, rgba(124, 58, 237, 0.38), rgba(124, 58, 237, 0) 70%) 22% 26% / 78% 72% no-repeat,
-    radial-gradient(closest-side, rgba(91, 33, 182, 0.30), rgba(91, 33, 182, 0) 72%) 74% 68% / 64% 60% no-repeat;
-  animation: nox-luz-a 18s ease-in-out infinite alternate;
-}
-
-.home::after,
-.stage::before {
-  background:
-    radial-gradient(closest-side, rgba(167, 139, 250, 0.26), rgba(167, 139, 250, 0) 70%) 72% 22% / 66% 62% no-repeat,
-    radial-gradient(closest-side, rgba(74, 24, 238, 0.28), rgba(74, 24, 238, 0) 72%) 30% 74% / 72% 66% no-repeat;
-  animation: nox-luz-b 24s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+  background: radial-gradient(72% 72% at 34% 28%,
+    rgba(139, 92, 246, 0.34) 0%,
+    rgba(124, 58, 237, 0.16) 38%,
+    rgba(124, 58, 237, 0.05) 64%,
+    rgba(124, 58, 237, 0) 82%);
+  animation: nox-luz 26s ease-in-out infinite;
 }
 
 /* ---------------- movimento reduzido ---------------- */
@@ -2317,9 +2290,8 @@ section.vod-detail [hidden] { display: none !important; }
   .ico-btn:focus-visible { transform: none; }
   .home-btn:hover .home-ico,
   .home-btn:focus-visible .home-ico { transform: none; }
-  /* A luz ambiente para de derivar: as manchas ficam paradas, no lugar. */
-  .home::before,
-  .home::after,
-  .stage::before,
-  .stage::after { animation: none; }
+  /* A luz ambiente para de derivar: o brilho fica parado, no lugar. Ele
+     fica na forca intermediaria (sem animacao ficaria no valor maximo do
+     ciclo, bem mais forte). */
+  body::before { animation: none; opacity: 0.8; }
 }
