@@ -1219,8 +1219,17 @@ function updateStageState() {
 
 /** Teto de cartoes por linha no catalogo de filmes/series. */
 const VOD_MAX_COLS = 10;
-/** Largura minima de um cartao no catalogo (abaixo disso a linha aperta). */
-const VOD_MIN_CARD = 132;
+/**
+ * Largura minima de um cartao no catalogo (abaixo disso a linha aperta).
+ *
+ * 180 px e o piso que deixa a capa legivel no PC (mouse e teclado, nao TV):
+ * em 1920 px cabem 8 colunas (~189 px por cartao), em 1366 px cabem 5 — e o
+ * teto de 10 so aparece em telas muito largas (2560 px+), onde a coluna
+ * realmente da para dividir. Com o piso antigo de 132 px, 1920 px entregava
+ * 10 colunas de ~149 px: cobria a tela de capas, mas o titulo (duas linhas)
+ * e o poster ficavam pequenos.
+ */
+const VOD_MIN_CARD = 180;
 /** Espacamento entre cartoes (o mesmo do CSS). */
 const VOD_GAP = 14;
 
