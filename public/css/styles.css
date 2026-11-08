@@ -1011,10 +1011,11 @@ video {
  *
  * Sem o valor de --vod-cols (ou antes do app.js calcular), o proprio CSS
  * garante o teto de 10 cartoes por linha e nunca deixa a capa com menos de
- * 132px de largura. */
+ * 180px de largura (o mesmo piso do VOD_MIN_CARD, para o fallback do CSS e
+ * o calculo do JS nao discordarem). */
 .catalog .vod-card {
   position: relative;
-  flex: 0 1 max(132px, calc((100% - (var(--vod-cols, 10) - 1) * 14px) / var(--vod-cols, 10)));
+  flex: 0 1 max(180px, calc((100% - (var(--vod-cols, 10) - 1) * 14px) / var(--vod-cols, 10)));
   min-width: 0;
 }
 /* No catalogo o titulo ocupa ate duas linhas: e o que cabe na capa sem

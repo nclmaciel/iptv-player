@@ -115,8 +115,10 @@ URL à mão em **Configurações**.
    - **Filmes / Séries**: o conteúdo vira um **catálogo de capas** em grade, ocupando
      a largura toda — o player e a lista de linhas saem da tela. A grade tem
      **no máximo 10 itens por linha**: o número de colunas é recalculado
-     conforme a largura da área (10 em telas largas, menos em telas estreitas,
-     onde a capa nunca fica menor que 132 px). A **capa preenche o cartão
+     conforme a largura da área, mantendo a capa com pelo menos **180 px**
+     (**8 colunas em 1920 px**, 5 em 1366 px; as 10 colunas só aparecem em
+     telas muito largas, tipo 2560 px — com mouse e teclado a capa precisa
+     ficar legível, e 10 colunas de ~150 px ficavam pequenas demais). A **capa preenche o cartão
      inteiro** (o cartaz entra em `object-fit: cover` sobre a proporção 2/3) e o
      **nome do item fica sobre a imagem**, no rodapé, sobre um degradê
      escuro — **sem contorno**: a capa é o cartão, de ponta a ponta (o foco
@@ -862,9 +864,12 @@ meio do corpo).
   horizontal de 10 px, comendo altura do palco.
 - A grade do catálogo (filmes/séries) tem **no máximo 10 itens por linha**: o
   `app.js` calcula quantas colunas cabem na largura disponível e publica isso
-  em `--vod-cols`, que vira o `flex-basis` de cada capa. Sem esse valor (antes
-  do cálculo), o próprio CSS mantém o teto de 10 por linha e a capa com no
-  mínimo 132 px. A grade continua em `flex-wrap` (e não `grid`): dentro da
+  em `--vod-cols`, que vira o `flex-basis` de cada capa. O piso é de **180 px**
+  por cartão (`VOD_MIN_CARD`): em um monitor de 1920 px a grade fica com **8
+  colunas** (~189 px por capa), em 1366 px com 5 — as 10 colunas só aparecem em
+  telas muito largas (2560 px+). Sem esse valor (antes do cálculo), o próprio CSS mantém o
+  teto de 10 por linha e o mesmo piso de 180 px. A grade continua em
+  `flex-wrap` (e não `grid`): dentro da
   cadeia flex o track sizing da grade congela (linhas de ~10 px, cartões
   colapsados) e o `flex-basis` é o que dá ao poster a altura certa.
 - A **página de busca** é a exceção: as duas grades (Filmes e Séries) têm
