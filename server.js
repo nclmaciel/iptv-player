@@ -208,6 +208,10 @@ function normalizeTarget(raw) {
 
 /** Converte um parametro de query em inteiro dentro dos limites. */
 function toInt(raw, fallback, min, max) {
+  // Sem o parametro (null/undefined/vazio) vale o padrao: `Number(null)` e' 0
+  // (um numero valido), e sem esta guarda o "limit" caia no minimo (1) em
+  // vez do padrao, devolvendo uma unica linha por pedido.
+  if (raw === null || raw === undefined || raw === '') return fallback;
   const value = Number(raw);
   if (!Number.isFinite(value)) return fallback;
   return Math.min(max, Math.max(min, Math.trunc(value)));
@@ -554,7 +558,9 @@ function safeCategories(list, adult) {
       return hidden ? { ...cat, count: Math.max(0, cat.count - hidden) } : cat;
     })
     .filter((cat) => cat.count > 0)
-    .map(publicCategory);
+    // O `adult` precisa ir explicito: `map(publicCategory)` passaria o indice
+    // do array como segundo argumento e o `adult` viraria um numero.
+    .map((cat) => publicCategory(cat, adult));
 }
 
 /**
