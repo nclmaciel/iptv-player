@@ -6,7 +6,7 @@ import {
   PROGRESS_MAX,
   PROGRESS_INTERVAL,
   readProgress,
-  progressKeyOf,
+  mesmoTitulo,
   mergeProgressEntry,
   forgetEpisodeProgress,
   findProgressEntry,
@@ -476,8 +476,7 @@ function refreshRecentCount() {
  * quando o episodio que ela retoma mudou.
  */
 function rememberProgress(entry) {
-  const chave = progressKeyOf(entry);
-  const indice = state.progress.findIndex((item) => progressKeyOf(item) === chave);
+  const indice = state.progress.findIndex((item) => mesmoTitulo(item, entry));
   const anterior = indice >= 0 ? state.progress[indice] : null;
   const mesclado = mergeProgressEntry(anterior, entry);
   const repintar = !anterior || anterior.url !== mesclado.url;

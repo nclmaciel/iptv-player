@@ -5,7 +5,7 @@ import {
   PROGRESS_MAX,
   PROGRESS_EPS,
   readProgress,
-  progressKeyOf,
+  mesmoTitulo,
   mergeProgressEntry,
   forgetEpisodeProgress,
   findProgressEntry,
@@ -64,7 +64,7 @@ function cartoes(itens) {
 
 test('readProgress descarta registro invalido e ordena do mais recente', () => {
   const raw = [
-    entrada(EP_T1E1, 100, 1000, 10),
+    entrada(FILME, 100, 1000, 10),
     null,
     { url: '' },
     entrada(EP_T2E8, 500, 1000, 90),
@@ -72,7 +72,7 @@ test('readProgress descarta registro invalido e ordena do mais recente', () => {
   const lido = readProgress(raw);
   assert.equal(lido.length, 2);
   assert.equal(lido[0].url, EP_T2E8.url);
-  assert.equal(lido[1].url, EP_T1E1.url);
+  assert.equal(lido[1].url, FILME.url);
 });
 
 test('readProgress migra o registro legado (episodio de entao vira o mapa)', () => {
@@ -126,16 +126,14 @@ test('a identidade da serie e o seriesId (mesmo show, outra categoria)', () => {
   const outraCategoria = { ...EP_T2E9, id: 'cartaoB', seriesId: SERIE.seriesId };
   const entradaA = mergeProgressEntry(null, entrada(EP_T2E8, 500, 1000, 100));
   const entradaB = mergeProgressEntry(entradaA, entrada(outraCategoria, 900, 1000, 200));
-  assert.equal(progressKeyOf(entradaA), progressKeyOf(entradaB));
+  assert.ok(mesmoTitulo(entradaA, entradaB), 'mesmo show = mesma entrada');
   assert.equal(entradaB.url, EP_T2E9.url);
   assert.equal(entradaB.episodios[EP_T2E8.url].position, 500);
   // Sem seriesId conhecido, a identidade cai no id do cartao.
-  assert.notEqual(
-    progressKeyOf({ type: 'series', id: 'a' }),
-    progressKeyOf({ type: 'series', id: 'b' }),
-  );
-  assert.equal(progressKeyOf({ type: 'series', id: 'a' }), 'series:a');
-  assert.equal(progressKeyOf({ type: 'movie', id: 'f' }), 'movie:f');
+  assert.ok(mesmoTitulo({ type: 'series', id: 'a' }, { type: 'series', id: 'a' }));
+  assert.ok(!mesmoTitulo({ type: 'series', id: 'a' }, { type: 'series', id: 'b' }));
+  // Serie e filme nunca se confundem.
+  assert.ok(!mesmoTitulo({ type: 'series', id: 'a' }, { type: 'movie', id: 'a' }));
 });
 
 test('filme comecado de novo atualiza a mesma entrada', () => {
@@ -231,7 +229,7 @@ test('detalhe marca cada episodio com progresso', () => {
 test('Continue Assistindo: assistir outro episodio nao duplica a serie', () => {
   let progresso = [];
   const assistir = (ep, segundos, quando) => {
-    const anterior = progresso.find((item) => progressKeyOf(item) === progressKeyOf(entrada(ep, 0, 1000, quando)));
+    const anterior = progresso.find((item) => mesmoTitulo(item, entrada(ep, 0, 1000, quando)));
     progresso = lista(mergeProgressEntry(anterior || null, entrada(ep, segundos, 1000, quando)));
   };
 
@@ -250,4 +248,46 @@ test('Continue Assistindo: assistir outro episodio nao duplica a serie', () => {
 
   // 3. O contador do painel conta series, nao episodios assistidos.
   assert.equal(progresso.filter((item) => item.type === 'series').length, 1);
+});
+
+/* ------------------------------------------------------------------ */
+/* o que ja esta salvo no navegador                                    */
+/* ------------------------------------------------------------------ */
+
+test('readProgress junta a lista antiga (um registro por episodio)', () => {
+  // A lista de antes da correcao: tres episodios da MESMA serie, tres
+  // entradas. A leitura ja junta — sem esperar assistir algo de novo.
+  const salvo = [
+    entrada(EP_T1E1, 130, 1000, 300),
+    entrada(EP_T2E8, 550, 1000, 200),
+    entrada({ ...EP_T2E8, url: 'http://p/101.mp4', epLabel: 'T1E2', epTemporada: '1', epNum: 2 }, 250, 1000, 400),
+    entrada(FILME, 400, 1000, 500),
+  ];
+  const lido = readProgress(salvo);
+  assert.equal(lido.length, 2, 'a serie vira uma entrada; o filme e outra');
+  const serie = lido.find((item) => item.type === 'series');
+  // O episodio mais recente e o que a entrada retoma.
+  assert.equal(serie.url, 'http://p/101.mp4');
+  assert.equal(serie.epLabel, 'T1E2');
+  assert.equal(serie.position, 250);
+  // E cada episodio continua com o seu ponto.
+  assert.equal(serie.episodios[EP_T2E8.url].position, 550);
+  assert.equal(serie.episodios[EP_T1E1.url].position, 130);
+  assert.equal(Object.keys(serie.episodios).length, 3);
+  // O filme nao se mistura.
+  assert.equal(lido.find((item) => item.type === 'movie').position, 400);
+});
+
+test('readProgress reconhece a entrada antiga (id) e a nova (seriesId)', () => {
+  // Uma entrada gravada antes da correcao (sem seriesId) e uma nova (com):
+  // a serie e a mesma, a junta precisa acontecer mesmo assim.
+  const salvo = [
+    entrada({ ...EP_T1E1, seriesId: '' }, 130, 1000, 300),
+    entrada(EP_T2E8, 550, 1000, 400),
+  ];
+  const lido = readProgress(salvo);
+  assert.equal(lido.length, 1);
+  assert.equal(lido[0].url, EP_T2E8.url);
+  assert.equal(lido[0].seriesId, SERIE.seriesId, 'o seriesId novo fica na entrada');
+  assert.equal(Object.keys(lido[0].episodios).length, 2);
 });

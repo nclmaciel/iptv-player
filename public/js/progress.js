@@ -70,6 +70,11 @@ export function normalizeEpisodes(raw) {
 /**
  * Le a lista de progresso (descartando registros invalidos).
  *
+ * A lista antiga guardava um registro por stream, entao a mesma serie podia
+ * ter varias entradas salvas. Como a lista agora e por titulo, a leitura ja
+ * junta tudo: o que esta no navegador deixa de mostrar a serie duplicada
+ * sem depender de assistir algo de novo.
+ *
  * @param {Array} raw lista como veio do storage
  * @returns {Array} entradas de progresso, da mais recente para a mais antiga
  */
@@ -101,27 +106,39 @@ export function readProgress(raw) {
       episodios,
     });
   }
-  lista.sort((a, b) => b.updatedAt - a.updatedAt);
-  return lista.slice(0, PROGRESS_MAX);
+  // Do mais antigo para o mais recente: na junta, o registro novo (o mais
+  // recente) e sempre o que a entrada passa a retomar.
+  lista.sort((a, b) => a.updatedAt - b.updatedAt);
+  const porTitulo = [];
+  for (const item of lista) {
+    const indice = porTitulo.findIndex((outra) => mesmoTitulo(outra, item));
+    if (indice < 0) porTitulo.push(item);
+    else porTitulo[indice] = mergeProgressEntry(porTitulo[indice], item);
+  }
+  porTitulo.sort((a, b) => b.updatedAt - a.updatedAt);
+  return porTitulo.slice(0, PROGRESS_MAX);
 }
 
 /**
- * Identidade do titulo na lista: uma serie (ou um filme) = uma entrada.
+ * Mesmo titulo na lista? A entrada gravada antes (so com o id do cartao) e a
+ * de agora (com o seriesId do provedor) precisam se reconhecer.
  *
  * A playlist repete o mesmo show em varias categorias, e cada cartao tem o
- * seu id (o do primeiro episodio visto): o seriesId do provedor — que so o
- * episodio aberto pela pagina de detalhes carrega — reconhece a mesma serie
- * em qualquer categoria. Sem ele, vale o id do cartao.
+ * seu id (o do primeiro episodio visto): o seriesId — que so o episodio
+ * aberto pela pagina de detalhes carrega — reconhece a mesma serie em
+ * qualquer categoria. Sem ele, vale o id do cartao.
  *
- * @param {object} entry entrada de progresso (ou registro novo)
- * @returns {string} chave da entrada na lista
+ * @param {object} a entrada da lista
+ * @param {object} b outra entrada (ou registro novo)
+ * @returns {boolean} true quando as duas falam do mesmo filme/serie
  */
-export function progressKeyOf(entry) {
-  if (!entry) return '';
-  if (entry.type === 'series') {
-    return `series:${entry.seriesId || entry.id || entry.url}`;
+export function mesmoTitulo(a, b) {
+  if (!a || !b) return false;
+  if (a.type !== b.type) return false;
+  if (a.type === 'series' && a.seriesId && b.seriesId) {
+    return a.seriesId === b.seriesId;
   }
-  return `movie:${entry.id || entry.url}`;
+  return Boolean(a.id && b.id && a.id === b.id);
 }
 
 /**

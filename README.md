@@ -170,7 +170,7 @@ URL à mão em **Configurações**.
      Um item entra na lista depois de 30 s e sai quando chega perto do fim
      (ou quando termina). A lista é **por título**: uma série aparece em **um
      cartão só** — assistir outro episódio atualiza esse cartão (o episódio mais
-     recente é o que ele retoma), em vez de duplicar a série na categoria. Cada
+     recente é o que ele retoma), em vez de duplicar a série na categoria. A lista que já estava salva (do formato antigo, um registro por episódio) é juntada na leitura, então quem já tinha a série repetida não precisa assistir nada de novo para consertar. Cada
      episódio começado guarda o seu próprio ponto, então a página de detalhes
      marca todos eles com a barra de progresso e o player retoma cada um de onde
      parou. O cartão mostra a **barra de progresso** e o
