@@ -46,7 +46,7 @@ function post(url, body) {
 
 export const api = {
   // safe: esconde o conteudo adulto (categorias e itens) quando o filtro
-  // "Bloquear conteudo adulto" esta ligado nas configuracoes.
+  // "Ocultar conteudo adulto" esta ligado nas configuracoes.
   playlist: (url, refresh = false, safe = false) =>
     get(`/api/playlist?url=${encodeURIComponent(url)}${refresh ? '&refresh=1' : ''}${safe ? '&safe=1' : ''}`),
   status: (url) => get(`/api/status?url=${encodeURIComponent(url)}`),

@@ -295,7 +295,7 @@ biblioteca) — item **Configurações**. A página tem dois cards:
 
 | Card | O que faz |
 |---|---|
-| **Conteúdo** | Interruptor **Bloquear conteúdo adulto** (filtro parental): esconde canais, filmes e séries de categorias adultas (`XXX`, `Adult`, `Erótico`…) |
+| **Conteúdo** | Interruptor **Ocultar conteúdo adulto** (filtro parental): esconde canais, filmes e séries de categorias adultas (`XXX`, `Adult`, `Erótico`…) |
 | **Controle dos pais** | Troca do **PIN** que abre as categorias adultas (atual, novo e confirmação) |
 
 A URL da playlist não fica mais na tela: o app carrega a última URL salva neste
@@ -332,7 +332,7 @@ nome), mas clicking nela abre um diálogo que pede o **PIN**. O PIN padrão é
 - Enquanto o PIN não é informado, os **itens adultos ficam fora** das
   listagens gerais (busca, "todos", favoritos, "visto recentemente"): só a
   categoria trancada os devolve, depois do PIN.
-- O filtro **Bloquear conteúdo adulto** é absoluto: ligado, ele esconde a
+- O filtro **Ocultar conteúdo adulto** é absoluto: ligado, ele esconde a
   categoria e o servidor recusa o acesso **mesmo com o PIN correto**.
 - O PIN nunca sai do servidor pela API: `/api/parental` devolve só o estado
   (`required`, `padrao`) — se o PIN ainda é o padrão `0000` ou já foi
