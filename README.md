@@ -96,11 +96,13 @@ URL à mão em **Configurações**.
      página de busca, a lupa vira a **seta de voltar**. O campo é só o
      **contorno** (sem preenchimento), e no foco a borda acende em violeta.
    - **Canais**: lista de linhas (logo, nome, categoria e badge "agora") na coluna
-     ao lado do player, com rolagem infinita. Ao **entrar na aba, ela abre na
-     primeira categoria do provedor e o primeiro canal dessa categoria já começa
-     a tocar** — a lista nunca fica vazia esperando uma escolha. Clicar de novo na
-     aba **Canais** volta para a primeira categoria (sem reiniciar a stream que já
-     está tocando); sair para Filmes/Séries (ou para a tela inicial) **encerra a
+     ao lado do player, com rolagem infinita. Ao **entrar na aba, ela abre no
+     "Visto Recentemente"** (os canais que você assistiu) quando existe algum; sem
+     histórico, **abre na primeira categoria do provedor** e o primeiro canal
+     dessa categoria já começa a tocar — a lista nunca fica vazia esperando uma
+     escolha. Clicar de novo na aba **Canais** volta para esse mesmo ponto de
+     partida (sem reiniciar a stream que já está tocando); sair para
+     Filmes/Séries (ou para a tela inicial) **encerra a
      transmissão**, devolvendo a conexão ao provedor. Enquanto nenhum item está
      selecionado, a coluna do player fica **vazia** (sem vídeo, sem aviso e sem o
      painel de Programação).
@@ -155,9 +157,9 @@ URL à mão em **Configurações**.
      nome (que agora aparece sobre a capa), e o selo do episódio fica na capa;
      na página de detalhes o episódio parado fica marcado e o
      botão vira **▶ Continuar** — o player retoma a reprodução no ponto em que
-     parou. É a categoria em que as abas **Filmes** e **Séries** abrem: você
-     vê na hora o que parou de assistir (e o aviso "Nada para continuar…"
-     enquanto a lista estiver vazia).
+     parou. É a categoria em que as abas **Filmes** e **Séries** abrem quando
+     existe algo para continuar: você vê na hora o que parou de assistir (sem
+     histórico, elas abrem na primeira categoria do provedor).
    No painel de categorias à esquerda há dois grupos fixos no topo — **Continue
    Assistindo** (só nas abas Filmes e Séries: os filmes e séries que você
    começou e não terminou, com a barra de progresso sobre o cartão e o episódio
@@ -169,10 +171,12 @@ URL à mão em **Configurações**.
    **API Xtream**: cada aba lista só as categorias do seu tipo (Canais vê as de
    `get_live_categories`, Filmes as de `get_vod_categories`, Séries as de
    `get_series_categories`), com a contagem real de itens. **Cada aba abre
-   com um conteúdo**: Canais na **primeira categoria** (com o primeiro canal
-   tocando), Filmes e Séries em **Continue Assistindo**; clique numa categoria
-   para ver o conteúdo dela — clicar de novo nela (ou em **Favoritos** /
-   **Visto Recentemente** / **Continue Assistindo**) desliga o filtro.
+   com um conteúdo**: no **histórico do usuário** quando existe — Canais em
+   **Visto Recentemente**, Filmes e Séries em **Continue Assistindo** — e, sem
+   histórico, na **primeira categoria** do provedor (em Canais, com o primeiro
+   canal tocando); clique numa categoria para ver o conteúdo dela — clicar de
+   novo nela (ou em **Favoritos** / **Visto Recentemente** /
+   **Continue Assistindo**) desliga o filtro.
 5. O EPG (XMLTV) **carrega sozinho** quando o servidor tem um `epgUrl` no
    `config.json` — não há campo para ele nas Configurações.
    O painel **Programação** (abaixo do player) mostra "agora"/"próximo" e a grade do
