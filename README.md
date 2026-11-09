@@ -320,6 +320,10 @@ nome), mas clicking nela abre um diálogo que pede o **PIN**. O PIN padrão é
 **`0000`** e pode ser trocado no card **Controle dos pais** das Configurações
 (PIN atual + novo + confirmação). Detalhes:
 
+- O campo **PIN atual** mostra a dica **`Padrão (0000)`** enquanto o PIN
+  ainda for o padrão; depois da troca a dica vira `PIN atual`, porque o
+  valor novo só existe na mão de quem trocou.
+
 - O PIN fica **no servidor** (`config.json` → `parentalPin`), não no navegador:
   trocar o PIN vale para todos os navegadores da máquina. O navegador **não
   guarda** o PIN — ele só o mantém **na memória da aba** enquanto a sessão

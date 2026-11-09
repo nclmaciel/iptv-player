@@ -2191,6 +2191,10 @@ async function atualizaInfoParental() {
     els.parentalInfo.textContent = info.padrao
       ? 'PIN padrão (0000) — troque abaixo'
       : 'PIN personalizado';
+    // No campo "PIN atual" o placeholder diz qual PIN o servidor espera:
+    // enquanto for o padrao, ele e' 0000; depois da troca o valor so existe
+    // na mao de quem trocou, entao a dica muda de texto.
+    els.pinAtual.placeholder = info.padrao ? 'Padrão (0000)' : 'PIN atual';
   } catch {
     els.parentalInfo.textContent = 'PIN das categorias adultas';
   }
