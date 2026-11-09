@@ -575,7 +575,6 @@ a.btn {
   min-width: 0;
 }
 .switch-title { font-size: 13.5px; font-weight: 600; }
-.switch-desc { font-size: 12px; line-height: 1.4; color: var(--muted); }
 
 /* O interruptor: o checkbox some e o trilho desenha o estado. */
 .switch {
