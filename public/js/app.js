@@ -133,6 +133,7 @@ const els = {
   topbar: $('#app-topbar'),
   topbarLupa: $('#topbar-lupa'),
   topbarNav: $('#topbar-nav'),
+  topbarCenter: $('.topbar-center'),
   navPilula: $('#nav-pilula'),
   searchField: $('#search-field'),
   backHome: $('#back-home'),
@@ -234,6 +235,9 @@ const state = {
   // Item que originou o playback de VOD (o cartao do catalogo): o "voltar"
   // do player devolve para a pagina de detalhes dele.
   vodContexto: null,
+  // O detalhe em tela foi aberto a partir de um resultado da busca? Entao o
+  // "voltar" dele devolve para a pagina de busca (e nao para o catalogo).
+  vodDetalheDaBusca: false,
   current: null,
   currentId: null,
   offset: 0,
@@ -1024,7 +1028,12 @@ function moverPilulaNav() {
 }
 
 // A pilula acompanha a largura da janela (a posicao dos itens muda).
-window.addEventListener('resize', () => moverPilulaNav());
+window.addEventListener('resize', () => {
+  moverPilulaNav();
+  // A barra de busca tambem e' medida em pixels: ela precisa se reajustar
+  // quando a janela muda de tamanho.
+  if (els.topbar.classList.contains('buscando')) medirBarraBusca();
+});
 
 /**
  * O que o campo de busca procura.
@@ -1244,6 +1253,9 @@ function enterVodPlayer() {
  */
 function voltarParaDetalhes() {
   const contexto = state.vodContexto;
+  // A origem do detalhe (a busca) continua valendo depois do playback: o
+  // "voltar" do detalhe devolve para os resultados da busca.
+  const daBusca = state.vodDetalheDaBusca;
   leaveVodPlayer();
   if (!contexto) {
     toast('De volta ao catálogo.');
@@ -1252,6 +1264,7 @@ function voltarParaDetalhes() {
   // Ja esta na pagina de detalhes: nao abre de novo.
   if (state.vodDetail.aberto && state.vodDetail.id === contexto.id) return;
   openVodDetail(contexto);
+  marcarOrigemDoDetalhe(daBusca);
 }
 
 /** Volta do player de VOD para o catalogo (encerra a reproducao). */
@@ -1396,7 +1409,6 @@ function showView(view) {
   // A navegacao (Inicio / Canais / Filmes / Series) e' a mesma em todas as
   // telas: nas paginas sem biblioteca em cena (Configuracoes, Playlists) ela
   // continua visivel e leva para a biblioteca quando o usuario escolhe uma.
-  document.body.classList.toggle('at-home', atHome);
   // O botao da lupa troca de icone com o estado da busca (lupa fechada,
   // seta de "voltar" com o campo aberto): quem cuida disso e' o proprio
   // campo, em expandirBusca/recolherBusca.
@@ -2023,9 +2035,9 @@ function renderVodCards(container, items, semLogo = false, limite = VOD_LIMIT) {
 
     card.append(poster, label);
     card.addEventListener('click', () => {
-      // Abre o player: volta para a biblioteca e inicia o item escolhido.
-      showView('main');
-      playChannel(item);
+      // Abre a pagina de detalhes do titulo (como no catalogo): o playback
+      // so comeca quando o usuario escolhe "Assista agora" na pagina.
+      abrirDetalheDaBusca(item);
     });
 
     container.appendChild(card);
@@ -2035,11 +2047,14 @@ function renderVodCards(container, items, semLogo = false, limite = VOD_LIMIT) {
 }
 
 let vodSearchGeneration = 0;
+/** O texto da busca que desenhou os resultados da pagina de busca. */
+let buscaVodTerm = '';
 
 /** Busca filmes e series na playlist (a indexacao fica no servidor). */
 async function runVodSearch(query) {
   const generation = ++vodSearchGeneration;
   const term = String(query || '').trim();
+  buscaVodTerm = term;
 
   els.vodEmpty.hidden = true;
   els.vodHint.hidden = true;
@@ -2099,15 +2114,65 @@ function sincronizarBotaoBusca(aberto) {
 }
 
 /**
+ * Mede o quanto a barra de busca abre.
+ *
+ * A barra do topo e'Netflix: a lupa fica a esquerda e, quando a busca abre,
+ * ela recua para a esquerda enquanto o campo cresce para a direita. O
+ * `--busca-recuo` e' esse recuo da lupa; o `--busca-largura` e' a largura
+ * final do campo.
+ *
+ * As duas medidas sao em pixels (e nao em `calc()` com porcentagem) porque o
+ * navegador so interpola a largura quando os dois lados da transacao sao
+ * numeros — com porcentagem a barra simplesmente saltaria para o tamanho
+ * final, sem animacao.
+ */
+function medirBarraBusca() {
+  const centro = els.topbarCenter;
+  if (!centro) return;
+  const centroBox = centro.getBoundingClientRect();
+  // Onde termina a aba "Series": e' a borda que a barra precisa alcancar.
+  // (Sem as abas na tela — a pagina de Configuracoes, por exemplo — vale a
+  // borda da navegacao.)
+  const ultimo = els.libTabs[els.libTabs.length - 1];
+  const caixaAba = ultimo ? ultimo.getBoundingClientRect() : null;
+  const fimAba = caixaAba && caixaAba.width
+    ? caixaAba.right
+    : els.topbarNav.getBoundingClientRect().right;
+  const fimSeries = fimAba - centroBox.left;
+  // O espaco livre de cada lado. A esquerda e' ate o botao de menu; a
+  // direita e' ate a marca — mas so quando a marca esta na mesma linha do
+  // grupo do meio (em telas estreitas ela sobe para a linha de cima e nao
+  // atrapalha a barra).
+  const marca = els.topbar.querySelector('.brand');
+  const marcaBox = marca ? marca.getBoundingClientRect() : null;
+  const mesmaLinha = !!marcaBox && marcaBox.top < centroBox.bottom && centroBox.top < marcaBox.bottom;
+  const limiteDireito = (mesmaLinha ? marcaBox.left : centroBox.right) - centroBox.left - 12;
+  const menu = els.topbar.querySelector('.topbar-start');
+  const limiteEsquerdo = centroBox.left - (menu ? menu.getBoundingClientRect().right : 0) - 8;
+  const espacoDireito = Math.max(0, limiteDireito - fimSeries);
+  const espacoEsquerdo = Math.max(0, limiteEsquerdo);
+  // O recuo da lupa: a barra abre dos dois lados (a lupa para a esquerda e a
+  // borda direita passa de "Series"), entao o recuo vale o menor dos espacos
+  // — e nunca passa de 120px, para a barra nao virar um monstro.
+  const recuo = Math.max(0, Math.min(120, Math.round(Math.min(espacoEsquerdo, espacoDireito))));
+  // A borda direita final da barra. O campo recua `recuo` (ele acompanha a
+  // lupa), entao a largura e' a distancia ate a borda mais esse recuo.
+  const bordaDireita = Math.min(fimSeries + recuo, limiteDireito);
+  centro.style.setProperty('--busca-recuo', `${recuo}px`);
+  centro.style.setProperty('--busca-largura', `${Math.round(Math.max(0, bordaDireita - 46 + recuo))}px`);
+}
+
+/**
  * Abre o campo de busca da barra do topo.
  *
  * A barra fica no estilo Netflix: so a lupa aparece ate o usuario pedir a
- * busca. O campo cresce a partir da lupa (que fica exatamente onde estava) e
- * quem o abriu pode escrever imediatamente. A lupa vira a seta de "voltar".
+ * busca. O campo cresce a partir da lupa (que recua para a esquerda) e quem
+ * o abriu pode escrever imediatamente. A lupa vira a seta de "voltar".
  */
 function expandirBusca(focar = false) {
   // O campo volta a existir para o teclado e a animacao o abre a partir da
-  // lupa (que fica no lugar).
+  // lupa (que recua para a esquerda).
+  medirBarraBusca();
   els.searchField.inert = false;
   els.topbar.classList.add('buscando');
   els.topbarLupa.setAttribute('aria-expanded', 'true');
@@ -2891,6 +2956,8 @@ function fecharDetalhesAoEscolherCategoria() {
   closeVodDetail();
   // Sem pagina de detalhes: o proximo playback nao tem para onde voltar.
   state.vodContexto = null;
+  // O catalogo da biblioteca substituiu a origem (a busca).
+  state.vodDetalheDaBusca = false;
 }
 
 function renderGroups() {
@@ -3608,6 +3675,9 @@ function openVodDetail(channel) {
   detalhe.carregando = true;
   detalhe.erro = '';
   detalhe.temporada = '';
+  // Por padrao o detalhe vem do catalogo da biblioteca: o "voltar" dele
+  // devolve para la. (Quem abriu pela busca marca a origem depois.)
+  marcarOrigemDoDetalhe(false);
   // O "voltar" do player devolve para esta pagina: o contexto e o cartao
   // que a abriu.
   state.vodContexto = channel;
@@ -3629,6 +3699,37 @@ function openVodDetail(channel) {
   });
 }
 
+/**
+ * Marca de onde veio o detalhe em tela: o catalogo da biblioteca ou a
+ * pagina de busca. O botao "voltar" acompanha a origem.
+ */
+function marcarOrigemDoDetalhe(daBusca) {
+  state.vodDetalheDaBusca = daBusca;
+  els.vdBack.title = daBusca ? 'Voltar para a busca' : 'Voltar ao catálogo';
+}
+
+/**
+ * Abre a pagina de detalhes a partir de um resultado da busca.
+ *
+ * A busca mora na pagina de busca (que fica fora da biblioteca), mas a
+ * pagina de detalhes vive dentro dela: o app volta para a aba do titulo
+ * (Filmes ou Series — a pagina de detalhes usa o layout de VOD) e abre o
+ * detalhe. O playback so comeca quando o usuario escolhe "Assista agora".
+ *
+ * O "voltar" do detalhe devolve para os resultados da busca, de onde o
+ * usuario veio: e' a marca `vodDetalheDaBusca` que faz isso.
+ */
+function abrirDetalheDaBusca(item) {
+  if (!item) return;
+  const tipo = item.type === 'series' ? 'series' : 'movie';
+  // A aba do item: a pagina de detalhes so existe no layout de VOD.
+  if (state.kind !== tipo) setKind(tipo);
+  showView('main');
+  openVodDetail(item);
+  // Agora sim a origem e' a busca: o "voltar" volta para os resultados.
+  marcarOrigemDoDetalhe(true);
+}
+
 /** Fecha o detalhe e devolve o catalogo (Esc / botao ↩). */
 function closeVodDetail() {
   if (!state.vodDetail.aberto) return;
@@ -3642,6 +3743,29 @@ function closeVodDetail() {
   detalhe.temporada = '';
   els.mainLayout.classList.remove('vod-detail');
   renderVodDetail();
+}
+
+/**
+ * Fecha a pagina de detalhes (botao ↩ / Esc).
+ *
+ * O destino normal e' o catalogo da biblioteca. Quando o detalhe foi aberto
+ * a partir de um resultado da busca, o destino e' a pagina de busca — com o
+ * texto que produziu os resultados — de onde o usuario veio.
+ */
+function voltarDoDetalhe() {
+  const daBusca = state.vodDetalheDaBusca;
+  closeVodDetail();
+  // De volta ao catalogo: o proximo playback nao tem mais pagina de
+  // detalhes para onde voltar.
+  state.vodContexto = null;
+  state.vodDetalheDaBusca = false;
+  if (daBusca) {
+    els.search.value = buscaVodTerm;
+    showView('search');
+    updateSearchPlaceholder();
+    return;
+  }
+  toast('De volta ao catálogo.');
 }
 
 /** Imagem com fallback silencioso (sem encher o console de erro). */
@@ -4011,11 +4135,7 @@ function renderVdEpisodes(dados) {
 }
 
 els.vdBack.addEventListener('click', () => {
-  closeVodDetail();
-  // De volta ao catalogo: o proximo playback nao tem mais pagina de
-  // detalhes para onde voltar.
-  state.vodContexto = null;
-  toast('De volta ao catálogo.');
+  voltarDoDetalhe();
 });
 els.vdWatch.addEventListener('click', () => {
   const detalhe = state.vodDetail;
@@ -4318,12 +4438,10 @@ document.addEventListener('keydown', (event) => {
       cancelarEdicaoPlaylist();
       return;
     }
-    // Detalhe de VOD aberto: Esc volta ao catalogo.
+    // Detalhe de VOD aberto: Esc volta ao catalogo (ou a busca, quando o
+    // detalhe veio de la).
     if (state.vodDetail.aberto) {
-      closeVodDetail();
-      // De volta ao catalogo: o proximo playback nao tem mais pagina de
-      // detalhes para onde voltar.
-      state.vodContexto = null;
+      voltarDoDetalhe();
       return;
     }
     // Player de VOD em tela cheia: Esc devolve para a pagina de detalhes do

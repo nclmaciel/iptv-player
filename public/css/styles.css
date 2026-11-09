@@ -90,7 +90,12 @@ p { margin: 0; }
 /* Topo enxuto usado nas paginas (biblioteca, configuracoes, playlists e
    busca): sem fundo, sem contorno e sem sombra — a barra flutua direto sobre
    o fundo da pagina. Tres colunas iguais: a lupa + navegacao fica no meio,
-   exatamente centralizada, e a marca no canto direito. */
+   exatamente centralizada, e a marca no canto direito.
+
+   O recuo lateral e' o mesmo em TODAS as telas (o mesmo clamp do padding do
+   catalogo da tela inicial): e' o que segura o botao de menu e a marca no
+   mesmo lugar — sem eles pularem quando o app muda de pagina — e mantem as
+   margens iguais dos dois lados. */
 .topbar.compact {
   background: none;
   border: 0;
@@ -100,23 +105,26 @@ p { margin: 0; }
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   column-gap: 12px;
-}
-/* Na tela inicial a barra acompanha o recuo do launcher (o mesmo clamp do
-   padding do .home): sem isso a navegacao e a marca ficariam fora da coluna
-   de conteudo que esta logo abaixo. O padding e simetrico, entao o grupo do
-   meio continua centralizado. */
-body.at-home .topbar.compact {
   padding-left: clamp(16px, 3vw, 40px);
   padding-right: clamp(16px, 3vw, 40px);
 }
 
-/* O grupo do meio: a lupa e a navegacao, coladas (como na referencia). */
+/* O grupo do meio: a lupa e a navegacao, coladas (como na referencia).
+   Ele e' tambem a referencia do campo de busca: a barra cresce a partir da
+   lupa ate o fim da navegacao (a aba "Series"), sem passar dela.
+
+   `--busca-recuo` (quanto a lupa recua para a esquerda) e `--busca-largura`
+   (quanto a barra abre) sao medidos pelo JS: em pixels a transicao anima
+   certinho, e a barra termina sempre na mesma distancia da aba "Series". */
 .topbar-center {
   grid-column: 2;
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
+  --busca-recuo: 0px;
+  --busca-largura: 0px;
 }
 
 /* A lupa: so o icone, sem preenchimento. O hover acende um veu branco
@@ -132,7 +140,12 @@ body.at-home .topbar.compact {
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition: background 0.15s, color 0.15s, transform 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+/* Com a busca aberta a lupa recua para a esquerda: e' ela que cede o espaco
+   para a barra crescer (o mesmo recuo que a barra ganha na direita). */
+.topbar.buscando .topbar-lupa {
+  transform: translateX(calc(-1 * var(--busca-recuo)));
 }
 .topbar-lupa svg { width: 23px; height: 23px; }
 .topbar-lupa:hover,
@@ -304,11 +317,14 @@ body.at-home .topbar.compact {
 .btn.icon svg { width: 19px; height: 19px; display: block; }
 
 /* Busca no topo: o campo mora na barra, mas recolhido — o que aparece e' so
-   a lupa. Quando o usuario clica nela, a barra cresce a partir da lupa: a
-   lupa fica exatamente onde estava (a barra e' sobreposta a navegacao, que
-   da lugar enquanto a busca esta em uso). */
+   a lupa. Quando o usuario clica nela, a barra abre dos dois lados: a lupa
+   recua para a esquerda e o campo cresce para a direita, passando da aba
+   "Series" (a navegacao da lugar enquanto a busca esta em uso).
+
+   O campo e' posicionado em relacao ao `.topbar-center` (e nao ao
+   `#topbar-search`): assim ele cresce ate a borda direita do grupo, que e'
+   exatamente onde a aba "Series" termina. */
 .topbar-search {
-  position: relative;
   display: flex;
   align-items: center;
 }
@@ -324,10 +340,19 @@ body.at-home .topbar.compact {
   /* O fundo e' o do app: a barra cobre a navegacao que esta atras dela. */
   background: var(--nox-bg);
   border-radius: 999px;
-  transition: width 0.22s cubic-bezier(0.2, 0.7, 0.3, 1), opacity 0.16s ease;
+  transform: translateX(0);
+  transition:
+    width 0.24s cubic-bezier(0.2, 0.7, 0.3, 1),
+    transform 0.24s cubic-bezier(0.2, 0.7, 0.3, 1),
+    opacity 0.16s ease;
 }
 .topbar.buscando .search-field {
-  width: clamp(220px, 32vw, 380px);
+  /* A barra abre para a direita: a lupa recua para a esquerda (o mesmo
+     `--busca-recuo`) e o campo cresce ate `--busca-largura`, passando da
+     aba "Series". As duas medidas vem do JS, em pixels, para a transicao
+     da largura animar de verdade. */
+  width: var(--busca-largura);
+  transform: translateX(calc(-1 * var(--busca-recuo)));
   opacity: 1;
 }
 
@@ -1690,10 +1715,11 @@ section.vod-detail [hidden] { display: none !important; }
 }
 
 /* Validade da playlist (o que era o rodape do launcher): uma linha discreta
-   no alto da coluna. */
+   no rodape da coluna, centralizada. */
 .home-conta {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   flex-wrap: wrap;
   color: var(--muted);
@@ -2168,15 +2194,25 @@ section.vod-detail [hidden] { display: none !important; }
   .layout.vod.vod-detail { grid-template-columns: 250px minmax(0, 1fr); }
 }
 
-/* Sem espaco para as abas e a busca na mesma linha: a busca desce para a
-   propria linha, ocupando a largura toda. */
+/* Telas estreitas: a linha da barra aperta. Os itens da navegacao encolhem
+   (padding e fonte menores) e o espaco entre os grupos diminui, para a
+   lupa, as abas e a marca caberem juntos sem as abas passarem por cima da
+   marca.
+
+   A grade continua com tres colunas (menu, grupo do meio, marca): os itens
+   tem `grid-column` fixo, entao trocar para areas nao FUNCTIONA — o que
+   sobra e' o grupo do meio encolher, com as abas transbordando. */
 @media (max-width: 1080px) {
   .topbar.compact {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "start end" "search search";
-    row-gap: 10px;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    column-gap: 8px;
   }
-  .topbar-search { width: 100%; }
+  .topbar-center { gap: 8px; }
+  .nav-item { padding: 0 10px; font-size: 13.5px; }
+}
+
+@media (max-width: 760px) {
+  .nav-item { padding: 0 7px; font-size: 12.5px; }
 }
 
 @media (max-width: 960px) {

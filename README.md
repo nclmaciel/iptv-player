@@ -63,8 +63,9 @@ URL à mão em **Configurações**.
    episódio fica sobre a capa). Clicar abre o item:
    **canal ao vivo toca na hora** (a aba Canais entra em cena) e
    **filme/série abre a página de detalhes** (a aba do item entra em cena).
-   A **validade da playlist** fica no alto da coluna (o app pergunta ao
-   provedor — `user_info` do Xtream — e some com a linha quando não há dados).
+   A **validade da playlist** fica no **rodapé da coluna, centralizada** (o app
+   pergunta ao provedor — `user_info` do Xtream — e some com a linha quando não
+   há dados).
    Sem playlist carregada o catálogo fica vazio e o aviso aponta o menu.
    - O **menu do canto superior esquerdo** guarda o que não é catálogo:
      **Configuração de playlists** (os provedores M3U salvos neste navegador) e
@@ -97,8 +98,10 @@ URL à mão em **Configurações**.
      (0,3 s), em vez de saltar de um lugar para outro.
    - A **busca fica recolhida** atrás da lupa: o que aparece na barra, em
      repouso, é só o ícone. Clicar na lupa (ou apertar `/`) **abre a barra de
-     busca com uma animação**: a barra cresce a partir da lupa, que fica
-     exatamente onde estava, enquanto a navegação dá lugar para ela. Na
+     busca com uma animação**: a barra abre **proporcionalmente para os dois
+     lados** — a lupa **recua para a esquerda** e o campo **cresce para a
+     direita**, passando da aba "Séries", de modo que o conjunto (lupa + barra)
+     fica equilibrado em cima da navegação (que dá lugar para ele). Na
      página de busca, a lupa vira a **seta de voltar**. O campo é só o
      **contorno** (sem preenchimento), e no foco a borda acende em violeta.
    - **Canais**: lista de linhas (logo, nome, categoria e badge "agora") na coluna
@@ -216,7 +219,13 @@ Clicar numa capa do catálogo abre a **página de detalhes** no lugar da grade
 (o painel de categorias continua à esquerda; `Esc` ou o botão **↩** devolvem o
 catálogo). Escolher uma categoria no painel — uma do provedor, **Favoritos** ou
 **Continue Assistindo** — também fecha a página de detalhes: o catálogo volta
-a ser a tela principal. A página se preenche com os metadados que o provedor
+a ser a tela principal.
+
+O mesmo vale para a **página de busca**: clicar num resultado (filme ou série)
+abre a **página de detalhes** do título — o app volta para a aba do item
+(Filmes ou Séries) e o playback só começa quando o usuário aperta **▶ Assista
+agora**. Nesse caso o **↩** (e o `Esc`) **devolve para os resultados da
+busca**, com o texto que os produziu, em vez do catálogo. A página se preenche com os metadados que o provedor
 expõe na própria API Xtream (`player_api.php`) — a playlist M3U não traz
 sinopse/elenco/nota, então o servidor busca sob demanda e faz cache por alguns
 minutos:
@@ -802,7 +811,12 @@ série.
 
 - **A barra do topo é uma grade de três colunas** (`1fr auto 1fr`): a lupa +
   navegação fica na coluna do meio, **exatamente centralizada** na barra, e a
-  marca fica no canto direito. Os itens da navegação são **só texto** (14,5 px,
+  marca fica no canto direito.
+- **O menu e a marca não se movem entre telas**: o recuo lateral da barra é
+  **o mesmo em todas elas** (`clamp(16px, 3vw, 40px)` dos dois lados — o mesmo
+  recuo do catálogo da tela inicial), então o botão de menu e a marca ficam
+  parados quando o app muda de página, com margens iguais à esquerda e à
+  direita. Os itens da navegação são **só texto** (14,5 px,
   peso 600); o item da seção em cena vira a **pílula branca** (fundo `#fff`,
   texto `#0b0b12`) e os demais ganham só um véu branco no hover.
 - **A pílula do item ativo rola**: ela é um elemento solto (`#nav-pilula`,
@@ -820,9 +834,21 @@ série.
 - **A busca fica recolhida atrás da lupa**: o campo tem largura zero e o
   elemento `#search-field` recebe `inert` (some da navegação por teclado e do
   leitor de tela) enquanto está fechado. Ao abrir, o campo é **sobreposto** à
-  navegação (`position: absolute` + `width` animados) — a lupa **não se move**,
-  a navegação dá lugar (`visibility: hidden`, que preserva o espaço) e a barra
-  cresce para a direita.
+  navegação (`position: absolute`, com `width` e `transform` animados) — a
+  navegação dá lugar (`visibility: hidden`, que preserva o espaço) e a barra
+  abre **dos dois lados**: a lupa **recua para a esquerda** e o campo **cresce
+  para a direita**, passando da aba "Séries", para o conjunto (lupa + barra)
+  ficar equilibrado em cima da navegação.
+- **As medidas da barra são em pixels, e não em `calc()`**: o Chrome não
+  interpola a `width` de/para `calc(100% …)` (a barra saltaria para o tamanho
+  final, sem animação). Por isso o JS mede tudo antes de abrir
+  (`medirBarraBusca()`) e escreve duas variáveis no `.topbar-center`:
+  `--busca-recuo` (quanto a lupa recua) e `--busca-largura` (a largura final
+  do campo). O recuo é o **menor dos espaços livres** — o da esquerda (até o
+  botão de menu) e o da direita (até a marca) —, limitado a 120 px: assim a
+  barra cresce **proporcionalmente** em qualquer largura, sem nunca invadir
+  o menu ou a marca. A barra também é remedida quando a janela muda de
+  tamanho.
 - **A tela inicial é um catálogo de coluna única**: `width: min(1080px, 100%)`
   centralizada, com as três seções (**Continue Assistindo**, **Favoritos**,
   **Visto Recentemente**) empilhadas — a navegação é a **rolagem para baixo**
