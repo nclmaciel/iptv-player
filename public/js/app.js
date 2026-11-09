@@ -1696,13 +1696,14 @@ function enterApp(kind) {
   // A barra do topo e compartilhada com as paginas (Playlists, Configuracoes
   // e a propria tela inicial): escolher uma aba sempre leva para a biblioteca.
   if (currentView() !== 'main') showView('main');
-  if (KINDS[kind] && state.kind !== kind) {
-    setKind(kind);
-  } else if (kind === 'live') {
-    // Ja estava na aba Canais: abre na primeira categoria, com o primeiro
-    // canal tocando.
-    abrirCanais();
-  }
+  // setKind() ja sabe o que fazer quando a aba e a mesma (Canais abre na
+  // primeira categoria, com o primeiro canal tocando; Filmes/Series voltam
+  // a reproduzir) e quando e outra (troca de aba).
+  if (KINDS[kind]) setKind(kind);
+  // A playlist guardada so e carregada quando o usuario entra numa
+  // biblioteca: a tela inicial e um catalogo e nao promete a carga. Sem isto
+  // a aba abre vazia (so "Favoritos" e "Visto Recentemente") depois que o
+  // servidor reinicia e a playlist em memoria se perde.
   if (!state.groups.length) {
     const stored = readStored(STORE.playlist, '');
     if (stored) loadPlaylist(stored);
@@ -3943,12 +3944,10 @@ async function refreshNowBadges() {
 
 els.libTabs.forEach((button) => {
   button.addEventListener('click', () => {
-    const kind = button.dataset.kind;
-    // A barra do topo e compartilhada com a pagina de Playlists (e com a tela
-    // inicial): escolher uma aba ali leva para a biblioteca (a aba e o que o
-    // usuario pediu).
-    if (currentView() !== 'main') showView('main');
-    setKind(kind);
+    // Entra pela biblioteca: leva para a tela dela e carrega a playlist
+    // guardada se ainda nao houver uma em memoria (a tela inicial e um
+    // catalogo e nao carrega nada sozinha).
+    enterApp(button.dataset.kind);
   });
 });
 
