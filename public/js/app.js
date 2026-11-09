@@ -1419,6 +1419,10 @@ function currentView() {
 //   Favoritos            — os itens marcados com estrela (vem do servidor);
 //   Visto Recentemente   — os canais ao vivo assistidos (vem do servidor).
 //
+// A ordem segue a MESMA regra das abas da biblioteca: a tela abre no
+// historico do usuario quando ele existe (Continue Assistindo, depois Visto
+// Recentemente) e, sem historico, no primeiro grupo que a API devolve.
+//
 // As tres listas ja existiam no app (categorias da Biblioteca); aqui elas sao
 // a porta de entrada. O que nao e catalogo — playlists e configuracoes — mora
 // no menu do canto superior esquerdo da barra.
@@ -1426,10 +1430,18 @@ function currentView() {
 /** Quantos itens por secao (a tela e um catalogo, nao uma lista infinita). */
 const HOME_SECAO_MAX = 24;
 
-/** Remove a lista anterior (as secoes sao remontadas a cada entrada). */
-function limparHome() {
-  els.homeSecoes.replaceChildren();
-}
+/** A tela inicial ja pediu a playlist (evita dois downloads). */
+let homePediuPlaylist = false;
+
+/**
+ * Geracao da montagem da tela inicial.
+ *
+ * A montagem e assincrona (busca favoritos, canais vistos e o grupo do
+ * provedor): duas chamadas podem se cruzar e a mais antiga escreveria
+ * as secoes por cima das novas. Cada montagem guarda a geracao e so escreve
+ * se ela ainda for a ultima.
+ */
+let homeGeracao = 0;
 
 /** Uma secao da tela inicial (titulo + lista de cartoes). */
 function secaoHome(titulo, vazia) {
@@ -1467,54 +1479,126 @@ function tituloVazio(titulo) {
 }
 
 /**
+ * O primeiro grupo que a API devolve, com os seus itens.
+ *
+ * E' o ponto de partida da tela inicial quando o usuario nao tem historico:
+ * o mesmo grupo que a aba ativa abriria.
+ *
+ * @returns {Promise<{titulo: string, itens: object[]}|null>} null sem grupo
+ */
+async function primeiroGrupoDaApi() {
+  const kind = KINDS[state.kind] ? state.kind : 'live';
+  const categoria = primeiraCategoria(kind);
+  if (!categoria) return null;
+  const data = await api.channels({
+    group: categoria.key,
+    type: kind,
+    offset: 0,
+    limit: HOME_SECAO_MAX,
+    safe: adultBlockOn(),
+  }).catch(() => null);
+  if (!data || !data.items || !data.items.length) return null;
+  return { titulo: categoria.label, itens: data.items };
+}
+
+/**
  * Monta a tela inicial.
  *
+ * O ponto de partida e o mesmo das abas: o historico do usuario quando
+ * existe (Continue Assistindo, depois Visto Recentemente) e, sem historico,
+ * o primeiro grupo que a API devolve. As demais secoes vem depois.
+ *
  * O Continue Assistindo vem da memoria (o progresso esta no navegador); os
- * favoritos e os canais vistos vem do servidor, que precisa de uma playlist
- * carregada — sem ela as secoes ficam vazias e o aviso final aponta o menu.
+ * favoritos, os canais vistos e o grupo do provedor vem do servidor, que
+ * precisa de uma playlist carregada.
  */
 async function renderHome() {
+  const geracao = ++homeGeracao;
   if (els.home.hidden) return;
-  limparHome();
   renderAccountInfo();
 
-  const progresso = state.progress.slice(0, HOME_SECAO_MAX);
-
-  let favoritos = [];
-  let recentes = [];
-  if (state.groups.length) {
-    // Com playlist carregada as duas listas podem vir do servidor (em
-    // paralelo: sao dois pedidos independentes).
-    const ids = [...state.favorites].slice(0, HOME_SECAO_MAX);
-    const [respostaFav, respostaRecentes] = await Promise.all([
-      ids.length ? api.favorites(ids, adultBlockOn()).catch(() => null) : null,
-      state.recent.length ? api.channelsByIds(state.recent.slice(0, HOME_SECAO_MAX), adultBlockOn()).catch(() => null) : null,
-    ]);
-    if (respostaFav) favoritos = respostaFav.items || [];
-    if (respostaRecentes) recentes = respostaRecentes.items || [];
-  }
-
-  if (!progresso.length && !favoritos.length && !recentes.length) {
-    els.homeSecoes.appendChild(vaziaHome());
+  // Sem playlist em memoria a tela inicial nao tem catalogo. A URL guardada
+  // no navegador ja e a escolha do usuario: ele nao precisa repetir a
+  // decisao num clique so para ver a tela inicial. A carga e pedida aqui (o
+  // servidor ja a tem em cache) e a propria carga remonta a tela.
+  if (!state.groups.length) {
+    const stored = readStored(STORE.playlist, '');
+    if (!stored) {
+      if (geracao === homeGeracao) els.homeSecoes.replaceChildren(vaziaHome());
+      return;
+    }
+    if (geracao === homeGeracao) els.homeSecoes.replaceChildren(carregandoHome());
+    if (!homePediuPlaylist) {
+      homePediuPlaylist = true;
+      loadPlaylist(stored).then((ok) => {
+        homePediuPlaylist = false;
+        if (ok) return; // a propria carga chama renderHome() no fim
+        els.homeSecoes.replaceChildren(vaziaHome('Não foi possível carregar a playlist. Tente de novo pelo menu.'));
+      }).catch(() => { homePediuPlaylist = false; });
+    }
     return;
   }
 
-  els.homeSecoes.append(
-    secaoHome('Continue Assistindo', progresso.map(homeDeProgresso)),
-    secaoHome('Favoritos', favoritos.map(homeDeItem)),
-    secaoHome('Visto Recentemente', recentes.map(homeDeItem)),
-  );
+  const progresso = state.progress.slice(0, HOME_SECAO_MAX);
+
+  // Com playlist carregada as listas podem vir do servidor (em paralelo: sao
+  // dois pedidos independentes).
+  let favoritos = [];
+  let recentes = [];
+  const ids = [...state.favorites].slice(0, HOME_SECAO_MAX);
+  const [respostaFav, respostaRecentes] = await Promise.all([
+    ids.length ? api.favorites(ids, adultBlockOn()).catch(() => null) : null,
+    state.recent.length ? api.channelsByIds(state.recent.slice(0, HOME_SECAO_MAX), adultBlockOn()).catch(() => null) : null,
+  ]);
+  if (respostaFav) favoritos = respostaFav.items || [];
+  if (respostaRecentes) recentes = respostaRecentes.items || [];
+
+  // O ponto de partida (a mesma regra das abas): o historico do usuario
+  // quando existe — "Continue Assistindo" (filmes e series) e "Visto
+  // Recentemente" (canais) — e, sem historico, o primeiro grupo da API.
+  const temProgresso = progresso.length > 0;
+  const temRecentes = recentes.length > 0;
+
+  const secoes = [];
+  if (temProgresso) {
+    secoes.push(secaoHome('Continue Assistindo', progresso.map(homeDeProgresso)));
+  } else if (temRecentes) {
+    secoes.push(secaoHome('Visto Recentemente', recentes.map(homeDeItem)));
+  } else {
+    const grupo = await primeiroGrupoDaApi();
+    if (grupo) secoes.push(secaoHome(grupo.titulo, grupo.itens.map(homeDeItem)));
+  }
+
+  // As demais secoes, na ordem de sempre (a que abriu a tela nao se repete).
+  if (!temProgresso) secoes.push(secaoHome('Continue Assistindo', []));
+  secoes.push(secaoHome('Favoritos', favoritos.map(homeDeItem)));
+  if (!temRecentes) secoes.push(secaoHome('Visto Recentemente', []));
+
+  // Outra montagem comecou enquanto esta buscava as listas: a mais nova
+  // escreve por cima — esta nao escreve nada (evita secoes duplicadas).
+  if (geracao !== homeGeracao) return;
+  els.homeSecoes.replaceChildren(...secoes);
 }
 
 /** Aviso de tela vazia (sem playlist): o caminho e o menu do canto esquerdo. */
-function vaziaHome() {
+function vaziaHome(erro = '') {
   const bloco = document.createElement('div');
   bloco.className = 'home-vazia-total';
   const forte = document.createElement('strong');
-  forte.textContent = 'Nenhuma playlist carregada';
+  forte.textContent = erro ? 'Não foi possível carregar a playlist' : 'Nenhuma playlist carregada';
   const texto = document.createElement('span');
-  texto.textContent = 'Use o menu no canto superior esquerdo para adicionar uma playlist M3U e ver os seus lançamentos aqui.';
+  texto.textContent = erro || 'Use o menu no canto superior esquerdo para adicionar uma playlist M3U e ver os seus lançamentos aqui.';
   bloco.append(forte, texto);
+  return bloco;
+}
+
+/** Aviso de carga na tela inicial (a playlist esta sendo buscada). */
+function carregandoHome() {
+  const bloco = document.createElement('div');
+  bloco.className = 'home-vazia-total';
+  const texto = document.createElement('span');
+  texto.textContent = 'Carregando a playlist…';
+  bloco.appendChild(texto);
   return bloco;
 }
 

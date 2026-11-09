@@ -48,9 +48,15 @@ URL à mão em **Configurações**.
    **centralizada**, com o item ativo em **pílula branca** (texto escuro) e a
    marca no canto direito).
    Abaixo dela vem o **catálogo de coluna única**: a tela é uma coluna larga e
-   centralizada que **rola para baixo**, com os **lançamentos** em três seções —
-   **Continue Assistindo**, **Favoritos** e **Visto Recentemente** (a seção
-   vazia explica o que falta). Cada item é um **cartão na horizontal**:
+   centralizada que **rola para baixo**. A coluna abre na **mesma regra das
+   abas**: no **histórico do usuário** quando ele existe — **Continue
+   Assistindo** (filmes e séries) e **Visto Recentemente** (canais) — e, sem
+   histórico, no **primeiro grupo que a API devolve** (o mesmo que a aba ativa
+   abriria). As outras seções (**Continue Assistindo**, **Favoritos** e **Visto
+   Recentemente**) vêm depois, e a seção vazia explica o que falta. Para ver
+   qualquer coisa a tela precisa da playlist: a URL guardada no navegador é
+   carregada automaticamente (o servidor já a tem em cache). Cada item é um
+   **cartão na horizontal**:
    a **capa à esquerda** (poster 2:3 para filmes e séries, faixa 16:9 com o
    logo para canais) e as **informações à direita** (nome, onde parou/que
    categoria é e, quando há progresso, a **barra com o percentual**; o selo do
