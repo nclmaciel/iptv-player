@@ -43,55 +43,32 @@ URL à mão em **Configurações**.
 
 1. Abra `http://127.0.0.1:4300` — a **tela inicial** abre primeiro, com a
    **barra do topo do app** no lugar (ela é o cabeçalho de todas as telas, no
-   **estilo Netflix**: a **lupa** à esquerda, a **navegação em texto**
-   — **Início**, **Canais**, **Filmes**, **Séries** — **centralizada**, com o
-   item ativo em **pílula branca** (texto escuro) e a marca no canto direito).
-   Abaixo dela vem a **marca no
-   topo** (a lua crescente grande, centrada **atrás** do nome "NOXPlayer" em
-   branco suave) e 5 **cartões no degradê da marca**
-   (`--nox-gradient`: de `#7C3AED` a `#6429C4`, a 135°, o mesmo gradiente
-   oficial dos botões e dos estados selecionados) — Canais, Filmes, Séries,
-   Playlists e Configurações — cada um com
-   um **ícone de traço** (sinal, rolo de filme, pilha de temporadas, sliders e
-   lista com play), sem círculo nem fundo (o tipo do conteúdo fica no `title`
-   do botão). Os **cartões ficam centralizados entre a marca e a validade**
-   (rodapé), com o mesmo respiro em cima e em baixo. **Nenhum controle do
-   launcher tem contorno nem preenchimento**: os cinco cartões são o
-   degradê da marca — o que os separa é a cor e a sombra
-   difusa, não uma borda. O **ícone e o nome ficam centralizados** no cartão (o bloco
-   ícone+nome no meio, com o espaço sobrando em cima e em baixo), e o cartão é
-   **esticado na vertical** (mais alto que largo). Setas
-   ←/→ navegam entre os
-   botões e `Enter` ativa (estilo controle de TV); o foco é marcado por um
-   **anel violeta** (visível também sem movimento, se o sistema pedir
-   `prefers-reduced-motion`). No **rodapé, centralizado**, fica a **validade da
-   playlist**: o app pergunta ao provedor (`user_info` do Xtream) e mostra a data
-   de expiração — quando o provedor não informa expiração, avisa isso no lugar
-   ("Sem data de expiração.").
-   - A navegação por teclado passa por **todos** os controles da tela, na
-     ordem em que aparecem: `←`/`→` vai de um para o outro (a barra do topo —
-     lupa, Início e abas — e os cinco cartões, com volta ao início no fim),
-     `↑`/`↓` pula de uma fileira
-     de cartões para a outra quando eles quebram em telas estreitas, e
-     `Home`/`End` vão para o primeiro/último cartão. `Espaço` e `Enter` ativam
-     o controle focado; voltar de outra tela (**Início**, `Esc`) **devolve o
-     foco ao launcher**, para o teclado não ficar sem alvo. `Esc` na própria
-     tela inicial não faz nada.
-   - `Espaço`, `F` e `M` são atalhos do player e **não valem na tela inicial**
-     (não há vídeo em cena): o `Espaço` ativa o cartão focado. A `/` pede a
-     busca (abre a barra de busca, ou a página de busca de filmes e séries
-     quando a tela inicial está em cena) — ela mostra **uma linha de 10
-     filmes e uma linha de 10 séries** (a mesma grade de 10 colunas, sem
-     quebra).
-   - A tela inicial também é o painel de **estado**: enquanto a playlist baixa
-     (~76 MB) aparece a pílula "Carregando playlist…" com spinner (o estado é
-     anunciado por leitores de tela); se falhar, o aviso em vermelho diz para
-     abrir Configurações; sem playlist nenhuma, o aviso aponta a ação ("Abra
-     Configurações para adicionar a sua").
-2. **Canais/Filmes/Séries**: entram na biblioteca correspondente (carregando no ato
-   a playlist salva, se houver). **Configurações**: abre o filtro parental.
-   **Playlists**: gerencia os provedores já salvos. O botão **Início** (topo)
-   volta ao launcher (na tela inicial ele já está no lugar e não faz nada).
+   **estilo Netflix**: o **menu** no **canto superior esquerdo**, a **lupa**, a
+   **navegação em texto** — **Início**, **Canais**, **Filmes**, **Séries** —
+   **centralizada**, com o item ativo em **pílula branca** (texto escuro) e a
+   marca no canto direito).
+   Abaixo dela vem o **catálogo de coluna única**: a tela é uma coluna larga e
+   centralizada que **rola para baixo**, com os **lançamentos** em três seções —
+   **Continue Assistindo**, **Favoritos** e **Visto Recentemente** (a seção
+   vazia explica o que falta). Cada item é um **cartão na horizontal**:
+   a **capa à esquerda** (poster 2:3 para filmes e séries, faixa 16:9 com o
+   logo para canais) e as **informações à direita** (nome, onde parou/que
+   categoria é e, quando há progresso, a **barra com o percentual**; o selo do
+   episódio fica sobre a capa). Clicar abre o item:
+   **canal ao vivo toca na hora** (a aba Canais entra em cena) e
+   **filme/série abre a página de detalhes** (a aba do item entra em cena).
+   A **validade da playlist** fica no alto da coluna (o app pergunta ao
+   provedor — `user_info` do Xtream — e some com a linha quando não há dados).
+   Sem playlist carregada o catálogo fica vazio e o aviso aponta o menu.
+   - O **menu do canto superior esquerdo** guarda o que não é catálogo:
+     **Configuração de playlists** (os provedores M3U salvos neste navegador) e
+     **Configurações** (playlist, EPG, filtro adulto e controle dos pais). O
+     painel fecha com `Esc`, com clique fora ou ao escolher um item.
+2. **Canais/Filmes/Séries** (na barra do topo): entram na biblioteca
+   correspondente (carregando no ato a playlist salva, se houver).
+   **Configuração de playlists** e **Configurações** moram no **menu do canto
+   superior esquerdo**. O botão **Início** (topo) volta ao catálogo da tela
+   inicial.
 3. A playlist M3U (`get.php?...&type=m3u_plus`) vem da `playlistUrl` do
    `config.json` do servidor ou da última URL salva neste navegador; para trocar
    de provedor, use **Adicionar playlist** na página de **Playlists** (ou
@@ -212,8 +189,7 @@ URL à mão em **Configurações**.
 | Pausar / retomar | `Espaço` (na biblioteca) |
 | Silenciar | `M` |
 | Tela cheia | `F` (alterna entrada/saída) |
-| Navegar na tela inicial | `←` / `→` (e `↑` / `↓` entre fileiras de cartões) |
-| Primeiro / último cartão | `Home` / `End` |
+| Rolar a tela inicial (o catálogo) | roda do mouse / `Page Down` / `Page Up` |
 | Focar a busca | `/` |
 | Trocar de canal (foco na lista) | `↑` / `↓` + `Enter` |
 | Limpar a busca | `Esc` (com a busca focada) |
@@ -221,8 +197,8 @@ URL à mão em **Configurações**.
 | Cancelar a edição de uma playlist | `Esc` (com a edição aberta) |
 
 `Espaço` pausa/retoma em qualquer lugar (inclusive com uma linha da lista focada);
-`Enter` é o que abre o item focado. Sair da biblioteca (voltar ao launcher ou abrir
-Configurações) **encerra o playback** e devolve a conexão ao provedor.
+`Enter` é o que abre o item focado. Sair da biblioteca (voltar à tela inicial
+ou abrir Configurações) **encerra o playback** e devolve a conexão ao provedor.
 
 ## Página de detalhes (Filmes/Séries)
 
@@ -304,8 +280,8 @@ da fonte, não do player.
 
 ## Página de Configurações
 
-Accessible pelo botão **Configurações** do launcher (tela inicial), ou pelo botão
-**Início** na barra do topo da biblioteca. A página tem dois cards:
+Acessível pelo **menu do canto superior esquerdo** (tela inicial ou
+biblioteca) — item **Configurações**. A página tem dois cards:
 
 | Card | O que faz |
 |---|---|
@@ -361,7 +337,8 @@ página foi aberta.
 
 ## Página de Playlists
 
-Accessible pelo cartão **Playlists** do launcher (tela inicial). A página cuida
+Acessível pelo **menu do canto superior esquerdo** (tela inicial ou
+biblioteca) — item **Configuração de playlists**. A página cuida
 de **vários provedores M3U** no mesmo navegador:
 
 | Card | O que faz |
@@ -485,7 +462,9 @@ navegador ──> servidor Node local (http://127.0.0.1:4300)
   `seriesId` do provedor (a playlist repete o mesmo show em várias
   categorias, cada uma com o seu cartão). O `app.js` cuida do storage e da
   tela; este módulo só decide o que entra, o que sai e o que cada URL
-  retoma.
+  retoma. A **tela inicial** (catálogo de coluna: Continue Assistindo,
+  Favoritos e Visto Recentemente, em cartões horizontais) é montada pelo
+  `app.js` (`renderHome`), que junta essas três listas.
 
 ### Índice em memória
 
@@ -732,10 +711,9 @@ fica **0,06em** abaixo do centro da linha — e a lua desce esse tanto
 (`translateY(0.06em)`). O nome fica opticamente no meio da lua, com o descendente
 do "y" pendurado abaixo, como na arte.
 
-Na **tela inicial a lua foi removida**: o lockup é só o nome "NOXPlayer", com o
-`font-size` do bloco (42px no layout alto). Sem a lua atrás, o bloco da marca
-(`#home .home-brand`) não precisa mais reservar a altura dela (`min-height`) —
-ele ocupa só a altura do texto.
+A **tela inicial não tem mais marca própria**: o lockup grande (com a lua atrás
+do nome) era do launcher, que virou catálogo de coluna — quem carrega a marca
+agora é só a barra do topo.
 
 **Proporção:** o wordmark usa peso **800** e `letter-spacing: -0.015em`, o mais
 próximo da fonte geométrica da arte. Na barra do topo a lua ocupa o lugar do
@@ -825,60 +803,34 @@ série.
   navegação (`position: absolute` + `width` animados) — a lupa **não se move**,
   a navegação dá lugar (`visibility: hidden`, que preserva o espaço) e a barra
   cresce para a direita.
-- **A tela inicial é uma grade**: os cinco cartões usam
-  `repeat(5, minmax(180px, 200px))` — em telas estreitas (< 960 px) a grade
-  vira `repeat(auto-fit, minmax(min(150px, 100%), 1fr))` (quantos cartões
-  caibam na largura, e o `↑`/`↓` pula de uma fileira para a outra); em janelas
-  baixas (≤ 760 px de altura) a marca e os cartões encolhem para caber sem
-  rolagem. Se ainda assim não couber, o launcher rola por dentro
-  (`overflow-y: auto`) em vez de cortar o conteúdo.
-- **O launcher é uma grade de quatro faixas** (`auto auto 1fr auto`):
-  cabeçalho, **marca**, **cartões** e rodapé. A marca fica **no topo** (logo
-  abaixo do cabeçalho) e os cartões ficam **centralizados entre a marca e a
-  validade do rodapé** — o mesmo respiro em cima e em baixo (a margem
-  superior de 22 px dos cartões compensa a margem do rodapé). Em telas com
-  altura fixa (≤ 960 px de largura) a página cresce com o conteúdo e o
-  espaçamento vira explícito.
-- **O cartão do launcher é esticado na vertical**: o ícone e o nome ficam
-  centralizados no cartão (flex column com `justify-content: center`) e a
-  altura mínima acompanha a tela — 250 px no layout alto, 210 px em TV
-  (≤ 760 px de altura), 170 px em telas baixas e estreitas. A marca não usa
-  mais `transform` para flutuar: quem a posiciona é a grade (a marca na
-  segunda faixa, os cartões na terceira), então o logo nunca é cortado pelo
-  topo em tela baixa.
-- **O cartão do launcher usa o degradê da marca**: `--nox-gradient`
-  (`linear-gradient(135deg, #7C3AED 0%, #6429C4 100%)`), o mesmo gradiente
-  oficial dos botões e dos estados selecionados do app — sem vidro (com
-  opaco, o `backdrop-filter` não teria efeito). O ícone e o nome ficam em
-  branco suave `#F5F3FA` (5,2:1 sobre o violeta). No hover o cartão sobe 6 px
-  e o degradê desloca um tom (`#8B5CF6 → #7C3AED`, como no `.btn.primary`),
-  com o halo violeta mais forte. O anel de foco é `--nox-violet-200`
-  (`#DCC9FC`), que mantém 3,7:1 contra o cartão (o `--nox-focus-ring` só
-  daria 2,1:1 sobre o violeta).
-- **Nenhum controle do launcher tem contorno nem preenchimento**: os cinco
-  cartões são só cor sobre o fundo (o degradê da marca), sem borda. O que
-  separa um cartão do outro é a cor e a sombra difusa.
-- **A tela inicial não tem luz ambiente**: o fundo é o preto profundo
-  (`--nox-bg`), sem gradiente, sem halo atrás da marca e sem brilho em volta
-  dos cartões. Quem tem a luz ambiente é o **palco do player** (duas manchas
-  violeta que derivam pelo fundo, ciclos de **18 s** e **24 s**, em `transform`
-  apenas), como o "ambiente" do YouTube. As camadas ficam em `::before`/`::after`
-  com `z-index: -1` dentro de um contexto de
-  empilhamento próprio (`isolation: isolate`), e com `inset: 15%` para o
-  `translate` + o `scale` da animação não as jogar para fora da área rolável
-  (um pseudo-elemento transformado que passa da borda cria uma barra de
-  rolagem fantasma). A deriva é **perceptível** (~18 px/s): com 3-4% de
-  deslocamento em 26 s a luz praticamente não se mexia. Com
-  `prefers-reduced-motion` as manchas param no lugar.
-- **Testado em 16:9**: 1920×1080, 1600×900, 1366×768, 1280×720, 1024×576,
-  960×540 e 854×480 — em todos os cinco cartões ficam numa fileira (ou em duas,
-  no menor deles), a marca inteira aparece, o rodapé com a validade fica
-  visível e a página não rola.
-- **A tela inicial é um landmark `main`** (a biblioteca também é, mas fica
-  escondida enquanto o launcher está visível): o leitor de tela sempre tem um
-  único ponto de entrada. O estado da carga tem `role="status"`, e a
-  auditoria de acessibilidade (Lighthouse) do launcher dá **100** — o resto do
-  app ainda tem pendências de `role`/`list` na biblioteca.
+- **A tela inicial é um catálogo de coluna única**: `width: min(1080px, 100%)`
+  centralizada, com as três seções (**Continue Assistindo**, **Favoritos**,
+  **Visto Recentemente**) empilhadas — a navegação é a **rolagem para baixo**
+  (`overflow-y: auto` na própria tela; a janela do navegador nunca cresce).
+  Máximo de 24 itens por seção.
+- **O cartão é horizontal**: `grid-template-columns: 104px minmax(0, 1fr)` —
+  a **capa à esquerda** (poster 2:3 para filmes e séries; faixa 16:9 com o
+  logo contido para canais ao vivo) e as **informações à direita** (nome,
+  onde parou/categoria e, quando há, a barra de progresso com o percentual).
+  O selo do episódio fica sobre a capa. Em telas estreitas (≤ 720 px) a
+  coluna da capa encolhe para 76 px. O cartão tem vidro (`--nox-glass-1` com
+  `backdrop-filter`) e sobe 2 px no hover/foco.
+- **A capa que falha vira iniciais**: se a imagem do provedor não carrega
+  (link morto, 403 de hotlink), o cartao mostra as iniciais do titulo no
+  lugar — a coluna nao desmonta.
+- **O que nao e catalogo mora no menu do canto superior esquerdo**:
+  **Configuracao de playlists** e **Configuracoes**. O painel e solido
+  (`--panel-2`, sobre o conteudo), ancorado no botao, e fecha com `Esc`, com
+  clique fora ou ao escolher um item; ao abrir, o foco vai para o primeiro
+  item.
+- **A tela inicial nao tem luz ambiente**: o fundo e o preto profundo
+  (`--nox-bg`), sem gradiente nem halo — quem tem a luz ambiente e o **palco
+  do player** (duas manchas violeta que derivam pelo fundo, ciclos de **18 s**
+  e **24 s**, em `transform` apenas), como o "ambiente" do YouTube.
+- **A tela inicial e um landmark `main`** (a biblioteca tambem e, mas fica
+  escondida enquanto ela esta visivel): o leitor de tela sempre tem um unico
+  ponto de entrada. Cada cartao e um `<button>` dentro de um `<li>` da lista,
+  e a secao vazia explica em texto o que falta.
 - **A rolagem é interna**: a janela do navegador nunca cresce com o conteúdo.
   Lista de canais, catálogo de filmes/séries, categorias e página de
   Configurações rolam dentro dos seus próprios painéis (`#main-ui` é um flex

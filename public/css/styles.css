@@ -221,6 +221,84 @@ body.at-home .topbar.compact {
 }
 .topbar.compact .brand { padding-bottom: 0; }
 
+/* ---------------- menu do app (canto superior esquerdo) ---------------- */
+
+/* A primeira coluna da barra (as outras duas sao a navegacao centralizada e a
+   marca no canto direito). O menu e relativo para a painel abrir ancorado
+   nele. */
+.topbar-start {
+  grid-column: 1;
+  justify-self: start;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+/* O botao: so o icone de tres barras, com o mesmo tratamento da lupa. */
+.topbar-menu {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--nox-text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.topbar-menu svg { width: 22px; height: 22px; }
+.topbar-menu:hover,
+.topbar-menu:focus-visible { background: rgba(255, 255, 255, 0.12); }
+.topbar-menu[aria-expanded="true"] { background: rgba(255, 255, 255, 0.16); }
+.topbar-menu:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* O painel: fundo SOLIDO (ele passa por cima do conteudo, vidro ficaria
+   ilegivel) e ancorado no botao. */
+.menu-painel {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  z-index: 40;
+  min-width: 292px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  border: 1px solid var(--nox-line-2);
+  border-radius: 14px;
+  background: var(--panel-2);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.6);
+}
+.menu-painel[hidden] { display: none; }
+
+/* Item: icone a esquerda, rotulo e nota empilhados a direita. O icone ocupa
+   as duas linhas (grid-row span 2), centralizado no bloco. */
+.menu-item {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 12px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--nox-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-item svg { grid-row: span 2; width: 22px; height: 22px; color: var(--muted); }
+.menu-item:hover,
+.menu-item:focus-visible { background: rgba(255, 255, 255, 0.08); }
+.menu-item:hover svg,
+.menu-item:focus-visible svg { color: var(--nox-violet-300); }
+.menu-item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+
+.menu-rotulo { grid-column: 2; font-size: 14.5px; font-weight: 600; line-height: 1.3; }
+.menu-nota { grid-column: 2; font-size: 12px; color: var(--muted); line-height: 1.35; }
+
 #back-home { flex: none; }
 .btn.icon svg { width: 19px; height: 19px; display: block; }
 
@@ -1549,225 +1627,53 @@ section.vod-detail [hidden] { display: none !important; }
    bolinha a esquerda do logo ocupava espaco e poluia a leitura da lista. A
    biblioteca continua identificada pelo texto (categoria + badge). */
 
-/* ---------------- tela inicial ---------------- */
+/* ---------------- tela inicial (catalogo de coluna) ---------------- */
 
 .home[hidden] { display: none !important; }
 
-/* ---------------- tela inicial (launcher) ---------------- */
-
-/* Tokens locais do launcher: vidro, linhas e sombras. Ficam aqui para nao
-   vazar para a biblioteca (que e outra-density). */
+/* A tela inicial e um catalogo: uma coluna larga e centralizada, com cartoes
+   na HORIZONTAL (capa a esquerda, informacoes a direita). A navegacao e a
+   ROLAGEM para baixo — por isso a tela e o proprio container de rolagem (nao
+   ha mais botoes de entrada: Canais/Filmes/Series estao na barra do topo e
+   playlists/configuracoes no menu do canto superior esquerdo). */
 .home {
   --home-line: var(--nox-line-1);
   --home-glass: var(--nox-glass-1);
   --home-glass-2: var(--nox-glass-2);
-  --home-shadow: 0 22px 48px rgba(var(--nox-bg-rgb), 0.55);
-  /* Grade de quatro faixas: cabecalho, marca, cartoes e rodape. A marca
-     fica no TOPO (logo no alto, logo abaixo do cabecalho) e os cartoes
-     ficam CENTRALIZADOS no espaco que sobra entre a marca e a validade do
-     rodape — o mesmo respiro em cima e em baixo. */
-  display: grid;
-  grid-template-rows: auto auto 1fr auto;
-  grid-template-columns: 1fr;
+  --home-shadow: 0 18px 40px rgba(var(--nox-bg-rgb), 0.5);
   flex: 1;
   min-height: 0;
   position: relative;
   border-radius: var(--radius);
-  /* Sem contorno: a tela inicial e o proprio fundo da janela — nem borda
-     nem sombra fecham a moldura em volta dela. */
   border: 0;
   box-shadow: none;
-  /* A tela inicial rola por dentro quando o conteudo nao cabe (janela
-     baixa, celular em paisagem). Com `overflow: hidden` os cartoes eram
-     cortados sem nenhuma forma de chegar ao rodape. */
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 20px clamp(16px, 3vw, 40px) 18px;
-  /* Sem fundo proprio: o preto e o do `html` e a luz ambiente (uma unica
-     camada fixa no `body`) atravessa a tela toda, por tras do conteudo. */
+  padding: 22px clamp(16px, 3vw, 40px) 30px;
 }
 
-/* ---------------- faixa superior ---------------- */
-
-.home-head {
-  grid-row: 1;
-  grid-column: 1;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-/* Estado da carga (a playlist tem ~76 MB e leva alguns segundos). */
-.home-hint {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--home-line);
-  background: var(--home-glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  color: var(--muted);
-  font-size: 12.5px;
-}
-.home-hint[hidden] { display: none; }
-.home-hint[data-kind="error"] {
-  color: var(--nox-err-text);
-  border-color: var(--nox-err-line);
-  background: var(--nox-err-soft);
-}
-.home-hint .spinner { display: none; }
-.home-hint[data-kind="loading"] .spinner { display: block; }
-
-.spinner-sm { width: 14px; height: 14px; border-width: 2px; }
-
-/* ---------------- marca ---------------- */
-
-/* Logo centralizada na tela inicial, acima dos botoes. O grupo
-   (logo + botoes) fica no meio vertical da tela.
-
-   A marca e a arte oficial: a lua crescente grande, centrada ATRAS do nome
-   (o nome passa por cima dela). O font-size fica no bloco para a lua e o
-   espaco reservado escalarem juntos. */
-.home-brand {
-  position: relative;
-  /* Fixa no topo: a marca ocupa a faixa logo abaixo do cabecalho. */
-  grid-row: 2;
-  grid-column: 1;
-  align-self: start;
-  justify-self: center;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  font-size: clamp(28px, 4.2vw, 42px);
-  margin-top: 26px;
-  margin-bottom: 0;
-}
-
-/* Sem halo atras da marca: a tela inicial nao tem luz — so o lockup sobre o
-   fundo preto. */
-.home-brand .brand {
-  position: relative;
-}
-
-/* O lockup da tela inicial: so o nome, sem a lua atras. */
-.home-brand .brand-wordmark {
-  font-size: 1em;
-}
-
-/* ---------------- botoes ---------------- */
-
-.home-buttons {
-  /* Faixa entre a marca e o rodape: os cartoes ficam centralizados nela, com
-     o mesmo respiro em cima e em baixo. A margem superior compensa a
-     margem do rodape (o mesmo espaco que separa a validade dos cartoes) —
-     sem ela o respiro de baixo ficaria 22 px maior que o de cima. */
-  grid-row: 3;
-  grid-column: 1;
-  align-self: center;
-  margin-top: 22px;
-  /* Grade em vez de flex-wrap: quando os cartoes quebram em telas
-     estreitas, as fileiras ficam alinhadas (e as setas ↑/↓ podem pular de
-     uma fileira para a outra). Cinco cartoes: Canais, Filmes, Series,
-     Configuracoes e Playlists. */
-  display: grid;
-  grid-template-columns: repeat(5, minmax(180px, 200px));
-  justify-content: center;
-  gap: clamp(14px, 1.8vw, 22px);
-}
-
-/* Cada botao e um cartao na cor da marca (#7C3AED, --nox-violet-500): o
-   violeta oficial da paleta preenchendo o cartao inteiro, sem contorno e sem
-   vidro — o texto e o icone ficam em branco suave sobre ele. */
-.home-btn {
-  /* A largura vem da trilha da grade (170px a 200px). */
-  width: 100%;
-  /* Icone e nome centralizados: o bloco (icone em cima, nome embaixo) fica
-     no meio do cartao, com o espaco sobrando em cima e em baixo. */
+/* A coluna: larga, mas com limite. O cartao horizontal precisa de espaco para
+   a capa e o texto — uma coluna infinita deixaria a leitura cansativa. */
+.home-coluna {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  min-height: 250px;
-  padding: 28px 20px 26px;
-  border-radius: 28px;
-  /* Sem contorno: o cartao e a propria cor da marca. */
-  border: 0;
-  /* O degradê oficial da marca (--nox-gradient), como nos botoes e nos
-     estados selecionados do app. */
-  background: var(--nox-gradient);
-  /* Sombra, sem luz: o cartao nao brilha em volta. */
-  box-shadow: var(--home-shadow);
-  color: var(--nox-text);
-  font: inherit;
-  cursor: pointer;
-  transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+  gap: 26px;
+  width: min(1080px, 100%);
+  margin: 0 auto;
 }
 
-/* Glifo do cartao: um icone de traco, sem circulo nem fundo, em branco
-   suave sobre o violeta do cartao. */
-.home-ico {
-  flex: none;
-  width: 42px;
-  height: 42px;
-  color: var(--nox-text);
-  transition: color 0.16s ease, transform 0.18s ease;
-}
-.home-ico svg { width: 100%; height: 100%; display: block; }
-
-.home-label {
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: -0.005em;
-  text-align: center;
-  transition: color 0.15s;
-}
-
-.home-btn:hover,
-.home-btn:focus-visible {
-  transform: translateY(-6px);
-  /* No hover o degradiente desloca um tom (nunca vira cor solida): o
-     gradiente continua sendo o gradiente. */
-  background: linear-gradient(135deg, var(--nox-violet-400) 0%, var(--nox-violet-500) 100%);
-  box-shadow: 0 30px 56px rgba(var(--nox-bg-rgb), 0.6);
-}
-
-.home-btn:hover .home-ico,
-.home-btn:focus-visible .home-ico {
-  transform: translateY(-2px);
-}
-
-/* Foco de teclado: anel solido (--nox-violet-200, ~3,7:1 sobre o cartao e
-   muito mais sobre o fundo preto). A cor do tom fica so como acento — antes
-   o indicador dependia de uma borda de 1px e de movimento, e nao havia
-   suporte a prefers-reduced-motion. */
-.home-btn:focus-visible {
-  outline: 3px solid var(--nox-violet-200);
-  outline-offset: 3px;
-}
-.home-btn:hover .home-label,
-.home-btn:focus-visible .home-label { color: var(--nox-text); }
-
-/* ---------------- rodape ---------------- */
-
-.home-foot {
-  grid-row: 4;
-  grid-column: 1;
+/* Validade da playlist (o que era o rodape do launcher): uma linha discreta
+   no alto da coluna. */
+.home-conta {
   display: flex;
-  justify-content: center;
   align-items: center;
   gap: 8px;
-  min-height: 18px;
-  margin-top: 22px;
+  flex-wrap: wrap;
   color: var(--muted);
   font-size: 12.5px;
-  text-align: center;
 }
-.home-foot[hidden] { display: none; }
-.home-foot .foot-badge {
+.home-conta[hidden] { display: none; }
+.home-conta .foot-badge {
   padding: 3px 10px;
   border-radius: 999px;
   border: 1px solid var(--home-line);
@@ -1776,26 +1682,190 @@ section.vod-detail [hidden] { display: none !important; }
   font-size: 12px;
 }
 
-
-.fav {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  /* Botao redondo: so o glifo da estrela, sem caixa em volta. */
-  border-radius: 50%;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--nox-faint);
-  cursor: pointer;
-  font-size: 15px;
-  line-height: 1;
+/* As secoes (Continue Assistindo, Favoritos, Visto Recentemente) empilhadas:
+   descer a pagina e passar de uma para a outra. */
+.home-secoes {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
 }
 
-.fav:hover { color: var(--warn); background: var(--nox-warn-soft); }
-.fav.on { color: var(--warn); }
+.home-secao-titulo {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
 
-.empty { padding: 18px 14px; color: var(--muted); text-align: center; }
+.home-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 
+/* O cartao da tela inicial: HORIZONTAL. A capa fica na coluna da esquerda
+   (largura fixa) e a informacao ocupa o resto da linha. O cartao inteiro e um
+   botao: abre o item (detalhes de filme/serie ou o canal ao vivo). */
+.home-card {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--home-line);
+  border-radius: 18px;
+  background: var(--home-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--nox-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.home-card:hover,
+.home-card:focus-visible {
+  transform: translateY(-2px);
+  border-color: var(--nox-line-2);
+  background: var(--home-glass-2);
+}
+.home-card:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* A capa: poster 2:3 para filmes e series (o mesmo tamanho em todos os
+   cartoes, para a coluna da esquerda nao variar). */
+.home-capa {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--nox-glass-3);
+  display: grid;
+  place-items: center;
+}
+.home-capa img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.home-capa-iniciais {
+  color: var(--nox-faint);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* Canal ao vivo: o logo do provedor nao tem formato de poster — ele aparece
+   contido, numa faixa 16:9. */
+.home-card[data-tipo="live"] .home-capa { aspect-ratio: 16 / 9; }
+.home-card[data-tipo="live"] .home-capa img { object-fit: contain; padding: 10px; }
+
+/* Selo do episodio (Continue Assistindo), sobre a capa. */
+.home-card-selo {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(9, 9, 13, 0.82);
+  color: var(--nox-text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* As informacoes: nome, meta e (quando ha) a barra de progresso. */
+.home-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  align-self: center;
+}
+.home-card-nome {
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.home-card-info {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.home-card-badges {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.home-card-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--nox-line-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* Barra de progresso (Continue Assistindo): a mesma da Biblioteca, para o
+   cartao da home e o do catalogo falarem a mesma lingua. A barra e o
+   percentual ficam na mesma linha. */
+.home-card-barra {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+.home-card-progresso {
+  position: relative;
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--nox-line-2);
+  overflow: hidden;
+}
+.home-card-progresso-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: var(--nox-gradient);
+}
+.home-card-pct {
+  color: var(--nox-text);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Secao vazia: uma linha discreta, no lugar da lista. */
+.home-vazia {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px dashed var(--nox-line-2);
+  border-radius: 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Tela inteira vazia (sem playlist carregada): o menu do canto superior
+   esquerdo e o caminho — o aviso diz isso. */
+.home-vazia-total {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 40px 24px;
+  text-align: center;
+  color: var(--muted);
+}
+.home-vazia-total strong { color: var(--nox-text); font-size: 16px; font-weight: 650; }
 /* ---------------- pagina de busca (filmes e series) ---------------- */
 
 .search-page[hidden] { display: none !important; }
@@ -2102,52 +2172,14 @@ section.vod-detail [hidden] { display: none !important; }
   .vd-ep-thumb { max-width: 100%; }
 }
 
-/* ---------------- tela inicial: janelas baixas ---------------- */
+/* ---------------- tela inicial: telas estreitas ---------------- */
 
-/* Em telas de altura media (ate 800 px) a marca encolhe um pouco: com o
-   tamanho do layout alto ela ficaria grande demais em relacao aos cartoes. */
-@media (max-height: 800px) {
-  .home-brand { margin-top: 10px; font-size: clamp(26px, 4.4vw, 38px); }
-}
-
-/* Em telas baixas (TV em paisagem, janela pequena, celular) a marca e os
-   cartoes encolhem para tudo caber sem rolagem. */
-@media (max-height: 760px) {
-  .home { padding-top: 14px; }
-  .home-brand { margin-top: 14px; margin-bottom: 0; padding-bottom: 0; }
-  .home-brand { font-size: clamp(26px, 4.4vw, 38px); }
-  /* O cartao continua esticado na vertical, so que mais compacto. */
-  .home-btn { min-height: 210px; gap: 10px; padding: 20px 16px; border-radius: 22px; }
-  .home-ico { width: 36px; height: 36px; }
-  .home-label { font-size: 17px; }
-  .home-foot { margin-top: 12px; }
-  .home-buttons { margin-top: 12px; }
-}
-
-/* Tela baixa e larga (TV): as colunas estreitam para o cartao ficar mais
-   alto que largo — esticado na vertical, como no layout alto. */
-@media (min-width: 961px) and (max-height: 760px) {
-  .home-buttons { grid-template-columns: repeat(5, minmax(160px, 180px)); }
-}
-
-/* Tela baixa E estreita (960x540, celular deitado): os cartoes encolhem
-   para caberem sem rolagem — o rodape (validade da playlist) continua a
-   vista. */
-@media (max-width: 960px) and (max-height: 560px) {
-  .home-brand { margin-top: 8px; margin-bottom: 0; }
-  .home-btn { min-height: 170px; gap: 6px; padding: 12px 10px; border-radius: 18px; }
-  .home-ico { width: 30px; height: 30px; }
-  .home-label { font-size: 15px; }
-  .home-foot { margin-top: 6px; }
-  .home-buttons { margin-top: 6px; }
-}
-
-/* Ainda mais baixo (854x480 e afins): os cartoes cedem mais espaco. */
-@media (max-width: 960px) and (max-height: 500px) {
-  .home-btn { min-height: 76px; gap: 4px; padding: 8px 8px; border-radius: 14px; }
-  .home-ico { width: 20px; height: 20px; }
-  .home-label { font-size: 13px; }
-  .home-brand { margin-top: 6px; margin-bottom: 0; font-size: clamp(22px, 4vw, 30px); }
+/* O cartao na horizontal encolhe a coluna da capa em telas estreitas: a
+   informacao precisa de espaco para respirar. */
+@media (max-width: 720px) {
+  .home-card { grid-template-columns: 76px minmax(0, 1fr); gap: 12px; }
+  .home-card-nome { font-size: 16px; }
+  .home { padding-top: 16px; }
 }
 
 /* ---------------- luz ambiente no fundo ---------------- */

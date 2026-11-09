@@ -122,8 +122,12 @@ const els = {
   favToggle: $('#fav-toggle'),
   epgNow: $('#epg-now'),
   epgList: $('#epg-list'),
-  // tela inicial
+  // tela inicial (catalogo de coluna: Continue Assistindo, Favoritos e Visto
+  // Recentemente, um cartao horizontal por item)
   home: $('#home'),
+  homeColuna: $('#home-coluna'),
+  homeConta: $('#home-conta'),
+  homeSecoes: $('#home-secoes'),
   mainUi: $('#main-ui'),
   // cabecalho do app (presente na tela inicial, na biblioteca e na busca)
   topbar: $('#app-topbar'),
@@ -132,9 +136,9 @@ const els = {
   navPilula: $('#nav-pilula'),
   searchField: $('#search-field'),
   backHome: $('#back-home'),
-  homeStats: $('#home-stats'),
-  homeHintText: $('#home-hint-text'),
-  homeFoot: $('#home-foot'),
+  // menu do app (canto superior esquerdo): playlists e configuracoes
+  topbarMenu: $('#topbar-menu'),
+  menuPainel: $('#topbar-menu-painel'),
   // pagina de configuracoes
   mainLayout: $('#main-layout'),
   settingsPage: $('#page-settings'),
@@ -801,7 +805,6 @@ async function loadPlaylist(url, refresh = false) {
   }
   playlistLoading = true;
   playlistErro = '';
-  updateHome();
   setStatus('Conectando ao provedor de IPTV...', 'loading');
 
   // Um carregamento anterior ainda pode estar no ar: o poller antigo
@@ -865,8 +868,10 @@ async function loadPlaylist(url, refresh = false) {
 
     await loadChannels({ reset: true });
     await restoreLastChannel();
-    updateHome();
-    // A playlist mudou: a validade exibida no rodape precisa ser refeita.
+    // A tela inicial e um catalogo: a playlist nova pode trazer favoritos e
+    // canais vistos que ainda nao estavam la.
+    renderHome();
+    // A validade exibida no alto da coluna precisa ser refeita.
     updateAccountInfo({ force: true });
     return true;
   } catch (error) {
@@ -874,8 +879,6 @@ async function loadPlaylist(url, refresh = false) {
     playlistLoading = false;
     playlistErro = error.message;
     setStatus(error.message, 'error');
-    // A tela inicial precisa saber que a carga falhou (o aviso fica la).
-    updateHome();
     // A URL nao e salva em caso de falha (so em caso de sucesso): a
     // proxima abertura do app tenta a carga de novo.
     return false;
@@ -1332,7 +1335,7 @@ function showView(view) {
   else if (wasSearch || atHome || atSettings || atPlaylists) recolherBusca();
   // A barra do topo e' o cabecalho do app: ela fica na tela inicial, na
   // biblioteca e na pagina de busca (la ela e' o proprio campo de busca).
-  // A navegacao (Início / Canais / Filmes / Séries) e' a mesma em todas as
+  // A navegacao (Inicio / Canais / Filmes / Series) e' a mesma em todas as
   // telas: nas paginas sem biblioteca em cena (Configuracoes, Playlists) ela
   // continua visivel e leva para a biblioteca quando o usuario escolhe uma.
   document.body.classList.toggle('at-home', atHome);
@@ -1353,13 +1356,9 @@ function showView(view) {
     els.stageBar.hidden = true;
     applyKindLayout();
   }
-  if (atHome) {
-    updateHome();
-    updateAccountInfo();
-    // Quem veio do botao "Inicio" deixou o foco num botao que sumiu da tela:
-    // sem devolver o foco ao launcher, o teclado fica sem alvo.
-    focarLauncherInicial();
-  }
+  // A tela inicial e um catalogo: montar as secoes sempre que ela entra em
+  // cena (o progresso e os favoritos podem ter mudado).
+  if (atHome) renderHome();
   if (atSettings) renderSettings();
   if (atPlaylists) renderPlaylists();
 }
@@ -1372,36 +1371,247 @@ function currentView() {
   return 'home';
 }
 
-/** Atualiza o estado da tela inicial (o aviso da carga da playlist). */
-function updateHome() {
-  const counts = state.typeCounts;
-  const loaded = state.groups.length > 0 || counts.live + counts.movie + counts.series > 0;
+/* ------------------------------------------------------------------ */
+/* tela inicial: catalogo de coluna                                    */
+/* ------------------------------------------------------------------ */
+//
+// A tela inicial nao e mais um launcher de botoes: e um catalogo de coluna
+// unica que ROLA para baixo. Cada item e um cartao na HORIZONTAL (capa a
+// esquerda, informacoes a direita) e as secoes sao:
+//
+//   Continue Assistindo  — o que o usuario comecou e nao terminou (local);
+//   Favoritos            — os itens marcados com estrela (vem do servidor);
+//   Visto Recentemente   — os canais ao vivo assistidos (vem do servidor).
+//
+// As tres listas ja existiam no app (categorias da Biblioteca); aqui elas sao
+// a porta de entrada. O que nao e catalogo — playlists e configuracoes — mora
+// no menu do canto superior esquerdo da barra.
 
-  // O launcher mostra o que esta acontecendo. Antes ele dizia "Playlist
-  // salva — entre por uma biblioteca para carrega-la", o que era falso: a
-  // carga acontece sozinha, em segundo plano.
-  if (loaded) {
-    els.homeStats.hidden = true;
+/** Quantos itens por secao (a tela e um catalogo, nao uma lista infinita). */
+const HOME_SECAO_MAX = 24;
+
+/** Remove a lista anterior (as secoes sao remontadas a cada entrada). */
+function limparHome() {
+  els.homeSecoes.replaceChildren();
+}
+
+/** Uma secao da tela inicial (titulo + lista de cartoes). */
+function secaoHome(titulo, vazia) {
+  const secao = document.createElement('section');
+  secao.className = 'home-secao';
+  const h2 = document.createElement('h2');
+  h2.className = 'home-secao-titulo';
+  h2.textContent = titulo;
+  secao.appendChild(h2);
+  const lista = document.createElement('ul');
+  lista.className = 'home-lista';
+  if (!vazia.length) {
+    const li = document.createElement('li');
+    const vazio = document.createElement('p');
+    vazio.className = 'home-vazia';
+    vazio.textContent = tituloVazio(titulo);
+    li.appendChild(vazio);
+    lista.appendChild(li);
+  } else {
+    for (const item of vazia) {
+      const li = document.createElement('li');
+      li.appendChild(cartaoHome(item));
+      lista.appendChild(li);
+    }
+  }
+  secao.appendChild(lista);
+  return secao;
+}
+
+/** Texto da secao vazia. */
+function tituloVazio(titulo) {
+  if (titulo.startsWith('Continue')) return 'Nada por aqui ainda — comece um filme ou uma série e ela aparece.';
+  if (titulo.startsWith('Favoritos')) return 'Nenhum favorito ainda — toque na estrela de um item para guardá-lo.';
+  return 'Nenhum canal visto ainda — os canais que você assistir aparecem aqui.';
+}
+
+/**
+ * Monta a tela inicial.
+ *
+ * O Continue Assistindo vem da memoria (o progresso esta no navegador); os
+ * favoritos e os canais vistos vem do servidor, que precisa de uma playlist
+ * carregada — sem ela as secoes ficam vazias e o aviso final aponta o menu.
+ */
+async function renderHome() {
+  if (els.home.hidden) return;
+  limparHome();
+  renderAccountInfo();
+
+  const progresso = state.progress.slice(0, HOME_SECAO_MAX);
+
+  let favoritos = [];
+  let recentes = [];
+  if (state.groups.length) {
+    // Com playlist carregada as duas listas podem vir do servidor (em
+    // paralelo: sao dois pedidos independentes).
+    const ids = [...state.favorites].slice(0, HOME_SECAO_MAX);
+    const [respostaFav, respostaRecentes] = await Promise.all([
+      ids.length ? api.favorites(ids, adultBlockOn()).catch(() => null) : null,
+      state.recent.length ? api.channelsByIds(state.recent.slice(0, HOME_SECAO_MAX), adultBlockOn()).catch(() => null) : null,
+    ]);
+    if (respostaFav) favoritos = respostaFav.items || [];
+    if (respostaRecentes) recentes = respostaRecentes.items || [];
+  }
+
+  if (!progresso.length && !favoritos.length && !recentes.length) {
+    els.homeSecoes.appendChild(vaziaHome());
     return;
   }
 
-  els.homeStats.hidden = false;
-  if (playlistLoading) {
-    els.homeStats.dataset.kind = 'loading';
-    els.homeHintText.textContent = 'Carregando playlist…';
-  } else if (playlistErro) {
-    els.homeStats.dataset.kind = 'error';
-    els.homeHintText.textContent = 'Não foi possível carregar a playlist. Abra Configurações para tentar de novo.';
-  } else if (readStored(STORE.playlist, '')) {
-    // A playlist salva so e carregada quando o usuario entra numa biblioteca
-    // (ver openLibrary): a tela inicial avisa isso em vez de prometer uma
-    // carga que nao esta acontecendo.
-    els.homeStats.dataset.kind = '';
-    els.homeHintText.textContent = 'Playlist salva — toque em uma biblioteca para carregar.';
+  els.homeSecoes.append(
+    secaoHome('Continue Assistindo', progresso.map(homeDeProgresso)),
+    secaoHome('Favoritos', favoritos.map(homeDeItem)),
+    secaoHome('Visto Recentemente', recentes.map(homeDeItem)),
+  );
+}
+
+/** Aviso de tela vazia (sem playlist): o caminho e o menu do canto esquerdo. */
+function vaziaHome() {
+  const bloco = document.createElement('div');
+  bloco.className = 'home-vazia-total';
+  const forte = document.createElement('strong');
+  forte.textContent = 'Nenhuma playlist carregada';
+  const texto = document.createElement('span');
+  texto.textContent = 'Use o menu no canto superior esquerdo para adicionar uma playlist M3U e ver os seus lançamentos aqui.';
+  bloco.append(forte, texto);
+  return bloco;
+}
+
+/** Cartao da tela inicial a partir de um item do catalogo (favorito/canal). */
+function homeDeItem(item) {
+  return {
+    id: item.id,
+    nome: item.name,
+    logo: item.logo || '',
+    tipo: item.type,
+    url: item.url,
+    info: [item.groupLabel, KINDS[item.type] ? KINDS[item.type].badge : ''].filter(Boolean).join(' · '),
+    badges: [],
+    pct: 0,
+    selo: '',
+    item,
+  };
+}
+
+/** Cartao da tela inicial a partir de um registro do Continue Assistindo. */
+function homeDeProgresso(entry) {
+  const pct = progressPercent(entry.position, entry.duration);
+  return {
+    id: entry.id,
+    nome: entry.name,
+    logo: entry.logo || '',
+    tipo: entry.type,
+    url: entry.url,
+    info: [
+      entry.epLabel ? `Parou em ${entry.epLabel} · ${formatClock(entry.position)}` : `Parou em ${formatClock(entry.position)}`,
+      KINDS[entry.type] ? KINDS[entry.type].badge : '',
+    ].filter(Boolean).join(' · '),
+    badges: [],
+    pct,
+    selo: entry.epLabel || '',
+    item: {
+      id: entry.id,
+      name: entry.name,
+      logo: entry.logo || '',
+      type: entry.type,
+      url: entry.url,
+    },
+  };
+}
+
+/**
+ * O cartao horizontal: capa a esquerda, informacoes a direita.
+ *
+ * Filmes e series abrem a pagina de detalhes; canais ao vivo tocam direto.
+ */
+function cartaoHome(dados) {
+  const botao = document.createElement('button');
+  botao.type = 'button';
+  botao.className = 'home-card';
+  botao.dataset.id = dados.id;
+  botao.dataset.tipo = dados.tipo;
+
+  const capa = document.createElement('span');
+  capa.className = 'home-capa';
+  if (dados.logo) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.referrerPolicy = 'no-referrer';
+    // A capa de VOD vem do provedor em tamanho grande: o mesmo truco do
+    // catalogo (versao w300) vale aqui.
+    img.src = dados.tipo === 'live' ? dados.logo : posterUrl(dados.logo);
+    img.addEventListener('error', () => {
+      img.remove();
+      if (!capa.querySelector('.home-capa-iniciais')) {
+        const iniciais = document.createElement('span');
+        iniciais.className = 'home-capa-iniciais';
+        iniciais.textContent = initials(dados.nome);
+        capa.appendChild(iniciais);
+      }
+    });
+    capa.appendChild(img);
   } else {
-    els.homeStats.dataset.kind = '';
-    els.homeHintText.textContent = 'Nenhuma playlist carregada. Abra Configurações para adicionar a sua.';
+    const iniciais = document.createElement('span');
+    iniciais.className = 'home-capa-iniciais';
+    iniciais.textContent = initials(dados.nome);
+    capa.appendChild(iniciais);
   }
+  if (dados.selo) {
+    const selo = document.createElement('span');
+    selo.className = 'home-card-selo';
+    selo.textContent = dados.selo;
+    capa.appendChild(selo);
+  }
+
+  const corpo = document.createElement('span');
+  corpo.className = 'home-corpo';
+  const nome = document.createElement('span');
+  nome.className = 'home-card-nome';
+  nome.textContent = dados.nome;
+  corpo.appendChild(nome);
+  if (dados.info) {
+    const info = document.createElement('span');
+    info.className = 'home-card-info';
+    info.textContent = dados.info;
+    corpo.appendChild(info);
+  }
+  if (dados.pct > 0) {
+    const linha = document.createElement('span');
+    linha.className = 'home-card-progresso';
+    const fill = document.createElement('span');
+    fill.className = 'home-card-progresso-fill';
+    fill.style.width = `${Math.min(100, dados.pct).toFixed(1)}%`;
+    linha.appendChild(fill);
+    const pct = document.createElement('span');
+    pct.className = 'home-card-pct';
+    pct.textContent = `${Math.round(dados.pct)}%`;
+    const barra = document.createElement('span');
+    barra.className = 'home-card-barra';
+    barra.append(linha, pct);
+    corpo.appendChild(barra);
+  }
+
+  botao.append(capa, corpo);
+  botao.addEventListener('click', () => {
+    // Canal ao vivo toca direto; filme/serie abre a pagina de detalhes (a aba
+    // precisa ser a do item, senao a pagina montaria no layout de canais).
+    showView('main');
+    if (dados.tipo === 'live') {
+      if (state.kind !== 'live') setKind('live');
+      playChannel(dados.item);
+      return;
+    }
+    if (state.kind !== dados.tipo) setKind(dados.tipo);
+    openVodDetail(dados.item);
+  });
+  return botao;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1415,14 +1625,14 @@ let accountFetchedAt = 0;
 const ACCOUNT_REFRESH = 5 * 60 * 1000;
 
 /**
- * Busca a validade da playlist e escreve no rodape da tela inicial.
+ * Busca a validade da playlist e escreve no alto da tela inicial.
  *
  * O servidor consulta `user_info` do provedor (Xtream), que traz a data de
- * expiracao da assinatura. Quando o provedor nao informa expiracao, o
- * rodape avisa que a playlist nao tem data de vencimento.
+ * expiracao da assinatura. Quando o provedor nao informa expiracao, o aviso
+ * diz que a playlist nao tem data de vencimento.
  */
 async function updateAccountInfo({ force = false } = {}) {
-  if (!els.homeFoot) return;
+  if (!els.homeConta) return;
   if (!force && accountFetchedAt && Date.now() - accountFetchedAt < ACCOUNT_REFRESH) {
     renderAccountInfo();
     return;
@@ -1445,15 +1655,15 @@ const ACCOUNT_STATUS = {
   unauthorized: 'Sem acesso',
 };
 
-/** Escreve a validade no rodape da tela inicial. */
+/** Escreve a validade da playlist no alto da tela inicial. */
 function renderAccountInfo() {
-  if (!els.homeFoot) return;
-  els.homeFoot.replaceChildren();
+  if (!els.homeConta) return;
+  els.homeConta.replaceChildren();
   if (!accountInfo || !accountInfo.ok) {
-    els.homeFoot.hidden = true;
+    els.homeConta.hidden = true;
     return;
   }
-  els.homeFoot.hidden = false;
+  els.homeConta.hidden = false;
 
   const badge = document.createElement('span');
   badge.className = 'foot-badge';
@@ -1475,15 +1685,17 @@ function renderAccountInfo() {
     badge.textContent = ACCOUNT_STATUS[status] || (accountInfo.status || 'Ativa');
     texto.textContent = 'Sem data de expiração.';
   }
-  els.homeFoot.append(badge, texto);
+  els.homeConta.append(badge, texto);
 }
 
-/** Entra na area pelo tipo de biblioteca; carrega a playlist salva se puder. */
+/** Entra na biblioteca pelo tipo de conteudo; carrega a playlist salva se puder. */
 function enterApp(kind) {
-  // O clique da tela inicial e uma intencao explicita: restaura o "ultimo
-  // canal" apenas quando o usuario simplesmente recarregou a pagina.
+  // O clique na aba e uma intencao explicita (nao um recarregamento da
+  // pagina): por isso nao restaura o "ultimo canal" aqui.
   skipNextRestore = true;
-  showView('main');
+  // A barra do topo e compartilhada com as paginas (Playlists, Configuracoes
+  // e a propria tela inicial): escolher uma aba sempre leva para a biblioteca.
+  if (currentView() !== 'main') showView('main');
   if (KINDS[kind] && state.kind !== kind) {
     setKind(kind);
   } else if (kind === 'live') {
@@ -1504,19 +1716,51 @@ function openSettingsView() {
   showView('settings');
 }
 
-els.home.querySelectorAll('.home-btn').forEach((button) => {
-  button.addEventListener('click', () => {
-    if (button.dataset.action === 'settings') openSettingsView();
-    else if (button.dataset.action === 'playlists') openPlaylistsView();
-    else if (KINDS[button.dataset.kind]) enterApp(button.dataset.kind);
+/* ---------------- menu do app (canto superior esquerdo) ---------------- */
+
+/** Abre/fecha o painel do menu. */
+function alternarMenu(abrir) {
+  const aberto = typeof abrir === 'boolean' ? abrir : els.menuPainel.hidden;
+  els.menuPainel.hidden = !aberto;
+  els.topbarMenu.setAttribute('aria-expanded', String(aberto));
+  if (aberto) {
+    els.menuPainel.querySelector('.menu-item')?.focus();
+  } else if (els.topbarMenu.contains(document.activeElement) === false) {
+    // Quem fechou com o Esc (ou clicando fora) devolve o foco ao botao: sem
+    // isso o teclado fica sem alvo.
+    els.topbarMenu.focus();
+  }
+}
+
+els.topbarMenu.addEventListener('click', (event) => {
+  event.stopPropagation();
+  alternarMenu();
+});
+
+// Clique fora fecha o painel (o documento escuta o clique inteiro; o clique no
+// botao ja parou a propagacao acima).
+document.addEventListener('click', (event) => {
+  if (els.menuPainel.hidden) return;
+  if (els.topbarMenu.contains(event.target) || els.menuPainel.contains(event.target)) return;
+  alternarMenu(false);
+});
+
+// Esc fecha o painel sem sair da tela.
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || els.menuPainel.hidden) return;
+  alternarMenu(false);
+});
+
+els.menuPainel.querySelectorAll('.menu-item').forEach((botao) => {
+  botao.addEventListener('click', () => {
+    const acao = botao.dataset.action;
+    alternarMenu(false);
+    if (acao === 'playlists') openPlaylistsView();
+    else if (acao === 'settings') openSettingsView();
   });
 });
 
 els.backHome.addEventListener('click', () => {
-  // A barra do topo tambem fica na tela inicial: la o botao "Inicio" ja esta
-  // no lugar e nao ha o que voltar (sem isso ele recarregaria o launcher e
-  // devolveria o foco para o primeiro cartao).
-  if (currentView() === 'home') return;
   showView('home');
 });
 
@@ -2426,124 +2670,6 @@ els.playlistsList.addEventListener('submit', (event) => {
     form.querySelector('.pl-edit-nome').value,
     form.querySelector('.pl-edit-url').value
   );
-});
-
-/* ------------------------------------------------------------------ */
-/* navegacao por teclado da tela inicial (estilo controle de TV)         */
-/* ------------------------------------------------------------------ */
-
-/**
- * Todos os controles do launcher, na ordem em que aparecem na tela.
- *
- * A ordem visual comeca na barra do topo (ela faz parte da tela inicial
- * agora) e segue pelos cartoes do launcher. Controles recolhidos (o campo de
- * busca, que so aparece quando o usuario pede a busca) ficam de fora.
- */
-function launcherControls() {
-  return [
-    ...els.topbar.querySelectorAll('button, input'),
-    ...els.home.querySelectorAll('.home-btn'),
-  ].filter((node) => {
-    // Controles recolhidos (o campo de busca e a navegacao, que some
-    // enquanto a busca esta aberta) ficam de fora: o foco nao pode ir para
-    // um elemento invisivel.
-    if (node.hidden || node.closest('[hidden]')) return false;
-    if (node.closest('[inert]')) return false;
-    if (typeof node.checkVisibility === 'function') return node.checkVisibility();
-    return node.offsetParent !== null;
-  });
-}
-
-/** Os quatro cartoes grandes (Canais, Filmes, Series, Configuracoes). */
-function launcherCards() {
-  return [...els.home.querySelectorAll('.home-btn')];
-}
-
-/** Move o foco para um controle do launcher, mantendo-o visivel. */
-function focarLauncher(alvo) {
-  if (!alvo) return;
-  alvo.focus();
-  alvo.scrollIntoView({ block: 'nearest' });
-}
-
-/**
- * Devolve o foco para a tela inicial.
- *
- * Quem chega aqui pelo botao "Inicio" (ou pelo Esc) deixa o foco num botao
- * que acabou de sumir da tela: sem isso o teclado fica sem alvo, as setas
- * param de responder e o leitor de tela perde o contexto.
- */
-function focarLauncherInicial() {
-  const ativo = document.activeElement;
-  const semAlvo = !ativo
-    || ativo === document.body
-    || (ativo.closest && ativo.closest('[hidden]'));
-  if (!semAlvo) return;
-  focarLauncher(launcherCards()[0]);
-}
-
-/**
- * Setas movem o foco na tela inicial.
- *
- * ←/→ percorrem todos os controles do launcher (busca, recarregar e os
- * cartoes) na ordem visual; ↑/↓ andam entre as linhas dos cartoes quando
- * eles quebram em telas estreitas; Home/End vao para o primeiro/ultimo
- * cartao.
- */
-document.addEventListener('keydown', (event) => {
-  if (els.home.hidden) return;
-  const alvo = event.target;
-  if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.tagName === 'SELECT')) return;
-
-  const cartoes = launcherCards();
-  const controles = launcherControls();
-
-  if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-    event.preventDefault();
-    const passo = event.key === 'ArrowRight' ? 1 : -1;
-    const atual = controles.indexOf(document.activeElement);
-    const proximo = atual === -1
-      ? (passo === 1 ? 0 : controles.length - 1)
-      : (atual + passo + controles.length) % controles.length;
-    focarLauncher(controles[proximo]);
-    return;
-  }
-
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault();
-    if (!cartoes.length) return;
-    const posicao = cartoes.indexOf(document.activeElement);
-    if (posicao === -1) {
-      focarLauncher(cartoes[0]);
-      return;
-    }
-    // As linhas sao detectadas pela posicao vertical: quando os cartoes
-    // quebram em duas fileiras, ↑/↓ pulam de uma fileira para a outra.
-    const atual = cartoes[posicao];
-    const linhaAtual = Math.round(atual.offsetTop);
-    const outras = event.key === 'ArrowDown'
-      ? cartoes.filter((c) => Math.round(c.offsetTop) > linhaAtual + 4)
-      : cartoes.filter((c) => Math.round(c.offsetTop) < linhaAtual - 4);
-    if (!outras.length) return;
-    const destino = outras.reduce((melhor, c) => (
-      event.key === 'ArrowDown'
-        ? (c.offsetTop < melhor.offsetTop ? c : melhor)
-        : (c.offsetTop > melhor.offsetTop ? c : melhor)
-    ), outras[0]);
-    const linhaDestino = Math.round(destino.offsetTop);
-    const naLinha = cartoes.filter((c) => Math.abs(Math.round(c.offsetTop) - linhaDestino) < 4);
-    // Dentro da linha, fica com o cartao mais proximo na horizontal.
-    const maisProximo = naLinha.reduce((melhor, c) => (
-      Math.abs(c.offsetLeft - atual.offsetLeft) < Math.abs(melhor.offsetLeft - atual.offsetLeft) ? c : melhor
-    ), naLinha[0]);
-    focarLauncher(maisProximo);
-    return;
-  }
-
-  if (event.key === 'Home' || event.key === 'End') {
-    event.preventDefault();
-    focarLauncher(event.key === 'Home' ? cartoes[0] : cartoes[cartoes.length - 1]);
-  }
 });
 
 /* ------------------------------------------------------------------ */
@@ -3718,7 +3844,6 @@ async function loadEpg(url) {
     // usar o EPG padrao do servidor.
     removeStored(STORE.epgIgnorado);
     setStatus(`EPG carregado: ${data.programmes.toLocaleString('pt-BR')} programas em ${data.channels.toLocaleString('pt-BR')} canais.`, 'ok');
-    updateHome();
     if (state.currentId) loadEpgForChannel(state.currentId);
     refreshNowBadges();
     return true;
@@ -3819,15 +3944,9 @@ async function refreshNowBadges() {
 els.libTabs.forEach((button) => {
   button.addEventListener('click', () => {
     const kind = button.dataset.kind;
-    // Da tela inicial a aba leva para a biblioteca — e entra por ela, para
-    // carregar a playlist salva se ainda nao houver uma em memoria (como faz
-    // o cartao "Canais" do launcher).
-    if (currentView() === 'home') {
-      enterApp(kind);
-      return;
-    }
-    // A barra do topo e compartilhada com a pagina de Playlists: escolher uma
-    // aba ali leva para a biblioteca (a aba e o que o usuario pediu).
+    // A barra do topo e compartilhada com a pagina de Playlists (e com a tela
+    // inicial): escolher uma aba ali leva para a biblioteca (a aba e o que o
+    // usuario pediu).
     if (currentView() !== 'main') showView('main');
     setKind(kind);
   });
@@ -4043,9 +4162,6 @@ updateStageState();
 startVodColumnWatcher();
 showView('home');
 
-// Relogio da tela inicial (e contagens, caso outro aba carregue playlist).
-setInterval(() => { if (!els.home.hidden) updateHome(); }, 10000);
-
 /**
  * Repete a carga padrao quando o provedor falha na hora de abrir.
  *
@@ -4103,7 +4219,7 @@ async function repetirCargaPadrao(url, carregar) {
       }
     }
   } catch { /* servidor ainda subindo: pills mostram estado sob demanda */ }
-  updateHome();
+  renderHome();
 })();
 
 // Hook de debug/automacao (util para diagnostico e testes).
@@ -4135,4 +4251,6 @@ window.iptv = {
   forgetProgress,
   findProgress,
   renderGroups,
+  // Tela inicial (o catalogo de coluna).
+  renderHome,
 };
