@@ -122,7 +122,7 @@ const els = {
   favToggle: $('#fav-toggle'),
   epgNow: $('#epg-now'),
   epgList: $('#epg-list'),
-  // tela inicial (catalogo de coluna: Continue Assistindo, Favoritos e Visto
+  // tela inicial (catalogo de coluna: Continue Assistindo e Visto
   // Recentemente, um cartao horizontal por item)
   home: $('#home'),
   homeColuna: $('#home-coluna'),
@@ -1448,14 +1448,13 @@ function currentView() {
 // esquerda, informacoes a direita) e as secoes sao:
 //
 //   Continue Assistindo  — o que o usuario comecou e nao terminou (local);
-//   Favoritos            — os itens marcados com estrela (vem do servidor);
 //   Visto Recentemente   — os canais ao vivo assistidos (vem do servidor).
 //
 // A ordem segue a MESMA regra das abas da biblioteca: a tela abre no
 // historico do usuario quando ele existe (Continue Assistindo, depois Visto
 // Recentemente) e, sem historico, no primeiro grupo que a API devolve.
 //
-// As tres listas ja existiam no app (categorias da Biblioteca); aqui elas sao
+// As duas listas ja existiam no app (categorias da Biblioteca); aqui elas sao
 // a porta de entrada. O que nao e catalogo — playlists e configuracoes — mora
 // no menu do canto superior esquerdo da barra.
 
@@ -1468,7 +1467,7 @@ let homePediuPlaylist = false;
 /**
  * Geracao da montagem da tela inicial.
  *
- * A montagem e assincrona (busca favoritos, canais vistos e o grupo do
+ * A montagem e assincrona (busca os canais vistos e o grupo do
  * provedor): duas chamadas podem se cruzar e a mais antiga escreveria
  * as secoes por cima das novas. Cada montagem guarda a geracao e so escreve
  * se ela ainda for a ultima.
@@ -1506,7 +1505,6 @@ function secaoHome(titulo, vazia) {
 /** Texto da secao vazia. */
 function tituloVazio(titulo) {
   if (titulo.startsWith('Continue')) return 'Nada por aqui ainda — comece um filme ou uma série e ela aparece.';
-  if (titulo.startsWith('Favoritos')) return 'Nenhum favorito ainda — toque na estrela de um item para guardá-lo.';
   return 'Nenhum canal visto ainda — os canais que você assistir aparecem aqui.';
 }
 
@@ -1541,8 +1539,8 @@ async function primeiroGrupoDaApi() {
  * o primeiro grupo que a API devolve. As demais secoes vem depois.
  *
  * O Continue Assistindo vem da memoria (o progresso esta no navegador); os
- * favoritos, os canais vistos e o grupo do provedor vem do servidor, que
- * precisa de uma playlist carregada.
+ * canais vistos e o grupo do provedor vem do servidor, que precisa de uma
+ * playlist carregada.
  */
 async function renderHome() {
   const geracao = ++homeGeracao;
@@ -1573,16 +1571,11 @@ async function renderHome() {
 
   const progresso = state.progress.slice(0, HOME_SECAO_MAX);
 
-  // Com playlist carregada as listas podem vir do servidor (em paralelo: sao
-  // dois pedidos independentes).
-  let favoritos = [];
+  // Com playlist carregada a lista dos canais vistos vem do servidor.
   let recentes = [];
-  const ids = [...state.favorites].slice(0, HOME_SECAO_MAX);
-  const [respostaFav, respostaRecentes] = await Promise.all([
-    ids.length ? api.favorites(ids, adultBlockOn()).catch(() => null) : null,
-    state.recent.length ? api.channelsByIds(state.recent.slice(0, HOME_SECAO_MAX), adultBlockOn()).catch(() => null) : null,
-  ]);
-  if (respostaFav) favoritos = respostaFav.items || [];
+  const respostaRecentes = state.recent.length
+    ? await api.channelsByIds(state.recent.slice(0, HOME_SECAO_MAX), adultBlockOn()).catch(() => null)
+    : null;
   if (respostaRecentes) recentes = respostaRecentes.items || [];
 
   // O ponto de partida (a mesma regra das abas): o historico do usuario
@@ -1603,7 +1596,6 @@ async function renderHome() {
 
   // As demais secoes, na ordem de sempre (a que abriu a tela nao se repete).
   if (!temProgresso) secoes.push(secaoHome('Continue Assistindo', []));
-  secoes.push(secaoHome('Favoritos', favoritos.map(homeDeItem)));
   if (!temRecentes) secoes.push(secaoHome('Visto Recentemente', []));
 
   // Outra montagem comecou enquanto esta buscava as listas: a mais nova

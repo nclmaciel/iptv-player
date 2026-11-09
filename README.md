@@ -52,7 +52,7 @@ URL à mão em **Configurações**.
    abas**: no **histórico do usuário** quando ele existe — **Continue
    Assistindo** (filmes e séries) e **Visto Recentemente** (canais) — e, sem
    histórico, no **primeiro grupo que a API devolve** (o mesmo que a aba ativa
-   abriria). As outras seções (**Continue Assistindo**, **Favoritos** e **Visto
+   abriria). As outras seções (**Continue Assistindo** e **Visto
    Recentemente**) vêm depois, e a seção vazia explica o que falta. Para ver
    qualquer coisa a tela precisa da playlist: a URL guardada no navegador é
    carregada automaticamente (o servidor já a tem em cache). Cada item é um
@@ -491,9 +491,9 @@ navegador ──> servidor Node local (http://127.0.0.1:4300)
   `seriesId` do provedor (a playlist repete o mesmo show em várias
   categorias, cada uma com o seu cartão). O `app.js` cuida do storage e da
   tela; este módulo só decide o que entra, o que sai e o que cada URL
-  retoma. A **tela inicial** (catálogo de coluna: Continue Assistindo,
-  Favoritos e Visto Recentemente, em cartões horizontais) é montada pelo
-  `app.js` (`renderHome`), que junta essas três listas.
+  retoma. A **tela inicial** (catálogo de coluna: Continue Assistindo e Visto
+  Recentemente, em cartões horizontais) é montada pelo `app.js`
+  (`renderHome`), que junta essas duas listas.
 
 ### Índice em memória
 
@@ -850,8 +850,8 @@ série.
   o menu ou a marca. A barra também é remedida quando a janela muda de
   tamanho.
 - **A tela inicial é um catálogo de coluna única**: `width: min(1080px, 100%)`
-  centralizada, com as três seções (**Continue Assistindo**, **Favoritos**,
-  **Visto Recentemente**) empilhadas — a navegação é a **rolagem para baixo**
+  centralizada, com as duas seções (**Continue Assistindo** e **Visto
+  Recentemente**) empilhadas — a navegação é a **rolagem para baixo**
   (`overflow-y: auto` na própria tela; a janela do navegador nunca cresce).
   Máximo de 24 itens por seção.
 - **O cartão é horizontal**: `grid-template-columns: 104px minmax(0, 1fr)` —
