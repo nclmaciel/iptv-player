@@ -846,10 +846,14 @@ async function loadPlaylist(url, refresh = false) {
     } else if (state.group && !groupAtivo) {
       state.group = null;
     }
-    // A aba Canais abre na primeira categoria do provedor; Filmes/Series
-    // abrem em "Continue Assistindo".
-    if (!state.group && state.kind === 'live') {
-      state.group = primeiraCategoria('live')?.key || null;
+    // A aba ativa abre no historico do usuario ("Visto Recentemente" em
+    // Canais, "Continue Assistindo" em Filmes/Series) quando existe algo
+    // para mostrar; sem historico, no primeiro grupo que a API devolve.
+    if (!state.group && !state.continueOnly && !state.recentOnly) {
+      const abertura = estadoInicialDaAba(state.kind);
+      state.group = abertura.group;
+      state.continueOnly = abertura.continueOnly;
+      state.recentOnly = abertura.recentOnly;
     }
 
     renderGroups();
@@ -908,11 +912,13 @@ async function restoreLastChannel() {
       // Garante que o contexto (aba + categorias) corresponda ao item.
       if (KINDS[channel.type]) {
         state.kind = channel.type;
-        // Canais abre na primeira categoria do provedor; as abas de VOD
-        // abrem em "Continue Assistindo".
-        state.group = channel.type === 'live' ? (primeiraCategoria('live')?.key || null) : null;
-        state.continueOnly = channel.type !== 'live';
-        state.recentOnly = false;
+        // A aba abre no historico do usuario ("Visto Recentemente" em
+        // Canais, "Continue Assistindo" em Filmes/Series) — que e' onde o
+        // item restaurado esta.
+        const abertura = estadoInicialDaAba(channel.type);
+        state.group = abertura.group;
+        state.continueOnly = abertura.continueOnly;
+        state.recentOnly = abertura.recentOnly;
         syncKindTabs();
         renderGroups();
         await loadChannels({ reset: true });
@@ -1030,46 +1036,76 @@ function primeiraCategoria(kind = state.kind) {
 }
 
 /**
- * Abre a aba Canais: primeira categoria do provedor e primeiro canal.
+ * Onde a aba abre: o historico do usuario ou o primeiro grupo da API.
  *
- * Toda entrada na aba de TV ao vivo comeca pela primeira categoria — a lista
- * ja aparece preenchida — e pelo primeiro canal dela, que comeca a tocar.
- * Antes a aba abria vazia, esperando o usuario escolher uma categoria.
+ * - Canais abre em "Visto Recentemente" (os canais que ele assistiu).
+ * - Filmes e Series abrem em "Continue Assistindo" (o progresso guardado).
+ *
+ * O historico so vale quando existe algo para mostrar. Sem ele, a aba abre
+ * no primeiro grupo que a API devolve — a lista ja aparece preenchida, como
+ * no provedor.
+ *
+ * @param {string} [kind] biblioteca (live, movie, series)
+ * @returns {{group: string|null, continueOnly: boolean, recentOnly: boolean}}
  */
-function abrirCanais() {
-  if (state.kind !== 'live') return;
-  const primeira = primeiraCategoria('live');
-  state.group = primeira ? primeira.key : null;
+function estadoInicialDaAba(kind = state.kind) {
+  const continueOnly = isVodKind(kind) && countProgressOfKind(kind) > 0;
+  const recentOnly = kind === 'live' && state.recent.length > 0;
+  const group = continueOnly || recentOnly ? null : (primeiraCategoria(kind)?.key || null);
+  return { group, continueOnly, recentOnly };
+}
+
+/**
+ * Abre a aba no seu ponto de partida.
+ *
+ * Toda entrada na aba recomeca pelo historico do usuario (quando existe) ou
+ * pelo primeiro grupo da API. Em Canais o primeiro canal da lista comeca a
+ * tocar: entrar na aba e intencao de assistir.
+ *
+ * @param {string} kind biblioteca (live, movie, series)
+ */
+function abrirAba(kind) {
+  if (state.kind !== kind) return;
+  const abertura = estadoInicialDaAba(kind);
+  state.group = abertura.group;
   state.favoritesOnly = false;
-  state.continueOnly = false;
-  state.recentOnly = false;
-  // O primeiro canal da lista assume assim que ela aparece.
-  liveAutoplayPending = true;
+  state.continueOnly = abertura.continueOnly;
+  state.recentOnly = abertura.recentOnly;
+  // Entrar na aba Canais e intencao de assistir: o canal comeca a tocar.
+  if (kind === 'live') liveAutoplayPending = true;
+  // Escolher um grupo fecha a pagina de detalhes (o catalogo volta a ser a
+  // tela principal).
+  fecharDetalhesAoEscolherCategoria();
   renderGroups();
   loadChannels({ reset: true });
 }
 
+/**
+ * Troca a aba da biblioteca (Canais, Filmes, Series).
+ *
+ * A aba abre no historico do usuario ("Visto Recentemente" em Canais,
+ * "Continue Assistindo" em Filmes/Series) quando existe algo para mostrar;
+ * sem historico, no primeiro grupo que a API devolve.
+ */
 function setKind(kind) {
   if (!KINDS[kind]) return;
   // Entrar na aba Canais e intencao de assistir: o canal comeca a tocar.
   if (kind === 'live') liveAutoplayPending = true;
   if (state.kind === kind) {
-    // Ja estamos nesta aba: reabre na primeira categoria, com o primeiro
-    // canal tocando.
-    if (kind === 'live') {
-      abrirCanais();
-    } else {
-      maybeStartLivePlayback();
-    }
+    // Ja estamos nesta aba: reabre no ponto de partida (o historico do
+    // usuario, quando existe, ou o primeiro grupo da API).
+    abrirAba(kind);
     return;
   }
   state.kind = kind;
-  // Canais abre na primeira categoria do provedor; Filmes/Series abrem em
-  // "Continue Assistindo" (o que o usuario parou de assistir).
-  state.group = kind === 'live' ? (primeiraCategoria('live')?.key || null) : null;
+  // A aba abre no historico do usuario ("Visto Recentemente" em Canais,
+  // "Continue Assistindo" em Filmes/Series) quando existe algo para mostrar;
+  // sem historico, no primeiro grupo que a API devolve.
+  const abertura = estadoInicialDaAba(kind);
+  state.group = abertura.group;
   state.favoritesOnly = false;
-  state.continueOnly = isVodKind(kind);
-  state.recentOnly = false;
+  state.continueOnly = abertura.continueOnly;
+  state.recentOnly = abertura.recentOnly;
   state.vodContexto = null;
   syncKindTabs();
   renderGroups();
