@@ -2173,9 +2173,7 @@ section.vod-detail [hidden] { display: none !important; }
   .loader { min-width: 100%; }
 
   /* Sem altura fixa nao existe "meio da tela": o espacamento e explicito.
-     A marca fica no topo e os cartoes vem abaixo dela (a pagina cresce com
-     o conteudo). */
-  .home-brand { margin-top: 26px; margin-bottom: 22px; }
+     A coluna comeca no topo e cresce com o conteudo. */
   .home-buttons { margin-top: 0; margin-bottom: 26px; }
   /* Os cartoes nao cabem lado a lado na largura cheia: a grade se ajusta
      (auto-fit) e quebra em mais fileiras conforme a largura. O minimo e
