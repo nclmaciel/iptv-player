@@ -226,10 +226,9 @@
   align-items: center;
 }
 
-/* O lockup: a lua (imagem) e o nome (texto de verdade na fonte do sistema —
-   por isso escala com o font-size e nunca depende de webfont). Na barra do
-   topo a lua fica no lugar do "O" de "NOXPlayer"; na tela inicial ela fica
-   ATRAS do nome, como na arte oficial (veja .home-brand em styles.css).
+/* O lockup: o nome (texto de verdade na fonte do sistema — por isso escala
+   com o font-size e nunca depende de webfont). Na barra do topo a lua fica
+   no lugar do "O" de "NOXPlayer" (veja .brand-o-moon).
 
    O peso 800 e o mais proximo da fonte geometrica da arte; o "NOX" e
    caixa-alta e o "Player" fica como veio. */
@@ -244,22 +243,6 @@
   letter-spacing: -0.015em;
   white-space: nowrap;
   color: var(--nox-text);
-}
-
-/* A lua crescente da arte oficial: medida em "em", acompanha o font-size do
-   lockup — nao precisa ajuste manual quando a marca cresce ou encolhe. A
-   proporcao (0,99 de largura para 1 de altura) e a do desenho.
-
-   Alinhamento optico: a caixa de linha reserva mais espaco para o
-   descendente do que as maiusculas ocupam, entao o centro da faixa das
-   letras (cap height) fica ~0,06em ABAIXO do centro da caixa de linha. A
-   lua desce esse tanto para o nome ficar no meio dela; o descendente do
-   "y" de "Player" pende abaixo, como na arte. */
-.brand-moon {
-  width: auto;
-  height: 1.06em;
-  flex: none;
-  transform: translateY(0.06em);
 }
 
 /* O nome inteiro e branco suave, como na arte. */

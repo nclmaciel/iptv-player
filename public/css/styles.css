@@ -1642,9 +1642,6 @@ section.vod-detail [hidden] { display: none !important; }
   justify-content: center;
   align-items: center;
   font-size: clamp(28px, 4.2vw, 42px);
-  /* A lua tem 3,47em de altura; o bloco reserva a altura dela (mais um
-     respiro) para o layout nao deixar a marca invadir o cabecalho. */
-  min-height: 3.9em;
   margin-top: 26px;
   margin-bottom: 0;
 }
@@ -1655,28 +1652,9 @@ section.vod-detail [hidden] { display: none !important; }
   position: relative;
 }
 
-/* O lockup da tela inicial: a lua e o fundo do nome. Ela fica centrada no
-   nome (horizontal e verticalmente, no meio da caixa de tinta das letras) e
-   o nome passa por cima — a composicao da arte oficial. */
+/* O lockup da tela inicial: so o nome, sem a lua atras. */
 .home-brand .brand-wordmark {
-  position: relative;
   font-size: 1em;
-  gap: 0;
-}
-
-.home-brand .brand-moon {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  height: 3.47em;
-  /* A lua fica centrada na faixa das letras (cap height), que fica ~0,06em
-     abaixo do centro da caixa de linha — veja brand.css. */
-  transform: translate(-50%, -50%) translateY(0.06em);
-}
-
-.home-brand .brand-name {
-  position: relative;
-  z-index: 1;
 }
 
 /* ---------------- botoes ---------------- */
@@ -2130,7 +2108,6 @@ section.vod-detail [hidden] { display: none !important; }
    tamanho do layout alto ela ficaria grande demais em relacao aos cartoes. */
 @media (max-height: 800px) {
   .home-brand { margin-top: 10px; font-size: clamp(26px, 4.4vw, 38px); }
-  .home-brand::before { width: 9em; height: 6em; }
 }
 
 /* Em telas baixas (TV em paisagem, janela pequena, celular) a marca e os
@@ -2139,7 +2116,6 @@ section.vod-detail [hidden] { display: none !important; }
   .home { padding-top: 14px; }
   .home-brand { margin-top: 14px; margin-bottom: 0; padding-bottom: 0; }
   .home-brand { font-size: clamp(26px, 4.4vw, 38px); }
-  .home-brand::before { width: 9em; height: 6em; }
   /* O cartao continua esticado na vertical, so que mais compacto. */
   .home-btn { min-height: 210px; gap: 10px; padding: 20px 16px; border-radius: 22px; }
   .home-ico { width: 36px; height: 36px; }

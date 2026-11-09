@@ -724,25 +724,25 @@ profundo embaixo-direita (`#4A18EE`), passando por `#7D3EF2` e `#5C2CEE`. O
 nome **inteiro é branco suave** — o "Player" perdeu o gradiente antigo, porque
 na arte ele também é branco.
 
-**Composição:** na tela inicial a lua fica **centrada atrás do nome** (o nome
-passa por cima dela), como na arte; na barra do topo ela fica **no lugar do
-"O"** de "NOXPlayer" — o lockup compacto é "N" + lua + "XPlayer". Em ambos os
-casos a lua é centrada na **faixa das maiúsculas** (cap height), não na caixa
-de linha: como a caixa de linha reserva mais espaço para o descendente do que
-as maiúsculas ocupam, o centro da faixa fica **0,06em** abaixo do centro da
-linha — e a lua desce esse tanto (`translateY(0.06em)`). O nome fica
-opticamente no meio da lua, com o descendente do "y" pendurado abaixo, como
-na arte.
+**Composição:** a lua fica **no lugar do "O"** de "NOXPlayer" na barra do topo —
+o lockup compacto é "N" + lua + "XPlayer". A lua é centrada na **faixa das
+maiúsculas** (cap height), não na caixa de linha: como a caixa de linha reserva
+mais espaço para o descendente do que as maiúsculas ocupam, o centro da faixa
+fica **0,06em** abaixo do centro da linha — e a lua desce esse tanto
+(`translateY(0.06em)`). O nome fica opticamente no meio da lua, com o descendente
+do "y" pendurado abaixo, como na arte.
 
-**Proporção:** na tela inicial `.home-brand` define o `font-size` (42px no
-layout alto) e a lua mede **3,47em** de altura — **5,03×** o cap height das
-letras (0,69em), a mesma razão da arte (lua de 622px para um texto de 126px de
-cap height). O wordmark usa peso **800** e `letter-spacing: -0.015em`, o mais
+Na **tela inicial a lua foi removida**: o lockup é só o nome "NOXPlayer", com o
+`font-size` do bloco (42px no layout alto). Sem a lua atrás, o bloco da marca
+(`#home .home-brand`) não precisa mais reservar a altura dela (`min-height`) —
+ele ocupa só a altura do texto.
+
+**Proporção:** o wordmark usa peso **800** e `letter-spacing: -0.015em`, o mais
 próximo da fonte geométrica da arte. Na barra do topo a lua ocupa o lugar do
 "O": mede **0,71em** (o cap height mais 2,5%, a proporção da arte nova) e fica
 entre o "N" e o "XPlayer", com `margin: 0 0.02em`. Tudo em `em`, então o
-lockup escala sozinho (42px no lançador, 18px na barra). O nome usa o branco
-suave `#F5F3FA` — o mesmo da arte nova.
+lockup escala sozinho (18px na barra). O nome usa o branco suave `#F5F3FA` — o
+mesmo da arte nova.
 
 O **símbolo do app** (`public/img/logo.svg`) é a **mesma lua crescente** do
 lockup, no mesmo gradiente — sem o triângulo de play antigo. O favicon
