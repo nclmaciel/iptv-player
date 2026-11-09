@@ -1866,6 +1866,28 @@ section.vod-detail [hidden] { display: none !important; }
   color: var(--muted);
 }
 .home-vazia-total strong { color: var(--nox-text); font-size: 16px; font-weight: 650; }
+
+/* ---------------- favorito na lista de canais ---------------- */
+
+.fav {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  /* Botao redondo: so o glifo da estrela, sem caixa em volta. */
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--nox-faint);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.fav:hover { color: var(--warn); background: var(--nox-warn-soft); }
+.fav.on { color: var(--warn); }
+
+.empty { padding: 18px 14px; color: var(--muted); text-align: center; }
+
 /* ---------------- pagina de busca (filmes e series) ---------------- */
 
 .search-page[hidden] { display: none !important; }
