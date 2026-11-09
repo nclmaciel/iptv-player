@@ -1395,11 +1395,9 @@ function showView(view) {
   // telas: nas paginas sem biblioteca em cena (Configuracoes, Playlists) ela
   // continua visivel e leva para a biblioteca quando o usuario escolhe uma.
   document.body.classList.toggle('at-home', atHome);
-  // Na pagina de busca a lupa vira a seta de "voltar" (o campo esta aberto e
-  // ja nao cabe uma lupa ao lado dele).
-  els.topbar.classList.toggle('na-busca', atSearch);
-  els.topbarLupa.title = atSearch ? 'Voltar' : 'Buscar';
-  els.topbarLupa.setAttribute('aria-label', atSearch ? 'Voltar' : 'Buscar');
+  // O botao da lupa troca de icone com o estado da busca (lupa fechada,
+  // seta de "voltar" com o campo aberto): quem cuida disso e' o proprio
+  // campo, em expandirBusca/recolherBusca.
   syncKindTabs();
   // A tela inicial, a de Configuracoes, a de Playlists e a de busca escondem o
   // player: o stream ficaria rodando em segundo plano, gastando a conexao do
@@ -1906,7 +1904,8 @@ els.backHome.addEventListener('click', () => {
 });
 
 els.topbarLupa.addEventListener('click', () => {
-  // Na pagina de busca a lupa ja virou a seta de "voltar".
+  // Com o campo aberto o botao virou a seta de "voltar": na pagina de busca
+  // ela volta para a tela anterior; na biblioteca, ela recolhe o campo.
   if (!els.searchPage.hidden) {
     showView(previousView === 'main' ? 'main' : 'home');
     return;
@@ -2083,11 +2082,26 @@ async function runVodSearch(query) {
 }
 
 /**
+ * O botao da lupa acompanha o estado da busca: e' lupa quando a busca esta
+ * fechada e seta de "voltar" quando o campo esta aberto (na pagina de busca a
+ * seta volta para a tela anterior; na biblioteca, ela recolhe o campo). O
+ * rotulo (para o mouse e para o leitor de tela) diz o que o botao faz.
+ *
+ * @param {boolean} aberto o campo de busca esta aberto?
+ */
+function sincronizarBotaoBusca(aberto) {
+  const voltar = !els.searchPage.hidden;
+  const rotulo = aberto ? (voltar ? 'Voltar' : 'Fechar busca') : 'Buscar';
+  els.topbarLupa.title = rotulo;
+  els.topbarLupa.setAttribute('aria-label', rotulo);
+}
+
+/**
  * Abre o campo de busca da barra do topo.
  *
  * A barra fica no estilo Netflix: so a lupa aparece ate o usuario pedir a
  * busca. O campo cresce a partir da lupa (que fica exatamente onde estava) e
- * quem o abriu pode escrever imediatamente.
+ * quem o abriu pode escrever imediatamente. A lupa vira a seta de "voltar".
  */
 function expandirBusca(focar = false) {
   // O campo volta a existir para o teclado e a animacao o abre a partir da
@@ -2095,6 +2109,7 @@ function expandirBusca(focar = false) {
   els.searchField.inert = false;
   els.topbar.classList.add('buscando');
   els.topbarLupa.setAttribute('aria-expanded', 'true');
+  sincronizarBotaoBusca(true);
   if (focar) {
     els.search.focus();
     els.search.select();
@@ -2106,6 +2121,7 @@ function recolherBusca() {
   els.topbar.classList.remove('buscando');
   els.searchField.inert = true;
   els.topbarLupa.setAttribute('aria-expanded', 'false');
+  sincronizarBotaoBusca(false);
 }
 
 /**

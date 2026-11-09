@@ -139,11 +139,12 @@ body.at-home .topbar.compact {
 .topbar-lupa:focus-visible { background: rgba(255, 255, 255, 0.12); }
 .topbar-lupa:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
-/* Na pagina de busca a lupa vira a seta de "voltar" (o campo esta aberto e
-   ja nao cabe uma lupa ao lado dele). */
+/* Quando o campo de busca abre, a lupa vira a seta de "voltar" (o campo esta
+   aberto e ja nao cabe uma lupa ao lado dele). Na pagina de busca a seta
+   volta para a tela anterior; na biblioteca, ela recolhe o campo. */
 .voltar-icone { display: none; }
-.topbar.na-busca .lupa-icone { display: none; }
-.topbar.na-busca .voltar-icone { display: block; }
+.topbar.buscando .lupa-icone { display: none; }
+.topbar.buscando .voltar-icone { display: block; }
 
 /* A navegacao: os itens sao so texto. O item ativo vira a pilula branca
    (fundo branco, texto escuro) — a unica "cor" da barra. */
