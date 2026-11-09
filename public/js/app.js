@@ -160,6 +160,8 @@ const els = {
   pinConfirma: $('#pin-confirma'),
   // dialogo do PIN
   pinModal: $('#pin-modal'),
+  pinTitulo: $('#pin-titulo'),
+  pinMensagem: $('#pin-mensagem'),
   pinInput: $('#pin-input'),
   pinError: $('#pin-error'),
   pinConfirm: $('#pin-confirm'),
@@ -2211,7 +2213,7 @@ async function atualizaInfoParental() {
  */
 async function alternarFiltroAdulto(ligado) {
   writeStored(STORE.adultBlock, ligado);
-  toast(ligado ? 'Conteúdo adulto bloqueado.' : 'Conteúdo adulto liberado.');
+  toast(ligado ? 'Conteúdo adulto ocultado.' : 'Conteúdo adulto liberado.');
   const url = readStored(STORE.playlist, '') || serverPlaylistUrl;
   if (!url) {
     renderGroups();
@@ -2222,6 +2224,19 @@ async function alternarFiltroAdulto(ligado) {
 }
 
 els.adultBlock.addEventListener('change', async () => {
+  // Desligar o filtro revela o conteudo adulto: isso exige o PIN do
+  // controle dos pais. Ligar o filtro e' sempre liberado.
+  if (!els.adultBlock.checked) {
+    // O interruptor volta para "ligado" enquanto o PIN nao vem: so quem
+    // acerta a chave consegue deixar o filtro desligado.
+    els.adultBlock.checked = true;
+    const liberado = await pedirPin(PIN_TEXTO_FILTRO);
+    if (!liberado) {
+      toast('Filtro de conteúdo adulto continua ligado.', 'error');
+      return;
+    }
+    els.adultBlock.checked = false;
+  }
   await alternarFiltroAdulto(els.adultBlock.checked);
 });
 
@@ -2231,16 +2246,41 @@ els.adultBlock.addEventListener('change', async () => {
 
 let pinDialog = null; // { promise, resolver }
 
+/* Textos do dialogo do PIN. O padrao e' o do acesso a uma categoria adulta;
+   o filtro de conteudo adulto usa o seu proprio texto. */
+const PIN_TEXTO_PADRAO = {
+  titulo: 'Conteúdo restrito',
+  mensagem: 'Esta categoria tem conteúdo adulto. Digite o PIN para acessar.',
+  botao: 'Acessar',
+  aviso: 'Conteúdo adulto liberado.',
+  // Guardar o PIN na aba: a categoria adulta liberada fica acessivel sem
+  // pedir a chave de novo.
+  guardar: true,
+};
+const PIN_TEXTO_FILTRO = {
+  titulo: 'Desativar filtro de conteúdo adulto',
+  mensagem: 'Desligar o filtro torna as categorias adultas visíveis. Digite o PIN para confirmar.',
+  botao: 'Desativar',
+  aviso: '', // quem avisa do resultado e' a propria alternancia do filtro
+  // Aqui o PIN so confirma a troca: ele NAO fica guardado na aba, porque o
+  // filtro desligado ainda mantem as categorias adultas trancadas.
+  guardar: false,
+};
+
 /**
  * Pede o PIN do controle dos pais.
  *
+ * @param {object} [texto] textos do dialogo ({titulo, mensagem, botao}).
  * @returns {Promise<boolean>} true quando o PIN foi aceito.
  */
-function pedirPin() {
+function pedirPin(texto = PIN_TEXTO_PADRAO) {
   if (pinDialog) return pinDialog.promise;
   let resolver = null;
   const promise = new Promise((resolve) => { resolver = resolve; });
-  pinDialog = { promise, resolver };
+  pinDialog = { promise, resolver, texto };
+  els.pinTitulo.textContent = texto.titulo;
+  els.pinMensagem.textContent = texto.mensagem;
+  els.pinConfirm.textContent = texto.botao;
   els.pinInput.value = '';
   els.pinError.hidden = true;
   els.pinModal.hidden = false;
@@ -2275,9 +2315,11 @@ async function confirmarPin() {
     return;
   }
   // O PIN fica so na memoria desta aba: recarregar a pagina tranca tudo.
-  api.setParentalPin(pin);
+  // No caso do filtro o PIN nao e' guardado: ele so confirma a troca.
+  const texto = pinDialog ? pinDialog.texto : PIN_TEXTO_PADRAO;
+  if (texto.guardar !== false) api.setParentalPin(pin);
   fecharDialogoPin(true);
-  toast('Conteúdo adulto liberado.');
+  if (texto.aviso) toast(texto.aviso);
 }
 
 els.pinConfirm.addEventListener('click', () => { confirmarPin(); });
@@ -4446,6 +4488,8 @@ window.iptv = {
   // Filtro de conteudo adulto.
   adultBlockOn,
   alternarFiltroAdulto,
+  // Controle dos pais.
+  pedirPin,
   // Progresso do VOD ("Continue Assistindo").
   bindProgressEvents,
   rememberProgress,

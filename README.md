@@ -293,7 +293,8 @@ da fonte, não do player.
 Acessível pelo **menu do canto superior esquerdo** (tela inicial ou
 biblioteca) — item **Configurações**. No topo, a barra do interruptor
 **Ocultar conteúdo adulto** (filtro parental): esconde canais, filmes e
-séries de categorias adultas (`XXX`, `Adult`, `Erótico`…). Abaixo, o card
+séries de categorias adultas (`XXX`, `Adult`, `Erótico`…). Ligar o filtro é
+livre; **desligar** exige o **PIN** do controle dos pais. Abaixo, o card
 **Controle dos pais**, com a troca do **PIN** que abre as categorias adultas
 (atual, novo e confirmação).
 
@@ -337,6 +338,12 @@ nome), mas clicking nela abre um diálogo que pede o **PIN**. O PIN padrão é
   categoria trancada os devolve, depois do PIN.
 - O filtro **Ocultar conteúdo adulto** é absoluto: ligado, ele esconde a
   categoria e o servidor recusa o acesso **mesmo com o PIN correto**.
+- **Desligar** o filtro exige o **PIN** do controle dos pais: o app abre o
+  diálogo do PIN e só desliga o interruptor se a chave for a certa (o PIN
+  errado ou o cancelamento deixam o filtro ligado). Ligar o filtro é
+  sempre liberado. Nesse caso o PIN **não** fica guardado na aba: ele só
+  confirma a troca — as categorias adultas continuam trancadas e pedem o
+  PIN de novo quando são abertas.
 - O PIN nunca sai do servidor pela API: `/api/parental` devolve só o estado
   (`required`, `padrao`) — se o PIN ainda é o padrão `0000` ou já foi
   personalizado.
