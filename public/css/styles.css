@@ -374,7 +374,7 @@ label {
   color: var(--muted);
 }
 
-input[type="text"], input[type="url"], input[type="search"], select {
+input[type="text"], input[type="url"], input[type="search"], input[type="password"], select {
   width: 100%;
   padding: 9px 11px;
   background: var(--nox-surface-2);
