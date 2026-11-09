@@ -513,8 +513,8 @@ a.btn {
   align-content: start;
 }
 
-/* Configuracoes tem um card so (filtro parental): uma coluna de largura
-   legivel, senao o interruptor fica perdido na ponta direita da tela. */
+/* Configuracoes tem uma coluna de largura legivel, senao o interruptor
+   fica perdido na ponta direita da tela. */
 #page-settings .settings-grid {
   grid-template-columns: minmax(0, 720px);
 }

@@ -291,12 +291,11 @@ da fonte, não do player.
 ## Página de Configurações
 
 Acessível pelo **menu do canto superior esquerdo** (tela inicial ou
-biblioteca) — item **Configurações**. A página tem dois cards:
-
-| Card | O que faz |
-|---|---|
-| **Conteúdo** | Interruptor **Ocultar conteúdo adulto** (filtro parental): esconde canais, filmes e séries de categorias adultas (`XXX`, `Adult`, `Erótico`…) |
-| **Controle dos pais** | Troca do **PIN** que abre as categorias adultas (atual, novo e confirmação) |
+biblioteca) — item **Configurações**. No topo, a barra do interruptor
+**Ocultar conteúdo adulto** (filtro parental): esconde canais, filmes e
+séries de categorias adultas (`XXX`, `Adult`, `Erótico`…). Abaixo, o card
+**Controle dos pais**, com a troca do **PIN** que abre as categorias adultas
+(atual, novo e confirmação).
 
 A URL da playlist não fica mais na tela: o app carrega a última URL salva neste
 navegador ou, na primeira abertura, a `playlistUrl` do `config.json`. Trocar ou
