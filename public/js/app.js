@@ -319,11 +319,18 @@ function refreshFavoriteStars() {
   els.favToggle.textContent = currentIsFav ? '★' : '☆';
 }
 
-/** Quantos favoritos existem de um tipo (contador do grupo "Favoritos"). */
+/**
+ * Quantos favoritos existem de um tipo (contador do grupo "Favoritos").
+ *
+ * A contagem passa pelo conjunto de favoritos (a fonte da verdade): o mapa de
+ * tipos e preenchido pelo servidor e pode sobrar com ids que a playlist nao
+ * tem mais. Sem esse cuidado o painel anunciava "3 favoritos" e o filtro
+ * mostrava a lista vazia — o contador e a lista precisam concordar.
+ */
 function countFavoritesOfKind(kind) {
   let total = 0;
-  for (const type of state.favoriteKinds.values()) {
-    if (type === kind) total += 1;
+  for (const id of state.favorites) {
+    if (state.favoriteKinds.get(id) === kind) total += 1;
   }
   return total;
 }
@@ -345,6 +352,19 @@ async function refreshFavoriteKinds() {
     } catch { /* sem playlist no servidor: os contadores ficam em zero */ }
   }
   renderGroups();
+}
+
+/**
+ * Favoritos de um tipo, com os dados (a categoria "Favoritos" da Biblioteca).
+ *
+ * @param {string} kind biblioteca ativa
+ * @returns {Promise<Array>} itens do tipo, na ordem em que foram favoritados
+ */
+async function favoritosDoKind(kind) {
+  const ids = [...state.favorites];
+  if (!ids.length) return [];
+  const response = await api.favorites(ids, adultBlockOn());
+  return (response.items || []).filter((item) => item.type === kind);
 }
 
 /* ------------------------------------------------------------------ */
@@ -3016,13 +3036,15 @@ async function loadChannels({ reset = false } = {}) {
         }));
       data = { total: items.length, items };
     } else if (state.favoritesOnly && !state.query) {
-      const ids = [...state.favorites];
+      // Favoritos sao uma lista unica: a aba recorta pela biblioteca ativa. O
+      // contador do painel usa o mesmo recorte (countFavoritesOfKind), entao
+      // os dois nao divergem.
       data = { total: 0, items: [] };
-      if (ids.length) {
-        const response = await api.favorites(ids, adultBlockOn());
-        // Favoritos sao uma lista unica: a aba recorta pela biblioteca ativa.
-        data.items = response.items.filter((item) => item.type === state.kind);
-        data.total = data.items.length;
+      if (state.favorites.size) {
+        try {
+          data.items = await favoritosDoKind(state.kind);
+          data.total = data.items.length;
+        } catch { /* sem playlist: a lista fica vazia */ }
       }
     } else if (state.recentOnly && !state.query) {
       // "Visto Recentemente": os ids guardados no navegador, na ordem do
@@ -3205,6 +3227,38 @@ function buildVodCard(channel) {
     poster.appendChild(selo);
   }
 
+  // Favorito: a estrela no canto da capa e clicavel. Antes ela era so uma
+  // marca de CSS (`.is-fav::after`), que aparecia apenas em quem ja estava
+  // favoritado — o catalogo de Filmes/Series nao tinha como favoritar nada, e
+  // o aviso da categoria vazia ("clique na estrela ao lado de um item")
+  // mandava para um controle que nao existia.
+  //
+  // O cartao e um <button> (abre os detalhes), e um botao nao pode conter
+  // outro: a estrela e um <span role="button"> — valido no HTML, clicavel com
+  // o mouse e com o teclado (Enter/Espaco), e o clique nao abre os detalhes.
+  const favorita = state.favorites.has(channel.id);
+  const estrela = document.createElement('span');
+  estrela.className = favorita ? 'vod-fav on' : 'vod-fav';
+  estrela.dataset.id = channel.id;
+  estrela.textContent = favorita ? '★' : '☆';
+  estrela.title = favorita ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
+  estrela.setAttribute('role', 'button');
+  estrela.tabIndex = 0;
+  estrela.setAttribute('aria-pressed', String(favorita));
+  estrela.setAttribute('aria-label', `${favorita ? 'Remover' : 'Adicionar'} ${title} ${favorita ? 'dos' : 'aos'} favoritos`);
+  const favoritar = (event) => {
+    // A estrela nao abre os detalhes: o clique e dela.
+    event.stopPropagation();
+    event.preventDefault();
+    toggleFavorite(channel.id, channel.type);
+  };
+  estrela.addEventListener('click', favoritar);
+  estrela.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    favoritar(event);
+  });
+  poster.appendChild(estrela);
+
   card.append(poster, label, ...progresso);
   // Clique no cartao abre a pagina de detalhes; o playback fica para o
   // botao "▶ Assista agora" (e para os episodios, na pagina).
@@ -3370,9 +3424,17 @@ function toggleFavorite(id, type) {
       fav.textContent = isFav ? '★' : '☆';
     }
   }
-  // Catalogo de VOD: a estrela aparece no canto da capa.
+  // Catalogo de VOD: a estrela do canto da capa (e o state dela) mudam.
   for (const card of els.catalog.children) {
-    if (card.dataset.id === id) card.classList.toggle('is-fav', state.favorites.has(id));
+    if (card.dataset.id !== id) continue;
+    const isFav = state.favorites.has(id);
+    card.classList.toggle('is-fav', isFav);
+    const estrela = card.querySelector('.vod-fav');
+    if (!estrela) continue;
+    estrela.classList.toggle('on', isFav);
+    estrela.textContent = isFav ? '★' : '☆';
+    estrela.title = isFav ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
+    estrela.setAttribute('aria-pressed', String(isFav));
   }
   // O contador do grupo "Favoritos" mudou.
   renderGroups();

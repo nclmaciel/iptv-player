@@ -1173,17 +1173,44 @@ video {
 /* Catalogo com poucos itens: a grade nao estica as capas. */
 .catalog:empty { display: none; }
 
-/* Marca de "favoritado" no canto da capa. O dourado e semantico (favorito/
-   nota), nao cor de marca. */
-.catalog .vod-card.is-fav::after {
-  content: "★";
+/* A estrela de favorito no canto da capa: clicavel (o catalogo de Filmes e
+   Series precisa dela — a categoria vazia manda "clicar na estrela"). Ela
+   mora no <span class="vod-poster"> (que e relativo) e some no repouso: so o
+   hover/foco do cartao (ou o estado favoritado) a revelam — a capa fica limpa
+   enquanto o usuario so passa o olho pela grade. */
+.vod-fav {
   position: absolute;
   top: 6px;
   right: 8px;
-  color: var(--nox-rating);
-  font-size: 14px;
-  text-shadow: 0 1px 4px rgba(var(--nox-bg-rgb), 0.8);
+  z-index: 2;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  /* Fundo escuro por cima da capa: a estrela precisa de contraste sobre
+     qualquer poster (inclusive os claros). */
+  background: rgba(var(--nox-bg-rgb), 0.72);
+  color: var(--nox-text);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease, transform 0.15s ease;
 }
+/* Quem ja e favorito (ou esta com o mouse/teclado em cima) mostra a estrela
+   de verdade — favoritado ela fica dourada (a cor semantica de favorito). */
+.vod-card:hover .vod-fav,
+.vod-card:focus-visible .vod-fav,
+.vod-card:focus-within .vod-fav,
+.vod-fav.on,
+.vod-fav:focus-visible {
+  opacity: 1;
+}
+.vod-fav.on { color: var(--nox-rating); }
+.vod-fav:hover { transform: scale(1.12); }
+.vod-fav:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 /* O cartao ocupa exatamente uma coluna: a largura vem do flex-basis
  * (calculado com o numero de colunas).
  *
@@ -2171,15 +2198,6 @@ section.vod-detail [hidden] { display: none !important; }
   .side-left, .side-list { max-height: 340px; }
   .stage { overflow: visible; }
   .loader { min-width: 100%; }
-
-  /* Sem altura fixa nao existe "meio da tela": o espacamento e explicito.
-     A coluna comeca no topo e cresce com o conteudo. */
-  .home-buttons { margin-top: 0; margin-bottom: 26px; }
-  /* Os cartoes nao cabem lado a lado na largura cheia: a grade se ajusta
-     (auto-fit) e quebra em mais fileiras conforme a largura. O minimo e
-     150 px (e nao 160) para os cinco cartoes ainda caberem numa fileira
-     mesmo com a barra de rolagem estreitando a tela. */
-  .home-buttons { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
 }
 
 /* Celular: a capa do episodio sobe para cima e a informacao vem abaixo
@@ -2250,17 +2268,16 @@ body::before {
 
 /* ---------------- movimento reduzido ---------------- */
 
-/* O launcher usa movimento (elevacao dos cartoes, glow) como parte do
-   feedback de foco. Quem pede menos movimento recebe o mesmo estado sem
-   animacao — o anel branco de foco continua marcando onde o cursor esta. */
+/* O cartao da tela inicial (e o menu da barra) usam movimento leve como
+   parte do feedback de foco. Quem pede menos movimento recebe o mesmo estado
+   sem animacao — o anel de foco continua marcando onde o cursor esta. */
 @media (prefers-reduced-motion: reduce) {
-  .home-btn,
-  .home-ico,
-  .home-label { transition: none; }
-  .home-btn:hover,
-  .home-btn:focus-visible { transform: none; }
-  .home-btn:hover .home-ico,
-  .home-btn:focus-visible .home-ico { transform: none; }
+  .home-card,
+  .menu-item,
+  .vod-fav { transition: none; }
+  .home-card:hover,
+  .home-card:focus-visible,
+  .vod-fav:hover { transform: none; }
   /* A barra de busca abre sem crescer: o campo ja aparece com o tamanho
      final (quem nao quer movimento nao perde o controle da busca). */
   .search-field { transition: none; }
