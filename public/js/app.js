@@ -145,6 +145,9 @@ const els = {
   playlistsCancel: $('#playlists-cancel'),
   // filtro de conteudo adulto (configuracoes)
   adultBlock: $('#adult-block'),
+  // listas do app (configuracoes): "Visto Recentemente" e "Continue Assistindo"
+  listasInfo: $('#listas-info'),
+  limparListas: $('#limpar-listas'),
   // controle dos pais (PIN das categorias adultas)
   parentalForm: $('#parental-form'),
   parentalInfo: $('#parental-info'),
@@ -2188,6 +2191,7 @@ function renderSettings() {
   // O interruptor do filtro de conteudo adulto.
   els.adultBlock.checked = adultBlockOn();
   atualizaInfoParental();
+  atualizaInfoListas();
 }
 
 /**
@@ -2207,6 +2211,97 @@ async function atualizaInfoParental() {
   } catch {
     els.parentalInfo.textContent = 'PIN das categorias adultas';
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* listas do app: "Visto Recentemente" e "Continue Assistindo"         */
+/* ------------------------------------------------------------------ */
+//
+// As duas listas sao do navegador (localStorage) e sao POR PLAYLIST: cada
+// playlist tem a sua chave (o hash da URL). O botao das Configuracoes
+// apaga as listas de TODAS as playlists — o que o usuario ve ali e' o
+// conjunto das listas do navegador, nao a de um provedor so.
+//
+// Os favoritos NAO sao apagados: eles sao outra coisa (a lista de
+// marcados) e continuam como estao.
+
+/**
+ * Quantos itens tem cada lista em todas as playlists do navegador.
+ *
+ * @returns {{recentes: number, progresso: number}}
+ */
+function contaListasGuardadas() {
+  let recentes = 0;
+  let progresso = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const chave = localStorage.key(i);
+      if (!chave) continue;
+      if (!chave.startsWith('iptv:recent:') && !chave.startsWith('iptv:progress:')) continue;
+      const lista = readStored(chave, []);
+      if (!Array.isArray(lista)) continue;
+      if (chave.startsWith('iptv:recent:')) recentes += lista.length;
+      else progresso += lista.length;
+    }
+  } catch { /* storage bloqueado (modo privado): nada a contar */ }
+  return { recentes, progresso };
+}
+
+/**
+ * Texto do card das listas: quantos itens tem cada uma (e o botao so
+ * fica ativo quando ha algo para apagar).
+ */
+function atualizaInfoListas() {
+  if (!els.listasInfo || !els.limparListas) return;
+  const { recentes, progresso } = contaListasGuardadas();
+  const partes = [];
+  if (recentes) {
+    partes.push(`${recentes.toLocaleString('pt-BR')} ${recentes === 1 ? 'canal visto' : 'canais vistos'}`);
+  }
+  if (progresso) {
+    partes.push(`${progresso.toLocaleString('pt-BR')} ${progresso === 1 ? 'título em andamento' : 'títulos em andamento'}`);
+  }
+  els.listasInfo.textContent = partes.length ? partes.join(' · ') : 'Nenhum item guardado';
+  els.limparListas.disabled = !recentes && !progresso;
+}
+
+/**
+ * Apaga as listas "Visto Recentemente" e "Continue Assistindo".
+ *
+ * Some com as chaves de todas as playlists e limpa a memoria da aba: as
+ * listas, os contadores e a tela inicial passam a mostrar o catalogo sem
+ * historico.
+ */
+function apagarListas() {
+  const chaves = [];
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const chave = localStorage.key(i);
+      if (!chave) continue;
+      if (chave.startsWith('iptv:progress:') || chave.startsWith('iptv:recent:')) chaves.push(chave);
+    }
+  } catch { /* storage bloqueado: so a memoria da aba e' limpa */ }
+  for (const chave of chaves) removeStored(chave);
+
+  // A memoria da aba: as listas somem da tela na hora.
+  state.progress = [];
+  state.recent = [];
+  refreshContinueCount();
+  refreshRecentCount();
+
+  // O filtro ligado (a lista que sumiu) volta a desligar: a aba fica como
+  // estava antes — esperando o usuario escolher uma categoria.
+  const filtroLigado = state.continueOnly || state.recentOnly;
+  state.continueOnly = false;
+  state.recentOnly = false;
+  if (filtroLigado) {
+    state.group = null;
+    renderGroups();
+    loadChannels({ reset: true });
+  }
+
+  atualizaInfoListas();
+  toast('Listas apagadas: Visto Recentemente e Continue Assistindo.');
 }
 
 /* --- controles da pagina de configuracoes --- */
@@ -2245,6 +2340,11 @@ els.adultBlock.addEventListener('change', async () => {
     els.adultBlock.checked = false;
   }
   await alternarFiltroAdulto(els.adultBlock.checked);
+});
+
+// Apaga as listas do app ("Visto Recentemente" e "Continue Assistindo").
+els.limparListas.addEventListener('click', () => {
+  apagarListas();
 });
 
 /* ------------------------------------------------------------------ */
@@ -4625,6 +4725,9 @@ window.iptv = {
   rememberProgress,
   forgetProgress,
   findProgress,
+  // Listas do app (Visto Recentemente / Continue Assistindo).
+  apagarListas,
+  contaListasGuardadas,
   renderGroups,
   // Tela inicial (o catalogo de coluna).
   renderHome,
