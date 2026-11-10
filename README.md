@@ -322,7 +322,9 @@ Sem nada guardado, o botão fica desabilitado.
 
 **Filtro parental.** A preferência fica no navegador
 (`localStorage: iptv:adultBlock`, padrão desligado) e vale por navegador, não
-por conta: em outro computador o filtro começa desligado. Categorias com rótulo
+por conta: em outro computador o filtro começa desligado. O interruptor é
+**grafite** (sem o violeta do destaque): ligado, ele fica com o trilho escuro e
+a bola clara. Categorias com rótulo
 adulto do provedor (`XXX`, `Adult`, `Erotico`, `Sexy`, `Playboy`…) somem
 inteiras; títulos só são bloqueados quando carregam uma marca explícita
 (`pornô`, `hentai`, `brazzers`, `onlyfans`) — palavras ambíguas como

@@ -610,7 +610,7 @@ a.btn {
   background: var(--nox-surface-2);
   cursor: pointer;
 }
-.switch-row:hover { border-color: var(--accent-line); }
+.switch-row:hover { border-color: var(--nox-line-3); }
 .switch-text {
   display: flex;
   flex-direction: column;
@@ -648,13 +648,15 @@ a.btn {
   background: var(--nox-muted);
   transition: transform .15s ease, background .15s ease;
 }
+/* Interruptor ligado: no GRAFITE, sem o violeta do destaque — o trilho
+   escuro com a bola clara mostra o estado. */
 .switch:checked + .switch-track {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
+  border-color: var(--nox-line-3);
+  background: var(--nox-surface-2);
 }
 .switch:checked + .switch-track::after {
   transform: translateX(18px);
-  background: var(--accent);
+  background: var(--nox-text);
 }
 .switch:focus-visible + .switch-track {
   outline: 2px solid var(--focus-ring);
