@@ -1679,37 +1679,43 @@ section.vod-detail [hidden] { display: none !important; }
    bolinha a esquerda do logo ocupava espaco e poluia a leitura da lista. A
    biblioteca continua identificada pelo texto (categoria + badge). */
 
-/* ---------------- tela inicial (catalogo de coluna) ---------------- */
+/* ---------------- tela inicial (destaque + fileira) ---------------- */
 
 .home[hidden] { display: none !important; }
 
-/* A tela inicial e um catalogo: uma coluna larga e centralizada, com cartoes
-   na HORIZONTAL (capa a esquerda, informacoes a direita). A navegacao e a
-   ROLAGEM para baixo — por isso a tela e o proprio container de rolagem (nao
-   ha mais botoes de entrada: Canais/Filmes/Series estao na barra do topo e
-   playlists/configuracoes no menu do canto superior esquerdo). */
+/* A tela inicial e um painel que CABE na janela: ela nunca rola. O catalogo
+   e' o DESTAQUE (o ultimo filme/serie assistido, em tamanho grande, no
+   espaco que sobra da tela) mais uma fileira com os proximos itens. Nao ha
+   mais botoes de entrada: Canais/Filmes/Series estao na barra do topo e
+   playlists/configuracoes no menu do canto superior esquerdo. */
 .home {
   --home-line: var(--nox-line-1);
   --home-glass: var(--nox-glass-1);
   --home-glass-2: var(--nox-glass-2);
   --home-shadow: 0 18px 40px rgba(var(--nox-bg-rgb), 0.5);
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
   position: relative;
   border-radius: var(--radius);
   border: 0;
   box-shadow: none;
-  overflow-x: hidden;
-  overflow-y: auto;
-  padding: 22px clamp(16px, 3vw, 40px) 30px;
+  /* Sem barra de rolagem: a tela inicial e um painel que cabe na janela. */
+  overflow: hidden;
+  padding: 20px clamp(16px, 3vw, 40px);
 }
 
 /* A coluna: larga, mas com limite. O cartao horizontal precisa de espaco para
-   a capa e o texto — uma coluna infinita deixaria a leitura cansativa. */
+   a capa e o texto — uma coluna infinita deixaria a leitura cansativa. Ela
+   ocupa a altura toda da tela: as secoes dividem o espaco e a linha de
+   validade fecha a coluna no fim. */
 .home-coluna {
   display: flex;
   flex-direction: column;
-  gap: 26px;
+  gap: clamp(12px, 2vh, 26px);
+  flex: 1;
+  min-height: 0;
   width: min(1080px, 100%);
   margin: 0 auto;
 }
@@ -1722,6 +1728,7 @@ section.vod-detail [hidden] { display: none !important; }
   justify-content: center;
   gap: 8px;
   flex-wrap: wrap;
+  flex: none;
   color: var(--muted);
   font-size: 12.5px;
 }
@@ -1735,16 +1742,39 @@ section.vod-detail [hidden] { display: none !important; }
   font-size: 12px;
 }
 
-/* As secoes (Continue Assistindo, Favoritos, Visto Recentemente) empilhadas:
-   descer a pagina e passar de uma para a outra. */
+/* O DESTAQUE: o unico item que CRESCE — ele toma o espaco que sobra da tela
+   (o resto da coluna e' a fileira e a linha de validade). O rotulo da secao
+   fica no destaque; a fileira embaixo nao o repete. */
+.home-destaque {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.home-destaque:empty { display: none; }
+
+/* A fileira: os proximos itens do catalogo, lado a lado (um cartao
+   horizontal cada), com o rotulo da secao acima. */
 .home-secoes {
   display: flex;
   flex-direction: column;
-  gap: 30px;
+  gap: clamp(12px, 2vh, 26px);
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+/* Cada secao: titulo + fileira de cartoes. */
+.home-secao {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
 }
 
 .home-secao-titulo {
-  margin: 0 0 12px;
+  flex: none;
+  margin: 0;
   color: var(--muted);
   font-size: 12.5px;
   font-weight: 700;
@@ -1752,23 +1782,28 @@ section.vod-detail [hidden] { display: none !important; }
   text-transform: uppercase;
 }
 
+/* A fileira de cartoes: colunas lado a lado, na largura que sobra. Sem
+   `overflow: hidden` — o cartao que levanta no hover nao pode ser cortado. */
 .home-lista {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
+.home-lista > li { display: flex; min-height: 0; }
 
 /* O cartao da tela inicial: HORIZONTAL. A capa fica na coluna da esquerda
-   (largura fixa) e a informacao ocupa o resto da linha. O cartao inteiro e um
-   botao: abre o item (detalhes de filme/serie ou o canal ao vivo). */
+   (a largura da coluna e' a da capa) e a informacao ocupa o resto da linha.
+   O cartao inteiro e um botao: abre o item (detalhes de filme/serie ou o
+   canal ao vivo). */
 .home-card {
   display: grid;
-  grid-template-columns: 104px minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 16px;
   width: 100%;
+  min-height: 0;
   padding: 12px;
   border: 1px solid var(--home-line);
   border-radius: 18px;
@@ -1779,6 +1814,7 @@ section.vod-detail [hidden] { display: none !important; }
   font: inherit;
   text-align: left;
   cursor: pointer;
+  overflow: hidden;
   transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
 }
 
@@ -1791,10 +1827,16 @@ section.vod-detail [hidden] { display: none !important; }
 .home-card:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 /* A capa: poster 2:3 para filmes e series (o mesmo tamanho em todos os
-   cartoes, para a coluna da esquerda nao variar). */
+   cartoes, para a coluna da esquerda nao variar). A altura segue a da janela
+   e encolhe se a linha do cartao for mais baixa que a capa. */
 .home-capa {
   position: relative;
+  height: clamp(72px, 17vh, 156px);
+  max-height: 100%;
+  width: auto;
+  max-width: 112px;
   aspect-ratio: 2 / 3;
+  align-self: center;
   border-radius: 12px;
   overflow: hidden;
   background: var(--nox-glass-3);
@@ -1816,8 +1858,84 @@ section.vod-detail [hidden] { display: none !important; }
 
 /* Canal ao vivo: o logo do provedor nao tem formato de poster — ele aparece
    contido, numa faixa 16:9. */
-.home-card[data-tipo="live"] .home-capa { aspect-ratio: 16 / 9; }
+.home-card[data-tipo="live"] .home-capa {
+  width: 112px;
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
 .home-card[data-tipo="live"] .home-capa img { object-fit: contain; padding: 10px; }
+
+/* ---------------- tela inicial: o destaque ---------------- */
+
+/* O cartao do destaque: o mesmo cartao da fileira, em tamanho grande — a
+   capa (poster) grande a esquerda e as informacoes a direita. E' ele que
+   ocupa o espaco que sobra da tela. */
+.home-destaque-cartao {
+  flex: 1 1 auto;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: clamp(16px, 2vw, 28px);
+  align-items: center;
+  min-height: 0;
+  padding: clamp(14px, 1.6vw, 22px);
+  border-radius: 22px;
+}
+.home-destaque-cartao .home-capa {
+  height: 100%;
+  max-height: min(46vh, 420px);
+  max-width: 300px;
+  border-radius: 16px;
+}
+.home-destaque-cartao[data-tipo="live"] .home-capa {
+  width: auto;
+  height: 100%;
+  max-height: min(30vh, 260px);
+  max-width: 460px;
+}
+/* O bloco de texto do destaque nao estica pela tela toda: a barra de
+   progresso acompanha a largura do texto (e nao a do cartao). */
+.home-destaque-cartao .home-corpo { max-width: 620px; }
+.home-destaque-cartao .home-card-nome {
+  font-size: clamp(22px, 2.4vw, 32px);
+  line-height: 1.15;
+}
+.home-destaque-cartao .home-card-info { font-size: 15px; }
+.home-destaque-cartao .home-card-cta { margin-top: 6px; }
+.home-destaque-cartao .home-card-barra { gap: 14px; }
+.home-destaque-cartao .home-card-progresso { height: 8px; }
+.home-destaque-cartao .home-card-pct { font-size: 14px; }
+
+/* A fileira: os cartoes sao menores (a capa encolhe) — eles sao o catalogo
+   do lado do destaque, nao o foco da tela. */
+.home-lista .home-capa {
+  height: clamp(64px, 12vh, 112px);
+  max-width: 84px;
+}
+.home-lista .home-card[data-tipo="live"] .home-capa { width: 84px; }
+.home-lista .home-card { padding: 10px; border-radius: 16px; }
+.home-lista .home-card-nome { font-size: 15px; }
+.home-lista .home-card-info { font-size: 12px; }
+
+/* A chamada do destaque: uma pilula DENTRO do botao (o cartao inteiro ja e'
+   o botao) — e' o convite visual, nao um segundo alvo de clique. */
+.home-card-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 9px 18px;
+  border-radius: 999px;
+  background: var(--nox-gradient);
+  color: var(--nox-on-accent);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.home-card-cta::before {
+  content: "▶";
+  font-size: 10px;
+  line-height: 1;
+}
 
 /* Selo do episodio (Continue Assistindo), sobre a capa. */
 .home-card-selo {
@@ -1839,22 +1957,34 @@ section.vod-detail [hidden] { display: none !important; }
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  min-height: 0;
+  max-height: 100%;
   align-self: center;
+  overflow: hidden;
 }
 .home-card-nome {
   font-size: 17px;
   font-weight: 650;
   line-height: 1.25;
+  /* No maximo duas linhas: o nome longo nao empurra o cartao. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .home-card-info {
   color: var(--muted);
   font-size: 13px;
   line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .home-card-badges {
   display: flex;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow: hidden;
 }
 .home-card-badge {
   padding: 2px 8px;
@@ -1901,6 +2031,7 @@ section.vod-detail [hidden] { display: none !important; }
   display: flex;
   align-items: center;
   gap: 10px;
+  align-self: flex-start;
   padding: 14px 16px;
   border: 1px dashed var(--nox-line-2);
   border-radius: 14px;
@@ -2251,9 +2382,14 @@ section.vod-detail [hidden] { display: none !important; }
 /* O cartao na horizontal encolhe a coluna da capa em telas estreitas: a
    informacao precisa de espaco para respirar. */
 @media (max-width: 720px) {
-  .home-card { grid-template-columns: 76px minmax(0, 1fr); gap: 12px; }
+  .home-capa { height: clamp(64px, 14vh, 120px); max-width: 84px; }
+  .home-card[data-tipo="live"] .home-capa { width: 84px; }
+  .home-card { gap: 12px; }
   .home-card-nome { font-size: 16px; }
   .home { padding-top: 16px; }
+  /* A fileira continua LADO A LADO: os cartoes ficam mais estreitos em vez
+     de virar uma pilha vertical (a tela inicial nao pode rolar). */
+  .home-lista { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
 }
 
 /* ---------------- luz ambiente no fundo ---------------- */

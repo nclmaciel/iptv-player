@@ -90,12 +90,14 @@
       </div>
     </header>
 
-    <!-- A tela inicial e um catalogo de coluna unica: cada item e um cartao
-         na horizontal (capa a esquerda, informacoes a direita) e a navegacao
-         e a rolagem para baixo. As secoes (Continue Assistindo, Favoritos,
-         Visto Recentemente) sao montadas pelo app.js. -->
+    <!-- A tela inicial mostra o DESTAQUE (o ultimo filme/serie assistido, em
+         cartao grande, no espaco que sobra da tela) e uma fileira com os
+         proximos itens. A validade da playlist fica no rodape da coluna. -->
     <main class="home" id="home" aria-label="Tela inicial">
       <div class="home-coluna" id="home-coluna">
+        <!-- O destaque: o rotulo + o cartao grande. Montado pelo app.js. -->
+        <div class="home-destaque" id="home-destaque"></div>
+        <!-- A fileira com os proximos itens; e os avisos de tela vazia. -->
         <div class="home-secoes" id="home-secoes"></div>
         <!-- A validade da playlist fica no rodape da coluna (o que era o
              rodape do launcher), centralizada. -->

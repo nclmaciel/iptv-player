@@ -47,22 +47,22 @@ URL à mão em **Configurações**.
    **navegação em texto** — **Início**, **Canais**, **Filmes**, **Séries** —
    **centralizada**, com o item ativo em **pílula branca** (texto escuro) e a
    marca no canto direito).
-   Abaixo dela vem o **catálogo de coluna única**: a tela é uma coluna larga e
-   centralizada que **rola para baixo**. A coluna abre na **mesma regra das
-   abas**: no **histórico do usuário** quando ele existe — **Continue
-   Assistindo** (filmes e séries) e **Visto Recentemente** (canais) — e, sem
-   histórico, no **primeiro grupo que a API devolve** (o mesmo que a aba ativa
-   abriria). As outras seções (**Continue Assistindo** e **Visto
-   Recentemente**) vêm depois, e a seção vazia explica o que falta. Para ver
-   qualquer coisa a tela precisa da playlist: a URL guardada no navegador é
-   carregada automaticamente (o servidor já a tem em cache). Cada item é um
-   **cartão na horizontal**:
-   a **capa à esquerda** (poster 2:3 para filmes e séries, faixa 16:9 com o
-   logo para canais) e as **informações à direita** (nome, onde parou/que
-   categoria é e, quando há progresso, a **barra com o percentual**; o selo do
-   episódio fica sobre a capa). Clicar abre o item:
-   **canal ao vivo toca na hora** (a aba Canais entra em cena) e
-   **filme/série abre a página de detalhes** (a aba do item entra em cena).
+   Abaixo dela vem o **destaque**: o **último filme/série assistido** (o mais
+   recente do histórico) em **tamanho grande**, com o **rótulo da seção**
+   (**Continue Assistindo**, **Visto Recentemente** ou o nome do grupo) acima
+   e ocupando o espaço que sobra da tela — a **capa (poster) grande à
+   esquerda** e as **informações à direita** (nome, onde parou, a **barra com
+   o percentual** e a chamada em **pílula**: **Continuar assistindo**,
+   **Assistir agora** ou **Ver detalhes**). Clicar abre o item:
+   **filme/série abre a página de detalhes** (a aba do item entra em cena) e
+   **canal ao vivo toca na hora** (a aba Canais entra em cena). Sem histórico
+   de VOD, o destaque é o **canal visto por último**; sem nenhum histórico, é
+   o **primeiro item do grupo que a API devolve**. Embaixo do destaque, uma
+   **fileira** com os **próximos itens** do mesmo catálogo (sem repetir o
+   rótulo) — no máximo **3 itens** na tela (o destaque entra na conta). A tela
+   inicial **não rola**: o catálogo cabe na janela. Para ver qualquer coisa a
+   tela precisa da playlist: a URL guardada no navegador é carregada
+   automaticamente (o servidor já a tem em cache).
    A **validade da playlist** fica no **rodapé da coluna, centralizada** (o app
    pergunta ao provedor — `user_info` do Xtream — e some com a linha quando não
    há dados).
@@ -202,7 +202,6 @@ URL à mão em **Configurações**.
 | Pausar / retomar | `Espaço` (na biblioteca) |
 | Silenciar | `M` |
 | Tela cheia | `F` (alterna entrada/saída) |
-| Rolar a tela inicial (o catálogo) | roda do mouse / `Page Down` / `Page Up` |
 | Focar a busca | `/` |
 | Trocar de canal (foco na lista) | `↑` / `↓` + `Enter` |
 | Limpar a busca | `Esc` (com a busca focada) |
@@ -491,9 +490,9 @@ navegador ──> servidor Node local (http://127.0.0.1:4300)
   `seriesId` do provedor (a playlist repete o mesmo show em várias
   categorias, cada uma com o seu cartão). O `app.js` cuida do storage e da
   tela; este módulo só decide o que entra, o que sai e o que cada URL
-  retoma. A **tela inicial** (catálogo de coluna: Continue Assistindo e Visto
-  Recentemente, em cartões horizontais) é montada pelo `app.js`
-  (`renderHome`), que junta essas duas listas.
+  retoma. A **tela inicial** (o **destaque** — o último filme/série assistido,
+  em tamanho grande — e a **fileira** com os próximos itens) é montada pelo
+  `app.js` (`renderHome`).
 
 ### Índice em memória
 
@@ -849,18 +848,27 @@ série.
   barra cresce **proporcionalmente** em qualquer largura, sem nunca invadir
   o menu ou a marca. A barra também é remedida quando a janela muda de
   tamanho.
-- **A tela inicial é um catálogo de coluna única**: `width: min(1080px, 100%)`
-  centralizada, com as duas seções (**Continue Assistindo** e **Visto
-  Recentemente**) empilhadas — a navegação é a **rolagem para baixo**
-  (`overflow-y: auto` na própria tela; a janela do navegador nunca cresce).
-  Máximo de 24 itens por seção.
-- **O cartão é horizontal**: `grid-template-columns: 104px minmax(0, 1fr)` —
-  a **capa à esquerda** (poster 2:3 para filmes e séries; faixa 16:9 com o
-  logo contido para canais ao vivo) e as **informações à direita** (nome,
-  onde parou/categoria e, quando há, a barra de progresso com o percentual).
-  O selo do episódio fica sobre a capa. Em telas estreitas (≤ 720 px) a
-  coluna da capa encolhe para 76 px. O cartão tem vidro (`--nox-glass-1` com
-  `backdrop-filter`) e sobe 2 px no hover/foco.
+- **A tela inicial não rola**: ela é um painel que cabe na janela
+  (`overflow: hidden` na própria tela; a janela do navegador nunca cresce).
+  O conteúdo é o **destaque** (o último filme/série assistido, em tamanho
+  grande) mais uma **fileira** com os próximos itens — no máximo **3 itens**
+  (o destaque entra na conta). A coluna é `width: min(1080px, 100%)`
+  centralizada e o destaque é o único item que **cresce**: ele toma o espaço
+  que sobra. O **rótulo da seção** fica no destaque (a fileira não o repete)
+  e a chamada é uma **pílula dentro do botão** — `Continuar assistindo`
+  (filme/série com progresso), `Assistir agora` (canal ao vivo) ou
+  `Ver detalhes` (item sem progresso). O texto do destaque tem
+  `max-width: 620px`, para a barra de progresso não esticar pela tela toda.
+- **O cartão é horizontal**: `grid-template-columns: auto minmax(0, 1fr)` —
+  a **capa à esquerda** (a largura da coluna é a da capa: poster 2:3 para
+  filmes e séries; faixa 16:9 com o logo contido para canais ao vivo) e as
+  **informações à direita** (nome, onde parou/categoria e, quando há, a barra
+  de progresso com o percentual). O selo do episódio fica sobre a capa. A
+  altura da capa segue a da janela (`clamp(72px, 17vh, 156px)`) e encolhe
+  quando o cartão fica mais baixo que ela; no destaque ela cresce (até
+  `min(46vh, 420px)`). O cartão tem vidro (`--nox-glass-1` com
+  `backdrop-filter`) e sobe 2 px no hover/foco — sem `overflow: hidden` nos
+  pais, para o topo do cartão não ser cortado.
 - **A capa que falha vira iniciais**: se a imagem do provedor não carrega
   (link morto, 403 de hotlink), o cartao mostra as iniciais do titulo no
   lugar — a coluna nao desmonta.
