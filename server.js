@@ -49,6 +49,8 @@ import {
   saveEpgCache,
   readEpgCache,
   diskCacheStatus,
+  knownUrls,
+  rememberUrl,
 } from './lib/diskcache.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -70,13 +72,15 @@ const EPG_CACHE_MAX = 2;
 /* configuracao local (opcional)                                       */
 /* ------------------------------------------------------------------ */
 //
-// O "config.json" na raiz do projeto define a playlist e o EPG padrao do
-// servidor. O arquivo e opcional: sem ele o app funciona como antes (a URL e
-// colada em Configuracoes e fica salva no navegador). Com ele, qualquer
-// navegador que abrir o app ja entra com o provedor configurado — util
-// porque as credenciais do provedor nao precisam ser digitadas de novo.
+// O "config.json" na raiz do projeto guarda so as preferencias do
+// servidor. Ele e' opcional.
 //
-//   { "playlistUrl": "https://...", "epgUrl": "https://...", "parentalPin": "0000" }
+// O player NAO tem playlist padrao: quem escolhe a playlist e' o usuario,
+// que cola a URL de qualquer servidor na pagina de Playlists. O servidor
+// nao guarda nem sugere nenhuma — ele apenas indexa e serve o que o
+// usuario pediu.
+//
+//   { "parentalPin": "0000" }
 //
 // O config.json do projeto (a pasta dele pode ser apontada para outro
 // arquivo — e' assim que os testes nao mexem no config de verdade).
@@ -89,16 +93,14 @@ function loadLocalConfig() {
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
     return {
-      playlistUrl: typeof parsed.playlistUrl === 'string' ? parsed.playlistUrl.trim() : '',
-      epgUrl: typeof parsed.epgUrl === 'string' ? parsed.epgUrl.trim() : '',
       // PIN do controle dos pais: 4 digitos. O padrao e' "0000".
       parentalPin: typeof parsed.parentalPin === 'string' && /^\d{4}$/.test(parsed.parentalPin.trim())
         ? parsed.parentalPin.trim()
         : '0000',
     };
   } catch {
-    // Sem config.json (ou com JSON invalido): o app segue sem valores padrao.
-    return { playlistUrl: '', epgUrl: '', parentalPin: '0000' };
+    // Sem config.json (ou com JSON invalido): o app segue com o PIN padrao.
+    return { parentalPin: '0000' };
   }
 }
 
@@ -111,6 +113,10 @@ let parentalPin = CONFIG.parentalPin || '0000';
 /**
  * Grava o config.json preservando o resto das chaves.
  *
+ * As chaves de playlist (`playlistUrl`/`epgUrl`) sao removidas: o player nao
+ * tem playlist padrao — uma URL antiga esquecida no arquivo so faria
+ * confusao (ela nao e' lida por nada).
+ *
  * @param {object} patch campos a atualizar
  */
 function saveLocalConfig(patch) {
@@ -120,6 +126,8 @@ function saveLocalConfig(patch) {
     atual = JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch { /* arquivo novo: comeca vazio */ }
   const novo = { ...atual, ...patch };
+  delete novo.playlistUrl;
+  delete novo.epgUrl;
   fs.writeFileSync(file, `${JSON.stringify(novo, null, 2)}\n`, 'utf8');
   return novo;
 }
@@ -485,6 +493,9 @@ async function restorePlaylistFromDisk(key, state = null) {
   });
   const data = organizeCategories(parsed, saved.meta.categories || null);
   data.adult = analyzeAdultContent(data);
+  // A URL entra na lista de "ja usadas": assim a proxima vez que o servidor
+  // subir, ele sabe que tem indice para reconstruir.
+  rememberUrl(key).catch(() => { /* lista de URLs e' um extra: nao e' critico */ });
   return {
     data,
     stats: {
@@ -562,6 +573,10 @@ async function loadPlaylist(rawUrl, refresh = false) {
         categories: apiCategories,
         stats: { total: data.total, typeCounts: data.typeCounts },
       }).catch((err) => console.warn('[cache] nao deu para gravar a playlist em disco:', describeError(err)));
+      // A URL fica na lista de "ja usadas": e' ela que permite ao servidor
+      // reconstruir o indice do disco quando subir (o servidor nao tem
+      // playlist padrao — quem escolhe e' o usuario).
+      rememberUrl(key).catch(() => { /* lista de URLs e' um extra: nao e' critico */ });
       loadingState.set(key, { state: 'ready', bytes: data.bytes, total: data.bytes, message: 'Pronto.' });
       return { data, stats };
     } catch (err) {
@@ -1497,12 +1512,11 @@ async function providerAccount(source) {
 }
 
 async function handleAccountApi(res, query) {
-  // A URL vem do navegador (a playlist salva nele); sem ela, usa a do
-  // servidor (playlist carregada ou config.json).
+  // A URL vem do navegador (a playlist que o usuario escolheu); sem ela,
+  // usa a playlist que o servidor tem carregada.
   const source = (query.get('url') || '').trim()
-    || (currentPlaylist && currentPlaylist.sourceUrl)
-    || CONFIG.playlistUrl;
-  if (!source) return sendJson(res, 409, { ok: false, error: 'Nenhuma playlist configurada ainda.' });
+    || (currentPlaylist && currentPlaylist.sourceUrl);
+  if (!source) return sendJson(res, 409, { ok: false, error: 'Nenhuma playlist carregada ainda.' });
   const data = await providerAccount(source);
   return sendJson(res, data.ok ? 200 : 502, data);
 }
@@ -1654,7 +1668,7 @@ const server = http.createServer(async (req, res) => {
       // O cache em disco: e' o que permite ao app funcionar (com o aviso de
       // "provedor indisponivel") quando o servidor reinicia com o provedor
       // fora do ar.
-      const disco = await diskCacheStatus(CONFIG.playlistUrl, CONFIG.epgUrl);
+      const disco = await diskCacheStatus();
       return sendJson(res, 200, {
         ok: true,
         uptime: Math.round(process.uptime()),
@@ -1664,10 +1678,6 @@ const server = http.createServer(async (req, res) => {
         playlistChannels: currentPlaylist ? currentPlaylist.total : 0,
         playlistTypes: currentPlaylist ? currentPlaylist.typeCounts : null,
         epgLoaded: Boolean(currentEpg),
-        // Playlist/EPG padrao do config.json: o browser usa quando ainda nao
-        // tem URL salva neste dispositivo.
-        defaultPlaylist: CONFIG.playlistUrl,
-        defaultEpg: CONFIG.epgUrl,
         // Controle dos pais: se o PIN ainda e' o padrao (0000).
         parentalPadrao: parentalPin === '0000',
         diskCache: disco,
@@ -1748,13 +1758,16 @@ server.listen(PORT, HOST, () => {
 });
 
 /**
- * Ao subir, o cache em disco da playlist padrao volta para a memoria.
+ * Ao subir, o cache em disco das playlists ja usadas volta para a memoria.
  *
  * E' o que salva o app quando o provedor esta fora do ar: o indice e'
  * reconstruido do M3U gravado no ultimo download, sem pedir nada ao
  * provedor. A promessa fica registrada em `pendingPlaylist`, entao o
  * primeiro pedido do browser espera a mesma reconstrucao (em vez de
  * comecar um download que vai falhar).
+ *
+ * O servidor nao tem playlist padrao: as URLs sao as que o USUARIO ja
+ * pediu antes (a lista fica no `urls.json`, dentro da pasta de cache).
  *
  * @param {string} url URL da playlist
  */
@@ -1794,4 +1807,18 @@ function bootRestorePlaylist(url) {
   });
 }
 
-if (CONFIG.playlistUrl) bootRestorePlaylist(CONFIG.playlistUrl);
+/**
+ * Recupera do disco as playlists que o usuario ja usou.
+ *
+ * Sem playlist padrao no servidor, o cache do disco e' a memoria de longo
+ * prazo das playlists do usuario: ao subir, o servidor reparseia o que
+ * tem em disco e volta a servir o catalogo, mesmo com o provedor fora.
+ *
+ * A lista vem da mais recente para a mais antiga: a ultima a ser restaurada
+ * (a mais recente) e' a que fica em memoria como a playlist em uso.
+ */
+knownUrls()
+  .then((urls) => {
+    for (const url of [...urls].reverse()) bootRestorePlaylist(url);
+  })
+  .catch(() => { /* sem historico: o app comeca vazio, como sempre */ });

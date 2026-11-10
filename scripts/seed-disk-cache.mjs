@@ -13,14 +13,8 @@
  * As credenciais ficam de fora do cache: o nome do arquivo e' o hash da URL
  * e o `meta.json` nao guarda a URL.
  */
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import { m3uFromChannels } from '../lib/playlist.js';
-import { savePlaylistCache } from '../lib/diskcache.js';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+import { savePlaylistCache, knownUrls } from '../lib/diskcache.js';
 
 function arg(nome, padrao = '') {
   const chave = `--${nome}`;
@@ -30,7 +24,6 @@ function arg(nome, padrao = '') {
 }
 
 const BASE = arg('base', 'http://127.0.0.1:4300').replace(/\/$/, '');
-const CONFIG_FILE = arg('config', path.join(ROOT, 'config.json'));
 const TIPOS = ['live', 'movie', 'series'];
 const LIMITE = 500;
 
@@ -47,17 +40,18 @@ async function json(url) {
   return dados;
 }
 
-/** A URL da playlist: a do --url, a do config.json ou a do /api/health. */
+/**
+ * A URL da playlist: a do --url ou a ultima URL que o servidor ja usou.
+ *
+ * O servidor nao tem playlist padrao: a lista de URLs usadas vive no
+ * `.cache/urls.json` (gravada pelo proprio servidor a cada download).
+ */
 async function urlDaPlaylist() {
   const doArgs = arg('url');
   if (doArgs) return doArgs;
-  try {
-    const config = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
-    if (config.playlistUrl) return config.playlistUrl;
-  } catch { /* sem config.json */ }
-  const health = await json(`${BASE}/api/health`);
-  if (!health.defaultPlaylist) throw new Error('Nenhuma URL de playlist encontrada (use --url).');
-  return health.defaultPlaylist;
+  const usadas = await knownUrls();
+  if (usadas.length) return usadas[0];
+  throw new Error('Nenhuma URL de playlist encontrada (use --url).');
 }
 
 /**

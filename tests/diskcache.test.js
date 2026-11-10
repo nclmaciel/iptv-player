@@ -29,6 +29,8 @@ const {
   fileKey,
   pruneCache,
   diskCacheStatus,
+  knownUrls,
+  rememberUrl,
 } = await import('../lib/diskcache.js');
 
 const URL_PL = 'http://provedor.example.com/get.php?username=joao&password=segredo';
@@ -98,11 +100,37 @@ test('as copias mais antigas sao apagadas', async () => {
 
 test('o status do cache nao expoe a URL', async () => {
   await savePlaylistCache(URL_PL, { m3u: '#EXTM3U\n', stats: { total: 1 } });
-  const status = await diskCacheStatus(URL_PL, '');
-  assert.ok(status.playlist, 'o cache da playlist deveria aparecer');
-  assert.equal(status.playlist.total, 1);
-  assert.equal(status.playlist.stale, true);
+  const status = await diskCacheStatus();
+  assert.ok(Array.isArray(status.playlists), 'a lista de playlists deveria aparecer');
+  assert.ok(status.playlists.length > 0, 'o cache da playlist deveria aparecer');
+  const daUrl = status.playlists.find((p) => p.total === 1);
+  assert.ok(daUrl, 'o cache da playlist deveria aparecer');
+  assert.ok(daUrl.savedAt > 0);
   assert.equal(JSON.stringify(status).includes('segredo'), false);
+});
+
+test('as URLs usadas ficam guardadas para o boot do servidor', async () => {
+  const url = 'http://provedor.example.com/get.php?username=joao&password=segredo';
+  const antes = await knownUrls();
+  assert.equal(Array.isArray(antes), true);
+
+  const depois = await rememberUrl(url);
+  assert.ok(depois.includes(url), 'a URL usada deveria ser lembrada');
+  assert.ok((await knownUrls()).includes(url), 'a URL deveria sobreviver a uma releitura');
+
+  // A URL mais recente vem primeiro (e' a que o boot tenta primeiro).
+  const lista = await knownUrls();
+  assert.equal(lista[0], url);
+  // Nao duplica a mesma URL.
+  await rememberUrl(url);
+  assert.equal((await knownUrls()).filter((u) => u === url).length, 1);
+});
+
+test('so entram URLs http(s) na lista', async () => {
+  const antes = (await knownUrls()).length;
+  await rememberUrl('arquivo://nao-e-http');
+  await rememberUrl('');
+  assert.equal((await knownUrls()).length, antes);
 });
 
 test('m3uFromChannels reconstrói uma M3U que o parser entende de novo', async () => {

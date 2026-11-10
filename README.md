@@ -10,34 +10,37 @@ npm run dev          # idem, com --watch          # idem, com --watch
 npm test             # testes (node:test, sem dependencias)
 ```
 
-## Playlist e EPG padrão (config.json)
+## Sem playlist padrão: o usuário escolhe
 
-O arquivo opcional **`config.json`** na raiz do projeto define a playlist e o EPG
-padrões do servidor:
+O player **não tem playlist padrão** e **não fornece nenhuma**. Quem escolhe é o
+usuário: ele cola a URL M3U de **qualquer servidor** na página de **Playlists**
+(**Adicionar playlist**) e o app passa a usar aquela.
+
+Consequências no servidor e no app:
+
+- o servidor **não tem** `playlistUrl`/`epgUrl` de lugar nenhum: o `/api/health` não
+  expõe `defaultPlaylist` nem `defaultEpg`, e nada é auto-carregado na abertura;
+- a página de **Playlists** começa **vazia** (só o que o usuário adicionou) — não
+  há entrada “Padrão do servidor”;
+- a **URL escolhida** fica no `localStorage` do navegador (`iptv:playlistUrl`) e
+  é recarregada automaticamente nas próximas aberturas;
+- o **EPG** segue a playlist: quando o XMLTV pode ser derivado da URL (Xtream),
+  ele troca junto.
+
+O **`config.json`** continua existindo, mas só para as preferências do servidor:
 
 ```json
 {
-  "playlistUrl": "http://servidor.com/get.php?username=...&password=...&type=m3u_plus",
-  "epgUrl": "http://servidor.com/xmltv.php?username=...&password=...",
   "parentalPin": "0000"
 }
 ```
 
 `parentalPin` é o **PIN do controle dos pais** (4 dígitos, padrão `0000`): é ele
 que abre as categorias adultas. O valor é gravado pelo próprio app (card
-**Controle dos pais** em Configurações) — o arquivo não é versionado porque
-guarda as credenciais do provedor.
+**Controle dos pais** em Configurações) — o arquivo não é versionado.
 
-Com ele, **qualquer navegador que abrir o app já entra com o provedor
-carregado** (não é preciso colar a URL de novo em cada máquina/navegador). Sem
-o arquivo, o app funciona como antes: a URL é colada em **Configurações** e fica
-salva no `localStorage` daquele navegador.
-
-O arquivo **não é versionado** (está no `.gitignore`) porque guarda as
-credenciais do provedor. Para trocar de provedor, edite o `config.json` e
-reinicie o servidor — a URL guardada no navegador tem prioridade sobre o
-padrão, então limpe o `localStorage` (`iptv:playlistUrl`) ou carregue a nova
-URL à mão em **Configurações**.
+Para trocar de provedor não há nada a reiniciar: **Playlists → Adicionar
+playlist** → cole a URL nova → **Usar**.
 
 ## Como usar
 
@@ -72,10 +75,9 @@ URL à mão em **Configurações**.
    **Configuração de playlists** e **Configurações** moram no **menu do canto
    superior esquerdo**. O botão **Início** (topo) volta ao catálogo da tela
    inicial.
-3. A playlist M3U (`get.php?...&type=m3u_plus`) vem da `playlistUrl` do
-   `config.json` do servidor ou da última URL salva neste navegador; para trocar
-   de provedor, use **Adicionar playlist** na página de **Playlists** (ou
-   ajuste o `config.json` do servidor e reinicie o servidor).
+3. A playlist M3U (`get.php?...&type=m3u_plus`) é a que **você** adicionou em
+   **Playlists → Adicionar playlist** — de **qualquer servidor**. Para trocar
+   de provedor, é só adicionar a URL nova e usar.
 4. Use as abas de biblioteca na barra do topo (**Canais / Filmes / Séries**) — a
    mesma barra é o cabeçalho do app: ela aparece na tela inicial, na biblioteca
    e na página de busca. Na tela inicial, a aba escolhida leva para a
@@ -182,8 +184,9 @@ URL à mão em **Configurações**.
    canal tocando); clique numa categoria para ver o conteúdo dela — clicar de
    novo nela (ou em **Favoritos** / **Visto Recentemente** /
    **Continue Assistindo**) desliga o filtro.
-5. O EPG (XMLTV) **carrega sozinho** quando o servidor tem um `epgUrl` no
-   `config.json` — não há campo para ele nas Configurações.
+5. O EPG (XMLTV) **carrega junto com a playlist**: quando o XMLTV pode ser
+   derivado da URL da playlist (Xtream), o app troca os dois — não há campo para
+   ele nas Configurações.
    O painel **Programação** (abaixo do player) mostra "agora"/"próximo" e a grade do
    canal selecionado; os badges "agora" na lista também são para TV ao vivo.
    Em Filmes/Séries o painel indica que o EPG não se aplica (só TV ao vivo tem grade).
@@ -303,9 +306,8 @@ livre; **desligar** exige o **PIN** do controle dos pais. Abaixo, o card
 (atual, novo e confirmação).
 
 A URL da playlist não fica mais na tela: o app carrega a última URL salva neste
-navegador ou, na primeira abertura, a `playlistUrl` do `config.json`. Trocar ou
-gerenciar provedores é na página de **Playlists** (entradas já salvas) ou
-ajustando o `config.json` do servidor.
+navegador (a que o usuário adicionou em **Playlists**). Trocar ou gerenciar
+provedores é na página de **Playlists** (entradas já salvas).
 
 **Filtro parental.** A preferência fica no navegador
 (`localStorage: iptv:adultBlock`, padrão desligado) e vale por navegador, não
@@ -367,7 +369,7 @@ de **vários provedores M3U** no mesmo navegador:
 
 | Card | O que faz |
 |---|---|
-| **Salvas** | A lista: a playlist **padrão do servidor** (fixa, vem do `config.json`) e as playlists salvas neste navegador |
+| **Salvas** | A lista: as playlists que o **usuário** adicionou neste navegador (de qualquer servidor) |
 
 O botão **Adicionar playlist** (no topo da página) abre um formulário curtinho
 — nome (opcional) + URL — no topo do card: **Adicionar** salva a playlist na
@@ -379,7 +381,7 @@ nada.
   biblioteca com aquela aba ativa.
 - Cada entrada mostra o **nome**, o **endereço sem a credencial** (host +
   caminho — o `username`/`password` da query string não vai para a tela) e o
-  estado: **Em uso**, **Do servidor** ou os botões **Usar**, **recarregar**
+  estado: **Em uso** ou os botões **Usar**, **recarregar**
   (ícone de setas circulares), **editar** (ícone de lápis) e **remover** (ícone
   de lixeira).
 - **Usar** troca a playlist: o servidor entrega a que ainda está no cache
@@ -393,17 +395,12 @@ nada.
 - **Editar** (lápis) transforma a própria linha em um formulário (nome + URL),
   com `Salvar` / `Cancelar`; `Esc` cancela a edição antes de fechar a página.
 - **Remover** (lixeira) apaga a entrada da lista; se ela estava em uso, o app
-  volta para a primeira que sobrou (ou para a padrão do servidor).
-- A **entrada fixa do servidor** também tem lixeira: removê-la não mexe no
-  `config.json`, só esconde a playlist padrão neste navegador e para de
-  auto-carregá-la na próxima abertura (`iptv:serverPlaylistHidden`). Para
-  trazer de volta, é só cadastrar a URL de novo pelo botão **+ Adicionar
-  playlist**.
+  volta para a primeira que sobrou (se houver alguma — não há playlist padrão).
 - A lista não tem limite. Ela vive no `localStorage` (`iptv:playlists`), junto
   com a playlist ativa (`iptv:playlistUrl`); favoritos e progresso de VOD já são
   escopados por playlist, então trocar de provedor não mistura as listas.
-- A URL guardada no navegador tem prioridade sobre a padrão do servidor: para
-  voltar ao padrão, remova a entrada salva (ou limpe `iptv:playlistUrl`).
+- Como não existe playlist padrão, **a URL guardada no navegador é a única
+  fonte**: para trocar de provedor, basta **Adicionar playlist** e **Usar**.
 - A página é uma **lista curta**: o card **Salvas** acompanha a largura legível
   das Configurações (720 px, sem ocupar a tela inteira) e cada linha é
   compacta (nome, endereço e ações numa faixa só).
@@ -564,12 +561,16 @@ funcionando, só que com os grupos dela.
 - A playlist bruta (a M3U como veio do provedor) também fica **em disco**, na
   pasta `.cache/` (fora do versionamento). Ela é gravada depois de cada
   download bem-sucedido e é o que permite ao servidor **reconstruir o índice
-  sem o provedor**: ao subir, o servidor restaura o índice da playlist padrão
-  do disco, e se o provedor falhar no meio de uma recarga, o índice em cache
-  é devolvido em vez de um erro 502. A resposta sai marcada com
-  `stale: true` e o app avisa que o catálogo pode estar desatualizado.
+  sem o provedor**: ao subir, o servidor restaura do disco o índice das
+  playlists que o **usuário** já usou, e se o provedor falhar no meio de uma
+  recarga, o índice em cache é devolvido em vez de um erro 502. A resposta sai
+  marcada com `stale: true` e o app avisa que o catálogo pode estar desatualizado.
   - O nome do arquivo é o **hash da URL**: a URL da playlist carrega usuário e
     senha, e as credenciais não ficam no nome do arquivo nem no `meta.json`.
+  - Como o servidor não tem playlist padrão, ele guarda as URLs já usadas em
+    `.cache/urls.json` (fora do versionamento) — é essa lista que alimenta o
+    boot. O arquivo é local e a pasta `.cache/` já guarda o M3U com as URLs dos
+    streams (com credenciais) do mesmo provedor.
   - São guardadas as 2 cópias mais recentes de cada tipo (a M3U real tem
     ~76 MB). Apagar a pasta `.cache/` é seguro: ela se reconstrói no próximo
     download.
@@ -586,7 +587,7 @@ para atrapalhar. O player se defende em três camadas:
 |---|---|
 | **Servidor** (`fetchTextWithRetry`) | Repete o download **3 vezes**, com espera crescente (1 s, 2 s). A mensagem da tentativa aparece em `/api/status` e no rodapé da biblioteca. |
 | **Servidor** (`comTentativa`) | As consultas à `player_api.php` (detalhes de filme/série, validade da conta) repetem 1× quando falham. |
-| **Browser** (`repetirCargaPadrao`) | Se a carga automática da playlist/EPG falhar ao abrir o app, ela repete por mais duas rodadas (4 s e 8 s depois), sem travar a abertura. |
+| **Browser** (`repetirCarga`) | Se a carga automática da playlist/EPG falhar ao abrir o app, ela repete por mais duas rodadas (4 s e 8 s depois), sem travar a abertura. |
 
 Falhas **definitivas não são repetidas**: 4xx (senha errada, URL inexistente,
 conta bloqueada) exige ação do usuário — insistir só gasta tempo e conexões.
@@ -611,13 +612,13 @@ M3U ou de XMLTV.
 A URL da playlist/EPG só é gravada no `localStorage` **depois** de a carga dar
 certo. Antes, uma falha do provedor no primeiro uso desativava o
 auto-carregamento para sempre: a URL ficava salva, o app entendia que já
-tinha carregado e exigia um clique manual em "Carregar" a cada nova abertura.
+tenha carregado e exigia um clique manual em "Carregar" a cada nova abertura.
 
-A carga da playlist e a do EPG são independentes: um EPG que falhou não
-impede a carga automática do EPG na abertura seguinte. A URL guardada no
-navegador tem prioridade sobre o padrão do servidor — para voltar ao padrão,
-limpe a chave correspondente do `localStorage` (`iptv:playlistUrl` /
-`iptv:epgUrl`).
+A carga da playlist e a do EPG são independentes: um EPG que falhou não impede a
+carga automática do EPG na abertura seguinte. Como não há playlist padrão, a URL
+guardada no navegador é a única fonte — para voltar a um outro provedor, use
+**Playlists → Adicionar playlist** (ou limpe a chave correspondente do
+`localStorage`: `iptv:playlistUrl` / `iptv:epgUrl`).
 
 ### O provedor que recusa o User-Agent de navegador
 
@@ -1006,8 +1007,11 @@ série.
   `iptv:recent:<hash da URL>`, do mais recente para o mais antigo (máximo de
   40). Os dados do canal vêm do servidor por `POST /api/channels/ids`, então o
   storage guarda só os ids (como nos favoritos).
-- Nada é persistido no servidor (cache da playlist/EPG só em memória, TTL de
-  30 min).
+- No servidor, o cache da playlist/EPG vive em memória (TTL de 30 min) e em
+  disco, na pasta `.cache/` (fora do versionamento): a M3U bruta, o XMLTV e a
+  lista de URLs já usadas (`.cache/urls.json`). Nada disso é enviado ao
+  navegador — o `/api/health` só mostra o **resumo** do cache (sem URL e sem
+  credencial).
 - Somente local por design: bind em `127.0.0.1:4300`. Para rede interna, mexa em
   `HOST`/`PORT` no topo do `server.js` (aí o proxy passa a ser acessível por
   quem estiver na rede — avalie as implicações de credenciais).

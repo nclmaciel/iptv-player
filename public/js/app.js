@@ -64,18 +64,9 @@ function migrateLegacyFavorites(url) {
 const STORE = {
   playlist: 'iptv:playlistUrl',
   epg: 'iptv:epgUrl',
-  // Marcam que o usuario pediu para esquecer a URL guardada. Sem elas, um
-  // EPG/playlist que falhou ao carregar (URL nao gravada) e um esquecido de
-  // proposito ficariam indistinguiveis — e o app recarregaria o padrao do
-  // servidor sozinho, desmentindo o "Esquecer URL".
-  playlistIgnorado: 'iptv:playlistIgnorado',
-  epgIgnorado: 'iptv:epgIgnorado',
   // Lista de playlists M3U guardadas no navegador (a pagina "Playlists").
   // Cada entrada e { id, name, url, epgUrl? }.
   playlists: 'iptv:playlists',
-  // A entrada fixa "Padrao do servidor" foi removida da lista: o app para de
-  // mostrar (e de auto-carregar) o padrao do `config.json` neste navegador.
-  serverHidden: 'iptv:serverPlaylistHidden',
   favorites: 'iptv:favorites', // legado (favoritos sem escopo de playlist)
   lastChannel: 'iptv:lastChannel',
   volume: 'iptv:volume',
@@ -854,9 +845,6 @@ async function loadPlaylist(url, refresh = false) {
     state.total = data.total;
     state.typeCounts = data.typeCounts || state.typeCounts;
     writeStored(STORE.playlist, url);
-    // Carregar a playlist de fato cancela o "esquecido": o app pode voltar
-    // a usar o padrao do servidor.
-    removeStored(STORE.playlistIgnorado);
     // Os favoritos pertencem a uma playlist: trocar de provedor troca a lista.
     applyFavoritesScope(url);
     // O mesmo vale para o progresso ("Continue Assistindo").
@@ -2233,7 +2221,7 @@ async function atualizaInfoParental() {
 async function alternarFiltroAdulto(ligado) {
   writeStored(STORE.adultBlock, ligado);
   toast(ligado ? 'Conteúdo adulto ocultado.' : 'Conteúdo adulto liberado.');
-  const url = readStored(STORE.playlist, '') || serverPlaylistUrl;
+  const url = readStored(STORE.playlist, '');
   if (!url) {
     renderGroups();
     await loadChannels({ reset: true });
@@ -2404,16 +2392,6 @@ els.parentalForm.addEventListener('submit', async (event) => {
 /* ------------------------------------------------------------------ */
 
 /**
- * Playlist padrao do servidor (config.json).
- *
- * Ela nao mora na lista do navegador: e a entrada fixa da pagina, sempre
- * disponivel (e sem credencial no storage).
- */
-let serverPlaylistUrl = '';
-/** EPG padrao do servidor (config.json). */
-let serverEpgUrl = '';
-
-/**
  * Id da playlist que esta em edicao na pagina "Playlists" (vazio = nenhuma).
  *
  * A edicao acontece na propria linha da lista: o item vira o formulario
@@ -2477,31 +2455,17 @@ function derivarEpgUrl(url) {
 }
 
 /**
- * A entrada fixa "Padrao do servidor" foi removida da lista?
+ * Desenha a lista de playlists: as que o usuario guardou neste navegador.
  *
- * Remover a lixeira da entrada fixa nao apaga nada no servidor: ela so
- * some da lista deste navegador (e para de ser auto-carregada). O botao
- * "Adicionar playlist" traz a URL de volta quando o usuario quiser.
- */
-function servidorOculto() {
-  return readStored(STORE.serverHidden, false) === true;
-}
-
-/**
- * Desenha a lista de playlists: a padrao do servidor e as salvas.
+ * O player nao tem playlist padrao: a lista comeca vazia e o usuario cola
+ * a URL de qualquer servidor. Tudo que aparece aqui foi adicionado por ele.
  */
 function renderPlaylists() {
   const lista = readPlaylists();
   const ativa = readStored(STORE.playlist, '');
   els.playlistsList.innerHTML = '';
 
-  const entradas = [];
-  if (serverPlaylistUrl && !servidorOculto()) {
-    entradas.push({ id: '__server__', name: 'Padrão do servidor', url: serverPlaylistUrl, fixa: true });
-  }
-  entradas.push(...lista);
-
-  for (const entrada of entradas) {
+  for (const entrada of lista) {
     const emUso = entrada.url === ativa;
 
     const item = document.createElement('li');
@@ -2509,7 +2473,7 @@ function renderPlaylists() {
     if (emUso) item.classList.add('on');
 
     // Em edicao: a linha inteira vira o formulario (nome + URL).
-    if (!entrada.fixa && playlistEditando === entrada.id) {
+    if (playlistEditando === entrada.id) {
       item.classList.add('editando');
       item.appendChild(formularioEdicaoPlaylist(entrada));
       els.playlistsList.appendChild(item);
@@ -2526,7 +2490,7 @@ function renderPlaylists() {
     resumo.textContent = playlistUrlResumo(entrada.url);
     const estado = document.createElement('span');
     estado.className = 'pl-state';
-    estado.textContent = emUso ? 'Em uso' : (entrada.fixa ? 'Do servidor' : '');
+    estado.textContent = emUso ? 'Em uso' : '';
     info.append(nome, resumo, estado);
 
     const acoes = document.createElement('div');
@@ -2556,39 +2520,25 @@ function renderPlaylists() {
       'M8 16H3v5',
     ));
     acoes.appendChild(recarregar);
-    if (!entrada.fixa) {
-      // Editar: abre o formulario da linha (nome e URL).
-      const editar = document.createElement('button');
-      editar.type = 'button';
-      editar.className = 'ico-btn';
-      editar.title = 'Editar playlist';
-      editar.setAttribute('aria-label', `Editar ${playlistName(entrada)}`);
-      editar.dataset.action = 'edit';
-      editar.dataset.id = entrada.id;
-      editar.appendChild(icone('M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z', 'M14.5 5.5l3 3'));
-      // Remover: apaga a entrada da lista do navegador.
-      const remover = document.createElement('button');
-      remover.type = 'button';
-      remover.className = 'ico-btn';
-      remover.title = 'Remover playlist';
-      remover.setAttribute('aria-label', `Remover ${playlistName(entrada)}`);
-      remover.dataset.action = 'remove';
-      remover.dataset.id = entrada.id;
-      remover.appendChild(icone('M4 7h16', 'M9 7V5h6v2', 'M6 7l1 12h10l1-12', 'M10 11v5', 'M14 11v5'));
-      acoes.append(editar, remover);
-    } else {
-      // A entrada fixa do servidor tambem sai da lista: a lixeira esconde a
-      // playlist padrao neste navegador (ela pode voltar pelo botao
-      // "Adicionar playlist").
-      const remover = document.createElement('button');
-      remover.type = 'button';
-      remover.className = 'ico-btn';
-      remover.title = 'Remover playlist do servidor';
-      remover.setAttribute('aria-label', `Remover ${playlistName(entrada)}`);
-      remover.dataset.action = 'remove-server';
-      remover.appendChild(icone('M4 7h16', 'M9 7V5h6v2', 'M6 7l1 12h10l1-12', 'M10 11v5', 'M14 11v5'));
-      acoes.appendChild(remover);
-    }
+    // Editar: abre o formulario da linha (nome e URL).
+    const editar = document.createElement('button');
+    editar.type = 'button';
+    editar.className = 'ico-btn';
+    editar.title = 'Editar playlist';
+    editar.setAttribute('aria-label', `Editar ${playlistName(entrada)}`);
+    editar.dataset.action = 'edit';
+    editar.dataset.id = entrada.id;
+    editar.appendChild(icone('M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z', 'M14.5 5.5l3 3'));
+    // Remover: apaga a entrada da lista do navegador.
+    const remover = document.createElement('button');
+    remover.type = 'button';
+    remover.className = 'ico-btn';
+    remover.title = 'Remover playlist';
+    remover.setAttribute('aria-label', `Remover ${playlistName(entrada)}`);
+    remover.dataset.action = 'remove';
+    remover.dataset.id = entrada.id;
+    remover.appendChild(icone('M4 7h16', 'M9 7V5h6v2', 'M6 7l1 12h10l1-12', 'M10 11v5', 'M14 11v5'));
+    acoes.append(editar, remover);
 
     item.append(info, acoes);
     els.playlistsList.appendChild(item);
@@ -2827,13 +2777,6 @@ function salvarPlaylist(nome, url) {
     // Ja esta na lista: nao e' erro — a playlist so precisa ser carregada.
     return true;
   }
-  if (serverPlaylistUrl && limpa === serverPlaylistUrl) {
-    // A playlist padrao do servidor ja aparece na lista (entrada fixa). Se o
-    // usuario tinha removido essa entrada, adicionar a URL de volta traz a
-    // entrada fixa — sem duplicar a mesma URL na lista.
-    removeStored(STORE.serverHidden);
-    return true;
-  }
   const entrada = {
     // Id unico mesmo quando duas playlists sao salvas no mesmo instante.
     id: `pl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
@@ -2855,35 +2798,15 @@ function removerPlaylist(id) {
   const restantes = lista.filter((p) => p.id !== id);
   writePlaylists(restantes);
   if (playlistEditando === id) playlistEditando = '';
-  // A playlist em uso sumiu: o app volta para a primeira que sobrou (ou para
-  // a padrao do servidor).
+  // A playlist em uso sumiu: o app volta para a primeira que sobrou (se
+  // houver alguma — o player nao tem playlist padrao).
   if (readStored(STORE.playlist, '') === alvo.url) {
     removeStored(STORE.playlist);
-    const proxima = restantes[0]?.url || (servidorOculto() ? '' : serverPlaylistUrl);
+    const proxima = restantes[0]?.url || '';
     if (proxima) usarPlaylist(proxima).catch(() => {});
   }
   renderPlaylists();
   toast(`Playlist "${playlistName(alvo)}" removida.`);
-}
-
-/**
- * Remove da lista a playlist padrao do servidor (a entrada fixa).
- *
- * Nada e apagado no servidor: a entrada so some deste navegador e o app
- * para de auto-carregar o padrao do `config.json`. Para usar a URL de novo,
- * basta cadastra-la pelo botao "Adicionar playlist".
- */
-function removerPlaylistServidor() {
-  if (!serverPlaylistUrl) return;
-  writeStored(STORE.serverHidden, true);
-  // Se era a playlist em uso, o navegador fica sem URL salva: a proxima
-  // abertura nao carrega mais nada por conta propria.
-  if (readStored(STORE.playlist, '') === serverPlaylistUrl) {
-    removeStored(STORE.playlist);
-    writeStored(STORE.playlistIgnorado, true);
-  }
-  renderPlaylists();
-  toast('Playlist padrão do servidor removida.');
 }
 
 /**
@@ -2924,8 +2847,7 @@ els.playlistsCancel.addEventListener('click', () => fecharFormularioPlaylist(tru
 els.playlistsForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   const url = els.playlistsUrl.value.trim();
-  // salvarPlaylist valida a URL e nao duplica uma playlist ja salva (nem a
-  // padrao do servidor, que ja aparece na lista).
+  // salvarPlaylist valida a URL e nao duplica uma playlist ja salva.
   if (!salvarPlaylist(els.playlistsName.value, url)) return;
   fecharFormularioPlaylist();
   // Adicionar e' adicionar e usar: carrega a playlist recem-salva.
@@ -2941,7 +2863,6 @@ els.playlistsList.addEventListener('click', (event) => {
   else if (acao === 'edit') editarPlaylist(button.dataset.id);
   else if (acao === 'edit-cancel') cancelarEdicaoPlaylist();
   else if (acao === 'remove') removerPlaylist(button.dataset.id);
-  else if (acao === 'remove-server') removerPlaylistServidor();
 });
 
 // Edicao do nome/URL: o formulario vive dentro da linha da lista.
@@ -4314,9 +4235,6 @@ async function loadEpg(url) {
     const data = await api.epg(url);
     state.epgLoaded = true;
     writeStored(STORE.epg, url);
-    // Carregar o EPG de fato cancela o "esquecido": o app pode voltar a
-    // usar o EPG padrao do servidor.
-    removeStored(STORE.epgIgnorado);
     setStatus(`EPG carregado: ${data.programmes.toLocaleString('pt-BR')} programas em ${data.channels.toLocaleString('pt-BR')} canais.`, 'ok');
     if (state.currentId) loadEpgForChannel(state.currentId);
     refreshNowBadges();
@@ -4633,14 +4551,14 @@ startVodColumnWatcher();
 showView('home');
 
 /**
- * Repete a carga padrao quando o provedor falha na hora de abrir.
+ * Repete a carga quando o provedor falha na hora de abrir.
  *
  * O servidor ja repete o download (3 tentativas com espera crescente), mas
  * o provedor pode recusar conexoes por mais tempo que isso. Uma segunda
  * rodada, alguns segundos depois, evita que o app abra vazio por causa de
  * uma falha passageira. A repeticao roda por tras: nao trava a abertura.
  */
-async function repetirCargaPadrao(url, carregar) {
+async function repetirCarga(url, carregar) {
   for (let tentativa = 1; tentativa <= 2; tentativa += 1) {
     const espera = 4000 * tentativa;
     await new Promise((resolve) => setTimeout(resolve, espera));
@@ -4656,36 +4574,21 @@ async function repetirCargaPadrao(url, carregar) {
     const health = await api.health();
     if (health.playlistTypes) state.typeCounts = health.playlistTypes;
     if (health.epgLoaded) state.epgLoaded = true;
-    // A playlist e o EPG padrao do servidor (config.json) entram na pagina de
-    // playlists como a entrada fixa.
-    serverPlaylistUrl = health.defaultPlaylist || '';
-    serverEpgUrl = health.defaultEpg || '';
     renderPlaylists();
 
-    // Playlist padrao do servidor (config.json). Quando este navegador ainda
-    // nao tem URL salva, usa a do servidor e carrega uma vez - assim o app
-    // abre pronto para uso em qualquer navegador da maquina.
+    // O player NAO tem playlist padrao: o servidor nao sugere nenhuma e o
+    // app nao carrega nada por conta propria. Quem escolhe a URL e' o
+    // usuario (pagina "Playlists"); a playlist escolhida fica guardada no
+    // navegador e e' recarregada pela propria tela inicial.
     //
-    // A URL so e gravada no localStorage quando a carga da certo (e' o que
-    // loadPlaylist/loadEpg fazem): gravar antes faria uma falha do provedor
-    // desativar o auto-carregamento para sempre, obrigando o usuario a
-    // carregar na mao a cada nova abertura.
-    if (!readStored(STORE.playlist, '') && !readStored(STORE.playlistIgnorado, false)
-        && !servidorOculto() && health.defaultPlaylist) {
-      if (!await loadPlaylist(health.defaultPlaylist)) {
-        repetirCargaPadrao(health.defaultPlaylist, loadPlaylist).catch(() => {});
-      }
-    }
-
-    // O EPG e' independente da playlist: um EPG que falhou nao pode
-    // impedir a carga automatica do EPG na proxima abertura. Sem o card
-    // de configuracao, o EPG carrega sozinho: a URL ja guardada no
-    // navegador (se houver) ou, como padrao, a do servidor. O usuario
-    // pode ter ignorado o EPG de proposito — ai nada e' carregado.
-    const epgUrl = readStored(STORE.epg, '') || health.defaultEpg;
-    if (epgUrl && !readStored(STORE.epgIgnorado, false)) {
+    // O EPG guardado no navegador (derivado da playlist escolhida) ainda e'
+    // carregado: assim a grade dos canais volta sozinha. Sem URL guardada, o
+    // EPG e' derivado da playlist guardada (Xtream) — o mesmo caminho que a
+    // troca de playlist usa.
+    const epgUrl = readStored(STORE.epg, '') || derivarEpgUrl(readStored(STORE.playlist, ''));
+    if (epgUrl) {
       if (!await loadEpg(epgUrl)) {
-        repetirCargaPadrao(epgUrl, loadEpg).catch(() => {});
+        repetirCarga(epgUrl, loadEpg).catch(() => {});
       }
     }
   } catch { /* servidor ainda subindo: pills mostram estado sob demanda */ }

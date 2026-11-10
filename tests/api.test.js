@@ -75,6 +75,19 @@ test('/api/health responde', async () => {
   assert.equal(data.port, PORT);
 });
 
+test('o servidor nao expoe playlist padrao', async () => {
+  const res = await fetch(`${BASE}/api/health`);
+  const data = await res.json();
+  // O player nao tem playlist padrao: o usuario escolhe a URL na pagina de
+  // Playlists e o servidor nao sugere nenhuma.
+  assert.equal('defaultPlaylist' in data, false);
+  assert.equal('defaultEpg' in data, false);
+  // O cache em disco e' listado sem URL (nem credencial).
+  assert.ok(data.diskCache);
+  assert.ok(Array.isArray(data.diskCache.playlists));
+  assert.equal(JSON.stringify(data).includes('password='), false);
+});
+
 test('carrega a playlist de demonstracao', async () => {
   const url = `${BASE}/demo/demo.m3u`;
   const res = await fetch(`${BASE}/api/playlist?url=${encodeURIComponent(url)}`);
