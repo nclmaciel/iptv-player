@@ -61,6 +61,58 @@ test('socket reaproveitado (keep-alive) nao acumula listeners', async () => {
   assert.deepEqual(leaks.map((w) => w.message), []);
 });
 
+test('fetchUpstream repete sem User-Agent quando o provedor recusa o de navegador', async () => {
+  // Alguns provedores respondem 404 a QUALQUER pedido que se pareca com um
+  // navegador (eles so' atendem clientes de linha de comando). Sem este
+  // fallback, os canais desses provedores nao tocam: o proxy so' ouve "404".
+  let comUa = 0;
+  let semUa = 0;
+  const server = http.createServer((req, res) => {
+    if (req.headers['user-agent']) {
+      comUa += 1;
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('404 page not found');
+      return;
+    }
+    semUa += 1;
+    res.writeHead(200, { 'Content-Type': 'video/mp2t' });
+    res.end('stream');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const { req, res } = await fetchUpstream(new URL(`http://127.0.0.1:${server.address().port}/stream`));
+    const body = await readText(res);
+    req.destroy();
+    assert.equal(res.statusCode, 200);
+    assert.equal(body, 'stream');
+    assert.equal(comUa, 1, 'o primeiro pedido leva o User-Agent de navegador');
+    assert.equal(semUa, 1, 'o segundo vai sem User-Agent');
+  } finally {
+    server.close();
+  }
+});
+
+test('fetchUpstream nao repete sem User-Agent quando o status nao e recusa', async () => {
+  // Um 500 e' falha do provedor, nao recusa de identidade: nao ha motivo
+  // para repetir o pedido de outro jeito.
+  let pedidos = 0;
+  const server = http.createServer((req, res) => {
+    pedidos += 1;
+    res.writeHead(500, { 'Content-Type': 'text/plain' });
+    res.end('erro');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const { req, res } = await fetchUpstream(new URL(`http://127.0.0.1:${server.address().port}/x`));
+    res.resume();
+    req.destroy();
+    assert.equal(res.statusCode, 500);
+    assert.equal(pedidos, 1);
+  } finally {
+    server.close();
+  }
+});
+
 test('fetchUpstream segue redirects', async () => {
   const final = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
