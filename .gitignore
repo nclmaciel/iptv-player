@@ -1,6 +1,9 @@
 # Credenciais do provedor (playlist/EPG padrao) - nao versionar.
 config.json
 
+# Cache em disco das playlists (a M3U bruta): e' grande e se reconstroi.
+.cache/
+
 node_modules/
 npm-debug.log*
 .DS_Store
