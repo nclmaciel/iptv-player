@@ -310,15 +310,15 @@ A URL da playlist não fica mais na tela: o app carrega a última URL salva nest
 navegador (a que o usuário adicionou em **Playlists**). Trocar ou gerenciar
 provedores é na página de **Playlists** (entradas já salvas).
 
-**Apagar as listas.** O card **Visto Recentemente e Continue Assistindo** mostra
+**Limpar histórico.** O card **Visto Recentemente e Continue Assistindo** mostra
 quantos itens há em cada lista (“3 canais vistos · 2 títulos em andamento”) e
-tem o botão **Apagar as duas listas**: ele apaga o **histórico de canais
-vistos** e o **progresso do VOD** (os filmes/séries começados) de **todas as
-playlists** deste navegador. As listas são por playlist (cada uma tem a sua
-chave no `localStorage`), e o botão apaga todas elas de uma vez. Os
-**favoritos** não são apagados. Depois do clique, a memória da aba é limpa
-junto: contadores, listas e o destaque da tela inicial somem na hora, e o app
-avisa no rodapé. Sem nada guardado, o botão fica desabilitado.
+tem o botão **Limpar histórico**: ele apaga o **histórico de canais vistos** e o
+**progresso do VOD** (os filmes/séries começados) de **todas as playlists**
+deste navegador. As listas são por playlist (cada uma tem a sua chave no
+`localStorage`), e o botão apaga todas elas de uma vez. Os **favoritos** não
+são apagados. Depois do clique, a memória da aba é limpa junto: contadores,
+listas e o destaque da tela inicial somem na hora, e o app avisa no rodapé.
+Sem nada guardado, o botão fica desabilitado.
 
 **Filtro parental.** A preferência fica no navegador
 (`localStorage: iptv:adultBlock`, padrão desligado) e vale por navegador, não
@@ -1018,7 +1018,7 @@ série.
   `iptv:recent:<hash da URL>`, do mais recente para o mais antigo (máximo de
   40). Os dados do canal vêm do servidor por `POST /api/channels/ids`, então o
   storage guarda só os ids (como nos favoritos).
-- O botão **Apagar as duas listas** das Configurações apaga as chaves
+- O botão **Limpar histórico** das Configurações apaga as chaves
   `iptv:progress:*` e `iptv:recent:*` de **todas** as playlists do navegador —
   o histórico e o "Continue Assistindo" não ficam guardados em nenhum
   provedor. Os favoritos (`iptv:favorites:*`) ficam como estão.

@@ -2301,7 +2301,7 @@ function apagarListas() {
   }
 
   atualizaInfoListas();
-  toast('Listas apagadas: Visto Recentemente e Continue Assistindo.');
+  toast('Histórico limpo: Visto Recentemente e Continue Assistindo.');
 }
 
 /* --- controles da pagina de configuracoes --- */
