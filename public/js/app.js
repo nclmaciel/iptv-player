@@ -887,14 +887,19 @@ async function loadPlaylist(url, refresh = false) {
     const totalCategorias = Object.keys(KINDS)
       .reduce((soma, kind) => soma + state.categories[kind].length, 0);
     const fonte = state.categoriesSource[state.kind] === 'xtream' ? ' (API do provedor)' : '';
+    // O servidor pode ter devolvido o indice em cache (o provedor esta fora
+    // do ar): o app funciona, mas o catalogo pode estar desatualizado.
+    const aviso = data.stale
+      ? ' — provedor indisponível: usando o índice em cache (pode estar desatualizado)'
+      : '';
     setStatus(
       `Playlist carregada: ${data.total.toLocaleString('pt-BR')} itens em ${totalCategorias} categorias${fonte} ` +
       `(download ${(data.bytes / 1024 / 1024).toFixed(0)} MB em ${(data.fetchMs / 1000).toFixed(1)}s, ` +
       `indexação ${(data.parseMs / 1000).toFixed(1)}s) — ` +
       `${data.typeCounts.live.toLocaleString('pt-BR')} canais, ` +
       `${data.typeCounts.movie.toLocaleString('pt-BR')} filmes e ` +
-      `${data.typeCounts.series.toLocaleString('pt-BR')} episódios.`,
-      'ok',
+      `${data.typeCounts.series.toLocaleString('pt-BR')} episódios.${aviso}`,
+      data.stale ? 'error' : 'ok',
     );
 
     await loadChannels({ reset: true });
@@ -1496,7 +1501,7 @@ async function primeiroItemDaApi() {
     safe: adultBlockOn(),
   }).catch(() => null);
   if (!data || !data.items || !data.items.length) return null;
-  return { titulo: categoria.label, itens: data.items };
+  return { titulo: categoria.label, item: data.items[0] };
 }
 
 /**
@@ -3633,6 +3638,87 @@ function selectChannel(channel) {
   }
 }
 
+/**
+ * O tipo real de um stream, discovery pelo servidor.
+ *
+ * A URL do canal nem sempre tem extensao: o provedor entrega MPEG-TS em
+ * `/usuario/senha/id`. So' o Content-Type da resposta diz se a fonte e'
+ * MPEG-TS, HLS ou um arquivo — e sem isso o player tenta HLS, nao acha
+ * manifesto e fica parado.
+ *
+ * O resultado fica em cache: o tipo de um canal nao muda.
+ */
+const streamKinds = new Map();
+const STREAM_KINDS_MAX = 300;
+
+/**
+ * Descobre o tipo de um canal (com cache).
+ *
+ * Duas fontes, nesta ordem:
+ *  1. `/api/probe` — o servidor abre a conexao e olha o Content-Type;
+ *  2. o proprio proxy (`/api/proxy`), com um Range curtinho: a resposta
+ *     repassa o Content-Type original do provedor.
+ *
+ * A segunda existe para quando o endpoint de sondagem falha (o servidor
+ * lento, por exemplo): sem ela, o player cairia no HLS com uma fonte MPEG-TS
+ * e ficaria esperando um manifesto que nunca vem.
+ *
+ * @param {object} channel canal com { url, kind }
+ * @returns {Promise<string>} 'mpegts' | 'hls' | 'direct' | 'unknown'
+ */
+async function kindDoCanal(channel) {
+  if (!channel || !channel.url) return 'unknown';
+  if (channel.kind && channel.kind !== 'unknown') return channel.kind;
+  const guardado = streamKinds.get(channel.url);
+  if (guardado) return guardado;
+  let kind = 'unknown';
+  const data = await api.probe(channel.url).catch(() => null);
+  if (data && data.kind) kind = data.kind;
+  if (kind === 'unknown') kind = await probePeloProxy(channel.url);
+  if (kind !== 'unknown') {
+    if (streamKinds.size >= STREAM_KINDS_MAX) {
+      streamKinds.delete(streamKinds.keys().next().value);
+    }
+    streamKinds.set(channel.url, kind);
+  }
+  return kind;
+}
+
+/**
+ * O Content-Type da fonte, lido pelo proprio proxy.
+ *
+ * O proxy repassa o `content-type` que o provedor mandou. O corpo e' cancelado
+ * assim que as cabecalhos chegam (o stream ao vivo nao acaba nunca).
+ *
+ * @param {string} url URL do canal
+ * @returns {Promise<string>} 'mpegts' | 'hls' | 'direct' | 'unknown'
+ */
+async function probePeloProxy(url) {
+  try {
+    const res = await fetch(`/api/proxy?url=${encodeURIComponent(url)}`, {
+      headers: { Range: 'bytes=0-1' },
+    });
+    const tipo = (res.headers.get('content-type') || '').toLowerCase();
+    // O stream continua aberto: nao ha nada para ler.
+    try { await res.body?.cancel(); } catch { /* ja cancelado */ }
+    if (/mpegurl/.test(tipo)) return 'hls';
+    if (/mp2t|mpeg-?ts/.test(tipo)) return 'mpegts';
+    if (/^(video|audio)\//.test(tipo)) return 'direct';
+    return 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/**
+ * Toca um canal.
+ *
+ * A URL pode nao dizer o tipo da fonte: nesse caso o servidor e' consultado
+ * antes (e o player escolhe o motor certo). O resto do fluxo e' o mesmo de
+ * sempre: o canal entra em cena e o player assume.
+ *
+ * @param {object} channel canal escolhido
+ */
 function playChannel(channel) {
   selectChannel(channel);
   // Filmes/series: o catalogo cede lugar ao player em tela cheia.
@@ -3647,13 +3733,25 @@ function playChannel(channel) {
   pendingPlayback = channel;
   // `player.load` e assincrono (troca o <video>, espera o reset): qualquer
   // excecao precisa chegar ao usuario em vez de virar "unhandled rejection".
-  Promise.resolve(player.load(channel)).catch((error) => {
+  Promise.resolve(tocarCanal(channel)).catch((error) => {
     const message = error?.message || 'Falha ao iniciar o playback.';
     els.nowStatus.textContent = message;
     els.overlay.hidden = false;
     els.overlayText.textContent = message;
     toast(message, 'error');
   });
+}
+
+/**
+ * Descobre o tipo da fonte (se preciso) e entrega o canal ao player.
+ *
+ * @param {object} channel canal escolhido
+ * @returns {Promise<void>}
+ */
+async function tocarCanal(channel) {
+  const kind = await kindDoCanal(channel);
+  const alvo = kind && kind !== 'unknown' ? { ...channel, kind } : channel;
+  return player.load(alvo);
 }
 
 /* ------------------------------------------------------------------ */

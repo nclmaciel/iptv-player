@@ -36,6 +36,13 @@ export class StreamPlayer {
     this.kind = null;
     this.retries = 0;
     this.currentChannel = null;
+    // A URL do canal nao tem extensao (o provedor entrega MPEG-TS em
+    // /usuario/senha/id): so' o primeiro byte diz se e' HLS ou MPEG-TS.
+    // Nesse caso o player comeca pelo HLS e, se o manifesto nao vier,
+    // refaz a carga com o MPEG-TS.
+    this.tipoDesconhecido = false;
+    // Timer que refaz a carga com o MPEG-TS quando o manifesto nao vem.
+    this.manifestTimer = null;
     // Contador de geracao: invalida cargas em andamento quando o usuario
     // troca de canal rapidamente (o load antigo nao pode sobrescrever o novo).
     this.generation = 0;
@@ -81,7 +88,13 @@ export class StreamPlayer {
     if (!this.currentChannel) return '';
     // `live=1` mantem a conexao aberta e reconecta quando o provedor corta a
     // rajada do stream MPEG-TS (comportamento tipico desses provedores).
-    const live = this.currentChannel.kind === 'mpegts' ? '&live=1' : '';
+    //
+    // O tipo em uso (`this.kind`) vem primeiro: quando o player descobre na
+    // pratica que a fonte e' MPEG-TS (o fallback do HLS), o canal continua
+    // com o tipo "desconhecido" — e sem o `live=1` a rajada do provedor
+    // acabaria com o playback.
+    const mpegts = this.kind === 'mpegts' || this.currentChannel.kind === 'mpegts';
+    const live = mpegts ? '&live=1' : '';
     return `/api/proxy?url=${encodeURIComponent(this.currentChannel.url)}${live}`;
   }
 
@@ -89,6 +102,7 @@ export class StreamPlayer {
     // Invalida qualquer carga pendente: quem chamou o stop() quer o
     // playback encerrado, nao a fila de 350 ms do load antigo voltando.
     this.generation += 1;
+    this.limparTimerManifesto();
     if (this.hls) {
       try { this.hls.destroy(); } catch { /* ignora */ }
       this.hls = null;
@@ -105,10 +119,18 @@ export class StreamPlayer {
     this.video.removeAttribute('src');
     try { this.video.load(); } catch { /* ignora */ }
     this.kind = null;
+    this.tipoDesconhecido = false;
     this.currentChannel = null;
   }
 
-  async load(channel) {
+  /**
+   * Carrega o canal.
+   *
+   * @param {object} channel canal escolhido
+   * @param {string|null} [forcarKind] tipo a forcar ('mpegts'): usado quando
+   *   a URL nao tinha extensao e o HLS mostrou que a fonte e' MPEG-TS.
+   */
+  async load(channel, forcarKind = null) {
     this.stop();
     this.resetElement();
     const generation = this.generation;
@@ -126,8 +148,17 @@ export class StreamPlayer {
     if (generation !== this.generation) return undefined;
 
     this.currentChannel = channel;
-    const kind = channel.kind || 'unknown';
-    if (kind === 'mpegts') return this.loadMpegts(this.proxyUrl);
+    const kind = forcarKind || channel.kind || 'unknown';
+    // URL sem extensao: o tipo so' aparece depois do primeiro byte. O
+    // player comeca pelo HLS e, se o manifesto nao vier (o provedor entrega
+    // MPEG-TS), refaz a carga com o MPEG-TS.
+    this.tipoDesconhecido = kind === 'unknown';
+    if (kind === 'mpegts') {
+      // O `kind` vem antes da URL: e' ele que acrescenta `live=1` (o relay
+      // que reconecta quando o provedor corta a rajada do stream).
+      this.kind = 'mpegts';
+      return this.loadMpegts(this.proxyUrl);
+    }
     if (kind === 'direct') return this.loadDirect(this.proxyUrl);
     return this.loadHls(this.proxyUrl);
   }
@@ -157,7 +188,21 @@ export class StreamPlayer {
     });
     this.hls = hls;
 
+    // Rede de seguranca: quando a URL do canal nao tinha extensao, o hls.js
+    // pode ficar esperando um manifesto que nunca vem — o provedor entregou
+    // MPEG-TS e o hls.js naoclaims erro nenhum (ele apenas nao parseia).
+    // Se o manifesto nao carregar em 12s, a carga e' refeita com o MPEG-TS.
+    if (this.tipoDesconhecido) {
+      this.manifestTimer = setTimeout(() => {
+        if (this.hls !== hls || this.kind !== 'hls') return;
+        this.hooks.onStatus?.('A fonte nao parece um manifesto HLS: tentando MPEG-TS...');
+        const canal = this.currentChannel;
+        if (canal) this.load(canal, 'mpegts');
+      }, 12000);
+    }
+
     hls.on(Hls.Events.MANIFEST_PARSED, (_event, _data) => {
+      this.limparTimerManifesto();
       // Sem seletor de qualidade na interface: o hls.js escolhe o melhor
       // nivel disponivel automaticamente.
       hls.currentLevel = -1;
@@ -169,6 +214,18 @@ export class StreamPlayer {
       // stream anterior e nao deve virar mensagem na tela.
       if (this.hls !== hls) return;
       if (!data.fatal) return;
+      // A URL do canal nao tinha extensao: o hls.js tentou ler um manifesto
+      // e o provedor entregou MPEG-TS. Refaz a carga com o mpegts.js — e'
+      // o mesmo stream, so' com o player certo.
+      const manifesto = data.details === 'manifestLoadError'
+        || data.details === 'manifestParsingError'
+        || data.details === 'manifestLoadTimeOut';
+      if (this.tipoDesconhecido && manifesto) {
+        this.hooks.onStatus?.('A fonte nao parece um manifesto HLS: tentando MPEG-TS...');
+        const canal = this.currentChannel;
+        if (canal) this.load(canal, 'mpegts');
+        return;
+      }
       if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
         if (this.retries < 3) {
           this.retries += 1;
@@ -198,9 +255,22 @@ export class StreamPlayer {
     return undefined;
   }
 
+  /**
+   * Cancela o timer do manifesto HLS.
+   *
+   * O timer existe para o caso em que a URL do canal nao tinha extensao e o
+   * hls.js fica esperando um manifesto que nunca vem. Quando o manifesto
+   * chega (ou quando o player troca de canal), o timer nao pode mais agir.
+   */
+  limparTimerManifesto() {
+    if (this.manifestTimer) {
+      clearTimeout(this.manifestTimer);
+      this.manifestTimer = null;
+    }
+  }
+
   /** MPEG-TS ao vivo via mpegts.js. */
-  loadMpegts(src) {
-    const mpegts = window.mpegts;
+  loadMpegts(src) {    const mpegts = window.mpegts;
     if (!mpegts || typeof mpegts.createPlayer !== 'function') {
       this.hooks.onError?.('mpegts.js nao esta disponivel neste navegador.');
       return undefined;

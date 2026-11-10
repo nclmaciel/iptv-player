@@ -65,6 +65,10 @@ export const api = {
   vodCovers: (ids) => get(`/api/vod/covers?ids=${encodeURIComponent(ids.join(','))}`),
   account: (url) => get(`/api/account${url ? `?url=${encodeURIComponent(url)}` : ''}`),
   epg: (url, refresh = false) => get(`/api/epg?url=${encodeURIComponent(url)}${refresh ? '&refresh=1' : ''}`),
+  // O tipo real de um stream: a URL do canal nem sempre tem extensao (o
+  // provedor entrega MPEG-TS em /usuario/senha/id) e so' o Content-Type
+  // diz qual player usar.
+  probe: (url) => get(`/api/probe?url=${encodeURIComponent(url)}`),
   epgChannel: (id) => get(`/api/epg/channel?id=${encodeURIComponent(id)}`),
   epgNow: ({ group = '__live__' }) => get(`/api/epg/now?${new URLSearchParams({ group })}`),
 
