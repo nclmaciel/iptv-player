@@ -230,9 +230,6 @@ const state = {
   // Item que originou o playback de VOD (o cartao do catalogo): o "voltar"
   // do player devolve para a pagina de detalhes dele.
   vodContexto: null,
-  // O detalhe em tela foi aberto a partir de um resultado da busca? Entao o
-  // "voltar" dele devolve para a pagina de busca (e nao para o catalogo).
-  vodDetalheDaBusca: false,
   current: null,
   currentId: null,
   offset: 0,
@@ -1250,9 +1247,6 @@ function enterVodPlayer() {
  */
 function voltarParaDetalhes() {
   const contexto = state.vodContexto;
-  // A origem do detalhe (a busca) continua valendo depois do playback: o
-  // "voltar" do detalhe devolve para os resultados da busca.
-  const daBusca = state.vodDetalheDaBusca;
   leaveVodPlayer();
   if (!contexto) {
     toast('De volta ao catálogo.');
@@ -1261,7 +1255,6 @@ function voltarParaDetalhes() {
   // Ja esta na pagina de detalhes: nao abre de novo.
   if (state.vodDetail.aberto && state.vodDetail.id === contexto.id) return;
   openVodDetail(contexto);
-  marcarOrigemDoDetalhe(daBusca);
 }
 
 /** Volta do player de VOD para o catalogo (encerra a reproducao). */
@@ -2993,8 +2986,6 @@ function fecharDetalhesAoEscolherCategoria() {
   closeVodDetail();
   // Sem pagina de detalhes: o proximo playback nao tem para onde voltar.
   state.vodContexto = null;
-  // O catalogo da biblioteca substituiu a origem (a busca).
-  state.vodDetalheDaBusca = false;
 }
 
 function renderGroups() {
@@ -3805,9 +3796,6 @@ function openVodDetail(channel) {
   detalhe.carregando = true;
   detalhe.erro = '';
   detalhe.temporada = '';
-  // Por padrao o detalhe vem do catalogo da biblioteca: o "voltar" dele
-  // devolve para la. (Quem abriu pela busca marca a origem depois.)
-  marcarOrigemDoDetalhe(false);
   // O "voltar" do player devolve para esta pagina: o contexto e o cartao
   // que a abriu.
   state.vodContexto = channel;
@@ -3830,15 +3818,6 @@ function openVodDetail(channel) {
 }
 
 /**
- * Marca de onde veio o detalhe em tela: o catalogo da biblioteca ou a
- * pagina de busca. O botao "voltar" acompanha a origem.
- */
-function marcarOrigemDoDetalhe(daBusca) {
-  state.vodDetalheDaBusca = daBusca;
-  els.vdBack.title = daBusca ? 'Voltar para a busca' : 'Voltar ao catálogo';
-}
-
-/**
  * Abre a pagina de detalhes a partir de um resultado da busca.
  *
  * A busca mora na pagina de busca (que fica fora da biblioteca), mas a
@@ -3846,18 +3825,21 @@ function marcarOrigemDoDetalhe(daBusca) {
  * (Filmes ou Series — a pagina de detalhes usa o layout de VOD) e abre o
  * detalhe. O playback so comeca quando o usuario escolhe "Assista agora".
  *
- * O "voltar" do detalhe devolve para os resultados da busca, de onde o
- * usuario veio: e' a marca `vodDetalheDaBusca` que faz isso.
+ * O termo da busca fica no filtro da biblioteca: fechando os detalhes (o
+ * botao ↩ ou o Esc), o usuario volta para os resultados — na grade da aba,
+ * e nao para a pagina de pesquisa.
  */
 function abrirDetalheDaBusca(item) {
   if (!item) return;
   const tipo = item.type === 'series' ? 'series' : 'movie';
+  // O termo vira o filtro da aba: a grade continua mostrando os resultados
+  // quando a pagina de detalhes fecha.
+  state.query = buscaVodTerm;
+  updateSearchPlaceholder();
   // A aba do item: a pagina de detalhes so existe no layout de VOD.
   if (state.kind !== tipo) setKind(tipo);
   showView('main');
   openVodDetail(item);
-  // Agora sim a origem e' a busca: o "voltar" volta para os resultados.
-  marcarOrigemDoDetalhe(true);
 }
 
 /** Fecha o detalhe e devolve o catalogo (Esc / botao ↩). */
@@ -3878,23 +3860,16 @@ function closeVodDetail() {
 /**
  * Fecha a pagina de detalhes (botao ↩ / Esc).
  *
- * O destino normal e' o catalogo da biblioteca. Quando o detalhe foi aberto
- * a partir de um resultado da busca, o destino e' a pagina de busca — com o
- * texto que produziu os resultados — de onde o usuario veio.
+ * O destino e' sempre o catalogo da biblioteca — tambem quando o detalhe foi
+ * aberto a partir de um resultado da busca: o botao fecha a pagina de
+ * detalhes, sem voltar para a pagina de pesquisa (os resultados continuam
+ * na grade da aba, com o termo da busca no campo).
  */
 function voltarDoDetalhe() {
-  const daBusca = state.vodDetalheDaBusca;
   closeVodDetail();
   // De volta ao catalogo: o proximo playback nao tem mais pagina de
   // detalhes para onde voltar.
   state.vodContexto = null;
-  state.vodDetalheDaBusca = false;
-  if (daBusca) {
-    els.search.value = buscaVodTerm;
-    showView('search');
-    updateSearchPlaceholder();
-    return;
-  }
   toast('De volta ao catálogo.');
 }
 
@@ -4565,8 +4540,8 @@ document.addEventListener('keydown', (event) => {
       cancelarEdicaoPlaylist();
       return;
     }
-    // Detalhe de VOD aberto: Esc volta ao catalogo (ou a busca, quando o
-    // detalhe veio de la).
+    // Detalhe de VOD aberto: Esc fecha a pagina de detalhes (e volta ao
+    // catalogo, tambem quando o detalhe veio da busca).
     if (state.vodDetail.aberto) {
       voltarDoDetalhe();
       return;
