@@ -598,7 +598,8 @@ a.btn {
 /* ---------------- filtro de conteudo adulto ---------------- */
 
 /* A linha inteira e' o rotulo do interruptor: clicar em qualquer ponto do
-   card liga/desliga (o checkbox real fica transparente por cima do trilho). */
+   card liga/desliga (o checkbox real fica transparente por cima do trilho).
+   O fundo e' o mesmo dos outros cards da pagina (grafite padrao). */
 .switch-row {
   display: flex;
   align-items: center;
@@ -607,7 +608,7 @@ a.btn {
   padding: 11px 12px;
   border: 1px solid var(--line);
   border-radius: var(--nox-radius-sm);
-  background: var(--nox-surface-2);
+  background: var(--nox-surface-1);
   cursor: pointer;
 }
 .switch-row:hover { border-color: var(--nox-line-3); }
