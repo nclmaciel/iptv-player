@@ -90,14 +90,15 @@
       </div>
     </header>
 
-    <!-- A tela inicial mostra o DESTAQUE (o ultimo filme/serie assistido, em
-         cartao grande, no espaco que sobra da tela) e uma fileira com os
-         proximos itens. A validade da playlist fica no rodape da coluna. -->
+    <!-- A tela inicial NAO tem cartoes: ela mostra o DESTAQUE (o ultimo
+         filme/serie assistido) em texto puro — o rotulo da secao, o nome do
+         item (clicavel), onde parou e a barra de progresso. A validade da
+         playlist fica no rodape da coluna. -->
     <main class="home" id="home" aria-label="Tela inicial">
       <div class="home-coluna" id="home-coluna">
-        <!-- O destaque: o rotulo + o cartao grande. Montado pelo app.js. -->
+        <!-- O destaque: o rotulo + o texto do ultimo item. Montado pelo app.js. -->
         <div class="home-destaque" id="home-destaque"></div>
-        <!-- A fileira com os proximos itens; e os avisos de tela vazia. -->
+        <!-- Os avisos de tela vazia (sem playlist / carregando). -->
         <div class="home-secoes" id="home-secoes"></div>
         <!-- A validade da playlist fica no rodape da coluna (o que era o
              rodape do launcher), centralizada. -->

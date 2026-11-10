@@ -1459,11 +1459,9 @@ function currentView() {
 // a porta de entrada. O que nao e catalogo — playlists e configuracoes — mora
 // no menu do canto superior esquerdo da barra.
 
-/* A tela inicial mostra o DESTAQUE (o ultimo filme/serie assistido, em
-   tamanho grande) e, embaixo, uma fileira com os proximos itens. O limite
-   e' global (o destaque entra na conta): e' o que garante que o catalogo cabe
-   na tela sem rolar. */
-const HOME_CARDS_MAX = 3;
+/* A tela inicial NAO tem cartoes: ela mostra UM item — o DESTAQUE (o ultimo
+   filme/serie assistido) em texto puro (rotulo, nome, onde parou e a barra
+   de progresso). A tela cabe na janela sem rolar. */
 
 /** A tela inicial ja pediu a playlist (evita dois downloads). */
 let homePediuPlaylist = false;
@@ -1479,39 +1477,14 @@ let homePediuPlaylist = false;
 let homeGeracao = 0;
 
 /**
- * O texto da chamada do destaque (a pilula dentro do cartao).
- *
- * @param {{tipo: string, pct: number}} dados item no formato da home
- */
-function chamadaDestaque(dados) {
-  if (dados.tipo === 'live') return 'Assistir agora';
-  return dados.pct > 0 ? 'Continuar assistindo' : 'Ver detalhes';
-}
-
-/** A fileira da tela inicial: os proximos itens, sem repetir o rotulo. */
-function fileiraHome(itens) {
-  const secao = document.createElement('section');
-  secao.className = 'home-secao';
-  const lista = document.createElement('ul');
-  lista.className = 'home-lista';
-  for (const item of itens) {
-    const li = document.createElement('li');
-    li.appendChild(cartaoHome(item));
-    lista.appendChild(li);
-  }
-  secao.appendChild(lista);
-  return secao;
-}
-
-/**
- * O primeiro grupo que a API devolve, com os seus itens.
+ * O primeiro item que a API devolve, com o nome do grupo.
  *
  * E' o ponto de partida da tela inicial quando o usuario nao tem historico:
  * o mesmo grupo que a aba ativa abriria.
  *
- * @returns {Promise<{titulo: string, itens: object[]}|null>} null sem grupo
+ * @returns {Promise<{titulo: string, item: object}|null>} null sem grupo
  */
-async function primeiroGrupoDaApi() {
+async function primeiroItemDaApi() {
   const kind = KINDS[state.kind] ? state.kind : 'live';
   const categoria = primeiraCategoria(kind);
   if (!categoria) return null;
@@ -1519,7 +1492,7 @@ async function primeiroGrupoDaApi() {
     group: categoria.key,
     type: kind,
     offset: 0,
-    limit: HOME_CARDS_MAX,
+    limit: 1,
     safe: adultBlockOn(),
   }).catch(() => null);
   if (!data || !data.items || !data.items.length) return null;
@@ -1531,8 +1504,8 @@ async function primeiroGrupoDaApi() {
  *
  * O ponto de partida e o mesmo das abas: o historico do usuario quando
  * existe (Continue Assistindo, depois Visto Recentemente) e, sem historico,
- * o primeiro grupo que a API devolve. O primeiro item vira o destaque (com
- * o rotulo da secao); os seguintes vao para a fileira.
+ * o primeiro grupo que a API devolve. O item escolhido vira o destaque (com
+ * o rotulo da secao).
  *
  * O Continue Assistindo vem da memoria (o progresso esta no navegador); os
  * canais vistos e o grupo do provedor vem do servidor, que precisa de uma
@@ -1572,60 +1545,42 @@ async function renderHome() {
     return;
   }
 
-  // A tela inicial mostra o DESTAQUE (o ultimo filme/serie assistido, em
-  // tamanho grande) e, embaixo, uma fileira com os proximos itens. O total
-  // e' limitado: e' o que garante que o catalogo cabe na tela sem rolar.
-  const progresso = state.progress.slice(0, HOME_CARDS_MAX);
+  // A tela inicial mostra UM item: o DESTAQUE (o ultimo filme/serie
+  // assistido), sem cartao. A ordem de escolha: historico do usuario
+  // (Continue Assistindo), canais vistos (Visto Recentemente) e, sem nenhum
+  // dos dois, o primeiro item do grupo da API.
+  const progresso = state.progress.slice(0, 1);
 
   // Sem historico de VOD, o destaque pode ser o canal visto por ultimo — a
   // lista dos canais vistos vem do servidor.
   let recentes = [];
   if (!progresso.length && state.recent.length) {
-    const respostaRecentes = await api.channelsByIds(state.recent.slice(0, HOME_CARDS_MAX), adultBlockOn()).catch(() => null);
+    const respostaRecentes = await api.channelsByIds(state.recent.slice(0, 1), adultBlockOn()).catch(() => null);
     if (respostaRecentes) recentes = respostaRecentes.items || [];
   }
 
-  // O destaque e o primeiro item da serie escolhida; a fileira recebe os
-  // seguintes. A ordem de escolha: historico do usuario (Continue
-  // Assistindo), canais vistos (Visto Recentemente) e, sem nenhum dos dois,
-  // o primeiro grupo da API.
   let destaque = null;
   let titulo = '';
-  let trilha = [];
 
   if (progresso.length) {
     destaque = homeDeProgresso(progresso[0]);
     titulo = 'Continue Assistindo';
-    trilha = progresso.slice(1).map(homeDeProgresso);
   } else if (recentes.length) {
     destaque = homeDeItem(recentes[0]);
     titulo = 'Visto Recentemente';
-    trilha = recentes.slice(1).map(homeDeItem);
   } else {
-    const grupo = await primeiroGrupoDaApi();
+    const grupo = await primeiroItemDaApi();
     if (grupo) {
-      destaque = homeDeItem(grupo.itens[0]);
+      destaque = homeDeItem(grupo.item);
       titulo = grupo.titulo;
-      trilha = grupo.itens.slice(1).map(homeDeItem);
     }
   }
 
   // Outra montagem comecou enquanto esta buscava as listas: a mais nova
-  // escreve por cima — esta nao escreve nada (evita secoes duplicadas).
+  // escreve por cima — esta nao escreve nada (evita telas duplicadas).
   if (geracao !== homeGeracao) return;
-  if (destaque) {
-    // O rotulo da secao fica no destaque; a fileira embaixo nao o repete.
-    const rotulo = document.createElement('h2');
-    rotulo.className = 'home-secao-titulo';
-    rotulo.textContent = titulo;
-    els.homeDestaque.replaceChildren(
-      rotulo,
-      cartaoHome(destaque, 'home-destaque-cartao', chamadaDestaque(destaque)),
-    );
-  } else {
-    els.homeDestaque.replaceChildren();
-  }
-  els.homeSecoes.replaceChildren(...(trilha.length ? [fileiraHome(trilha)] : []));
+  els.homeDestaque.replaceChildren(...(destaque ? [destaqueHome(destaque, titulo)] : []));
+  els.homeSecoes.replaceChildren();
 }
 
 /** Aviso de tela vazia (sem playlist): o caminho e o menu do canto esquerdo. */
@@ -1650,38 +1605,32 @@ function carregandoHome() {
   return bloco;
 }
 
-/** Cartao da tela inicial a partir de um item do catalogo (favorito/canal). */
+/** Item da tela inicial a partir de um item do catalogo (favorito/canal). */
 function homeDeItem(item) {
   return {
     id: item.id,
     nome: item.name,
-    logo: item.logo || '',
     tipo: item.type,
     url: item.url,
     info: [item.groupLabel, KINDS[item.type] ? KINDS[item.type].badge : ''].filter(Boolean).join(' · '),
-    badges: [],
     pct: 0,
-    selo: '',
     item,
   };
 }
 
-/** Cartao da tela inicial a partir de um registro do Continue Assistindo. */
+/** Item da tela inicial a partir de um registro do Continue Assistindo. */
 function homeDeProgresso(entry) {
   const pct = progressPercent(entry.position, entry.duration);
   return {
     id: entry.id,
     nome: entry.name,
-    logo: entry.logo || '',
     tipo: entry.type,
     url: entry.url,
     info: [
       entry.epLabel ? `Parou em ${entry.epLabel} · ${formatClock(entry.position)}` : `Parou em ${formatClock(entry.position)}`,
       KINDS[entry.type] ? KINDS[entry.type].badge : '',
     ].filter(Boolean).join(' · '),
-    badges: [],
     pct,
-    selo: entry.epLabel || '',
     item: {
       id: entry.id,
       name: entry.name,
@@ -1693,103 +1642,77 @@ function homeDeProgresso(entry) {
 }
 
 /**
- * O cartao horizontal: capa a esquerda, informacoes a direita.
+ * Abre o item do destaque.
  *
  * Filmes e series abrem a pagina de detalhes; canais ao vivo tocam direto.
  *
- * @param {object} dados   item ja no formato da home
- * @param {string} [extra] classe extra (o destaque usa 'home-destaque-cartao')
- * @param {string} [cta]   chamada em pilula (so o destaque usa)
+ * @param {object} dados item no formato da home
  */
-function cartaoHome(dados, extra = '', cta = '') {
-  const botao = document.createElement('button');
-  botao.type = 'button';
-  botao.className = extra ? `home-card ${extra}` : 'home-card';
-  botao.dataset.id = dados.id;
-  botao.dataset.tipo = dados.tipo;
-
-  const capa = document.createElement('span');
-  capa.className = 'home-capa';
-  if (dados.logo) {
-    const img = document.createElement('img');
-    img.alt = '';
-    img.loading = 'lazy';
-    img.decoding = 'async';
-    img.referrerPolicy = 'no-referrer';
-    // A capa de VOD vem do provedor em tamanho grande: o mesmo truco do
-    // catalogo (versao w300) vale aqui.
-    img.src = dados.tipo === 'live' ? dados.logo : posterUrl(dados.logo);
-    img.addEventListener('error', () => {
-      img.remove();
-      if (!capa.querySelector('.home-capa-iniciais')) {
-        const iniciais = document.createElement('span');
-        iniciais.className = 'home-capa-iniciais';
-        iniciais.textContent = initials(dados.nome);
-        capa.appendChild(iniciais);
-      }
-    });
-    capa.appendChild(img);
-  } else {
-    const iniciais = document.createElement('span');
-    iniciais.className = 'home-capa-iniciais';
-    iniciais.textContent = initials(dados.nome);
-    capa.appendChild(iniciais);
+function abrirItemHome(dados) {
+  showView('main');
+  if (dados.tipo === 'live') {
+    if (state.kind !== 'live') setKind('live');
+    playChannel(dados.item);
+    return;
   }
-  if (dados.selo) {
-    const selo = document.createElement('span');
-    selo.className = 'home-card-selo';
-    selo.textContent = dados.selo;
-    capa.appendChild(selo);
-  }
+  if (state.kind !== dados.tipo) setKind(dados.tipo);
+  openVodDetail(dados.item);
+}
 
-  const corpo = document.createElement('span');
-  corpo.className = 'home-corpo';
+/**
+ * O destaque da tela inicial: o ultimo item assistido, SEM cartao.
+ *
+ * A home nao usa cartoes: e' o rotulo da secao + o texto do item (o nome,
+ * onde parou e a barra de progresso). O nome e' clicavel e abre o item.
+ *
+ * @param {object} dados  item ja no formato da home
+ * @param {string} titulo rotulo da secao ("Continue Assistindo", ...)
+ * @returns {HTMLElement} o bloco do destaque
+ */
+function destaqueHome(dados, titulo) {
+  const bloco = document.createElement('div');
+  bloco.className = 'home-destaque-bloco';
+
+  const rotulo = document.createElement('h2');
+  rotulo.className = 'home-secao-titulo';
+  rotulo.textContent = titulo;
+
+  const acao = document.createElement('button');
+  acao.type = 'button';
+  acao.className = 'home-destaque-acao';
+  acao.dataset.id = dados.id;
+  acao.dataset.tipo = dados.tipo;
+
   const nome = document.createElement('span');
-  nome.className = 'home-card-nome';
+  nome.className = 'home-destaque-nome';
   nome.textContent = dados.nome;
-  corpo.appendChild(nome);
+  acao.appendChild(nome);
+
   if (dados.info) {
     const info = document.createElement('span');
-    info.className = 'home-card-info';
+    info.className = 'home-destaque-info';
     info.textContent = dados.info;
-    corpo.appendChild(info);
+    acao.appendChild(info);
   }
   if (dados.pct > 0) {
     const linha = document.createElement('span');
-    linha.className = 'home-card-progresso';
+    linha.className = 'home-destaque-progresso';
     const fill = document.createElement('span');
-    fill.className = 'home-card-progresso-fill';
+    fill.className = 'home-destaque-progresso-fill';
     fill.style.width = `${Math.min(100, dados.pct).toFixed(1)}%`;
     linha.appendChild(fill);
     const pct = document.createElement('span');
-    pct.className = 'home-card-pct';
+    pct.className = 'home-destaque-pct';
     pct.textContent = `${Math.round(dados.pct)}%`;
     const barra = document.createElement('span');
-    barra.className = 'home-card-barra';
+    barra.className = 'home-destaque-barra';
     barra.append(linha, pct);
-    corpo.appendChild(barra);
-  }
-  if (cta) {
-    const chamada = document.createElement('span');
-    chamada.className = 'home-card-cta';
-    chamada.textContent = cta;
-    corpo.appendChild(chamada);
+    acao.appendChild(barra);
   }
 
-  botao.append(capa, corpo);
-  botao.addEventListener('click', () => {
-    // Canal ao vivo toca direto; filme/serie abre a pagina de detalhes (a aba
-    // precisa ser a do item, senao a pagina montaria no layout de canais).
-    showView('main');
-    if (dados.tipo === 'live') {
-      if (state.kind !== 'live') setKind('live');
-      playChannel(dados.item);
-      return;
-    }
-    if (state.kind !== dados.tipo) setKind(dados.tipo);
-    openVodDetail(dados.item);
-  });
-  return botao;
+  acao.addEventListener('click', () => abrirItemHome(dados));
+  bloco.append(rotulo, acao);
+  return bloco;
 }
 
 /* ------------------------------------------------------------------ */

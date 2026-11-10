@@ -48,21 +48,17 @@ URL à mão em **Configurações**.
    **centralizada**, com o item ativo em **pílula branca** (texto escuro) e a
    marca no canto direito).
    Abaixo dela vem o **destaque**: o **último filme/série assistido** (o mais
-   recente do histórico) em **tamanho grande**, com o **rótulo da seção**
-   (**Continue Assistindo**, **Visto Recentemente** ou o nome do grupo) acima
-   e ocupando o espaço que sobra da tela — a **capa (poster) grande à
-   esquerda** e as **informações à direita** (nome, onde parou, a **barra com
-   o percentual** e a chamada em **pílula**: **Continuar assistindo**,
-   **Assistir agora** ou **Ver detalhes**). Clicar abre o item:
-   **filme/série abre a página de detalhes** (a aba do item entra em cena) e
-   **canal ao vivo toca na hora** (a aba Canais entra em cena). Sem histórico
-   de VOD, o destaque é o **canal visto por último**; sem nenhum histórico, é
-   o **primeiro item do grupo que a API devolve**. Embaixo do destaque, uma
-   **fileira** com os **próximos itens** do mesmo catálogo (sem repetir o
-   rótulo) — no máximo **3 itens** na tela (o destaque entra na conta). A tela
-   inicial **não rola**: o catálogo cabe na janela. Para ver qualquer coisa a
-   tela precisa da playlist: a URL guardada no navegador é carregada
-   automaticamente (o servidor já a tem em cache).
+   recente do histórico) em **texto puro** — a tela inicial **não tem
+   cartões**. Ela mostra o **rótulo da seção** (**Continue Assistindo**,
+   **Visto Recentemente** ou o nome do grupo), o **nome do item** (grande e
+   clicável), **onde parou** e a **barra com o percentual**. Clicar no nome
+   abre o item: **filme/série abre a página de detalhes** (a aba do item entra
+   em cena) e **canal ao vivo toca na hora** (a aba Canais entra em cena). Sem
+   histórico de VOD, o destaque é o **canal visto por último**; sem nenhum
+   histórico, é o **primeiro item do grupo que a API devolve**. A tela inicial
+   **não rola**: o destaque fica no meio da coluna e a validade fecha o rodapé.
+   Para ver qualquer coisa a tela precisa da playlist: a URL guardada no
+   navegador é carregada automaticamente (o servidor já a tem em cache).
    A **validade da playlist** fica no **rodapé da coluna, centralizada** (o app
    pergunta ao provedor — `user_info` do Xtream — e some com a linha quando não
    há dados).
@@ -500,8 +496,7 @@ navegador ──> servidor Node local (http://127.0.0.1:4300)
   categorias, cada uma com o seu cartão). O `app.js` cuida do storage e da
   tela; este módulo só decide o que entra, o que sai e o que cada URL
   retoma. A **tela inicial** (o **destaque** — o último filme/série assistido,
-  em tamanho grande — e a **fileira** com os próximos itens) é montada pelo
-  `app.js` (`renderHome`).
+  em texto puro, sem cartão) é montada pelo `app.js` (`renderHome`).
 
 ### Índice em memória
 
@@ -857,30 +852,19 @@ série.
   barra cresce **proporcionalmente** em qualquer largura, sem nunca invadir
   o menu ou a marca. A barra também é remedida quando a janela muda de
   tamanho.
-- **A tela inicial não rola**: ela é um painel que cabe na janela
-  (`overflow: hidden` na própria tela; a janela do navegador nunca cresce).
-  O conteúdo é o **destaque** (o último filme/série assistido, em tamanho
-  grande) mais uma **fileira** com os próximos itens — no máximo **3 itens**
-  (o destaque entra na conta). A coluna é `width: min(1080px, 100%)`
-  centralizada e o destaque é o único item que **cresce**: ele toma o espaço
-  que sobra. O **rótulo da seção** fica no destaque (a fileira não o repete)
-  e a chamada é uma **pílula dentro do botão** — `Continuar assistindo`
-  (filme/série com progresso), `Assistir agora` (canal ao vivo) ou
-  `Ver detalhes` (item sem progresso). O texto do destaque tem
-  `max-width: 620px`, para a barra de progresso não esticar pela tela toda.
-- **O cartão é horizontal**: `grid-template-columns: auto minmax(0, 1fr)` —
-  a **capa à esquerda** (a largura da coluna é a da capa: poster 2:3 para
-  filmes e séries; faixa 16:9 com o logo contido para canais ao vivo) e as
-  **informações à direita** (nome, onde parou/categoria e, quando há, a barra
-  de progresso com o percentual). O selo do episódio fica sobre a capa. A
-  altura da capa segue a da janela (`clamp(72px, 17vh, 156px)`) e encolhe
-  quando o cartão fica mais baixo que ela; no destaque ela cresce (até
-  `min(46vh, 420px)`). O cartão tem vidro (`--nox-glass-1` com
-  `backdrop-filter`) e sobe 2 px no hover/foco — sem `overflow: hidden` nos
-  pais, para o topo do cartão não ser cortado.
-- **A capa que falha vira iniciais**: se a imagem do provedor não carrega
-  (link morto, 403 de hotlink), o cartao mostra as iniciais do titulo no
-  lugar — a coluna nao desmonta.
+- **A tela inicial não rola e não tem cartões**: ela é um painel que cabe na
+  janela (`overflow: hidden` na própria tela; a janela do navegador nunca
+  cresce) e o conteúdo é **um só item** — o **destaque** (o último
+  filme/série assistido), em **texto puro**: o **rótulo da seção**, o **nome**
+  (grande, `clamp(30px, 4.4vw, 54px)`), **onde parou** e a **barra de
+  progresso**. O nome é um `<button>` **sem moldura** (sem borda, sem fundo,
+  sem capa): é ele que abre o item (detalhes de filme/série ou o canal ao
+  vivo). O bloco fica no meio da coluna (`justify-content: center`) e o texto
+  tem `max-width: 620px`, para a barra não esticar pela tela toda. A coluna
+  é `width: min(1080px, 100%)` centralizada.
+- **A capa que falha vira iniciais** (no catálogo da biblioteca): se a imagem
+  do provedor não carrega (link morto, 403 de hotlink), o cartão mostra as
+  iniciais do titulo no lugar — a coluna não desmonta.
 - **O que nao e catalogo mora no menu do canto superior esquerdo**:
   **Configuracao de playlists** e **Configuracoes**. O painel e solido
   (`--panel-2`, sobre o conteudo), ancorado no botao, e fecha com `Esc`, com
@@ -892,8 +876,8 @@ série.
   e **24 s**, em `transform` apenas), como o "ambiente" do YouTube.
 - **A tela inicial e um landmark `main`** (a biblioteca tambem e, mas fica
   escondida enquanto ela esta visivel): o leitor de tela sempre tem um unico
-  ponto de entrada. Cada cartao e um `<button>` dentro de um `<li>` da lista,
-  e a secao vazia explica em texto o que falta.
+  ponto de entrada. O destaque e um `<button>` de texto (o nome abre o
+  item) e a tela vazia explica em texto o que falta.
 - **A rolagem é interna**: a janela do navegador nunca cresce com o conteúdo.
   Lista de canais, catálogo de filmes/séries, categorias e página de
   Configurações rolam dentro dos seus próprios painéis (`#main-ui` é um flex
