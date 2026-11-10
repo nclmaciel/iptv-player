@@ -53,9 +53,18 @@ let server = null;
 let m3uServer = null;
 let configFile = '';
 
+// O cache em disco do servidor (a pasta `.cache/`) fica fora do teste.
+const CACHE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'nox-cache-'));
+
 function startServer() {
   return spawn(process.execPath, [SERVER], {
-    env: { ...process.env, PORT: String(PORT), NOX_CONFIG: configFile },
+    env: {
+      ...process.env,
+      PORT: String(PORT),
+      NOX_CONFIG: configFile,
+      // O cache em disco do servidor (a pasta `.cache/`) fica fora do teste.
+      NOX_CACHE_DIR: CACHE_DIR,
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 }

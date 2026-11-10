@@ -11,6 +11,7 @@
  *   GET  /api/health
  *   GET  /api/playlist?url=&refresh=1&safe=1  -> carrega/indexa a playlist
  *   GET  /api/status?url=                 -> progresso do carregamento
+ *   GET  /api/probe?url=                  -> tipo real da fonte (mpegts/hls/direct)
  *   GET  /api/channels?group=&q=&offset=&limit=&safe=1
  *   POST /api/channels/favorites          -> { ids: [...], safe: true }
  *   POST /api/channels/ids                -> { ids: [...], safe: true } (canais por id)
@@ -42,6 +43,13 @@ import { analyzeAdultContent } from './lib/adult.js';
 import { parseEpg, programmesFor, epgIdFor } from './lib/epg.js';
 import { proxyRequest } from './lib/proxy.js';
 import { fetchUpstream, fetchJson, readBuffer } from './lib/upstream.js';
+import {
+  savePlaylistCache,
+  readPlaylistCache,
+  saveEpgCache,
+  readEpgCache,
+  diskCacheStatus,
+} from './lib/diskcache.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, 'public');
@@ -283,6 +291,8 @@ async function fetchTextWithProgress(url, state) {
  */
 function isTransientError(err) {
   if (!err) return false;
+  // Falha marcada pelo validador de conteudo (corpo vazio ou invalido).
+  if (err.transient) return true;
   const status = Number(err.status || 0);
   if (status >= 400 && status < 500) return false;
   if (status >= 500) return true;
@@ -300,12 +310,34 @@ function isTransientError(err) {
  * deixava o app sem provedor ate o usuario clicar "Recarregar" de novo — o
  * provedor recusava conexoes em rajada com frequencia suficiente para
  * acontecer. Agora o download repete sozinho, com espera crescente.
+ *
+ * O `validar` olha o conteudo devolvido: o provedor as vezes responde 200
+ * com o corpo VAZIO (a geracao do XMLTV estourou o tempo limite dele) — o
+ * download "funcionou", mas nao veio nada. Sem esta checagem, o app ficaria
+ * sem programacao e sem catalogo, sem nem tentar de novo.
+ *
+ * @param {URL} target destino
+ * @param {object|null} state estado do progresso
+ * @param {number} [tentativas] quantas vezes tentar
+ * @param {((texto: string) => string|null)} [validar] devolve a mensagem do
+ *   problema (ou null quando o conteudo esta bom)
+ * @returns {Promise<string>} o texto baixado
  */
-async function fetchTextWithRetry(target, state, tentativas = 3) {
+async function fetchTextWithRetry(target, state, tentativas = 3, validar = null) {
   let ultimoErro = null;
   for (let i = 0; i < tentativas; i += 1) {
     try {
-      return await fetchTextWithProgress(target, state);
+      const text = await fetchTextWithProgress(target, state);
+      if (validar) {
+        const problema = validar(text);
+        if (problema) {
+          const err = new Error(problema);
+          // Passageira: o provedor tenta gerar o arquivo de novo.
+          err.transient = true;
+          throw err;
+        }
+      }
+      return text;
     } catch (err) {
       ultimoErro = err;
       if (i === tentativas - 1 || !isTransientError(err)) break;
@@ -322,6 +354,45 @@ async function fetchTextWithRetry(target, state, tentativas = 3) {
     }
   }
   throw ultimoErro;
+}
+
+/**
+ * O texto baixado e' uma playlist de verdade?
+ *
+ * O provedor pode responder 200 com o corpo vazio (ou com um HTML de
+ * erro). Sem esta checagem, o servidor indexaria uma playlist de zero
+ * itens e o app ficaria sem catalogo.
+ *
+ * @param {string} texto conteudo baixado
+ * @returns {string|null} a mensagem do problema, ou null se estiver bom
+ */
+function problemaDaPlaylist(texto) {
+  const limpo = String(texto || '').trim();
+  if (!limpo) return 'O provedor devolveu a playlist vazia.';
+  if (!/#EXTM3U/i.test(limpo) && !/#EXTINF/i.test(limpo)) {
+    return 'O provedor devolveu um conteudo que nao parece uma playlist M3U.';
+  }
+  return null;
+}
+
+/**
+ * O texto baixado e' um XMLTV de verdade?
+ *
+ * @param {string} texto conteudo baixado
+ * @returns {string|null} a mensagem do problema, ou null se estiver bom
+ */
+function problemaDoEpg(texto) {
+  const limpo = String(texto || '').trim();
+  if (!limpo) return 'O provedor devolveu a programacao vazia.';
+  if (!/<tv[\s>]/i.test(limpo)) {
+    return 'O provedor devolveu um conteudo que nao parece um XMLTV.';
+  }
+  // Um <tv> sem canais nem programas nao serve para nada: o provedor
+  // cortou a geracao no meio.
+  if (!/<channel[\s>]/i.test(limpo) && !/<programme[\s>]/i.test(limpo)) {
+    return 'O provedor devolveu uma programacao sem canais nem programas.';
+  }
+  return null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -370,19 +441,62 @@ async function providerCategories(creds) {
  * grupo da playlist vira uma categoria da aba correspondente — o
  * comportamento anterior, agora com as categorias separadas por tipo.
  *
+ * As categorias oficiais sao devolvidas junto: elas sao gravadas no cache
+ * em disco, para o indice restaurado ter a mesma lista de categorias do
+ * original (sem elas, a navegacao usaria os grupos da M3U).
+ *
  * @param {object} playlist indice devolvido por parseM3U
- * @returns {Promise<object>} o mesmo indice, com o indice de categorias
+ * @returns {Promise<{data: object, apiCategories: object|null}>}
  */
 async function organizeWithProvider(playlist) {
   const creds = playlistCreds(playlist.sourceUrl);
-  if (!creds) return organizeCategories(playlist, null);
+  if (!creds) return { data: organizeCategories(playlist, null), apiCategories: null };
   try {
     const apiCategories = await providerCategories(creds);
-    return organizeCategories(playlist, apiCategories);
+    return { data: organizeCategories(playlist, apiCategories), apiCategories };
   } catch (err) {
     console.warn('[categorias] API do provedor indisponivel:', describeError(err));
-    return organizeCategories(playlist, null);
+    return { data: organizeCategories(playlist, null), apiCategories: null };
   }
+}
+
+/**
+ * Reconstroi o indice da playlist a partir do cache em disco.
+ *
+ * E' o caminho do "provedor fora do ar": o M3U bruto gravado no ultimo
+ * download bem-sucedido e' reparseado e as categorias salvas sao reaplicadas
+ * (sem pedir nada ao provedor). O indice devolvido e' o antigo — por isso a
+ * resposta sai com `stale: true`.
+ *
+ * @param {string} key URL normalizada da playlist
+ * @param {object} [state] estado do progresso (para o /api/status)
+ * @returns {Promise<{data: object, stats: object}|null>} null sem cache
+ */
+async function restorePlaylistFromDisk(key, state = null) {
+  const saved = await readPlaylistCache(key);
+  if (!saved) return null;
+  if (state) {
+    state.state = 'parsing';
+    state.message = `Provedor indisponivel: reconstruindo o indice do cache em disco `
+      + `(${(saved.m3u.length / 1024 / 1024).toFixed(1)} MB)...`;
+  }
+  const parsed = await parseM3U(saved.m3u, key, (lines, channels) => {
+    if (state) state.message = `Indexando o cache em disco... (${channels.toLocaleString('pt-BR')})`;
+  });
+  const data = organizeCategories(parsed, saved.meta.categories || null);
+  data.adult = analyzeAdultContent(data);
+  return {
+    data,
+    stats: {
+      total: data.total,
+      bytes: data.bytes,
+      fetchMs: 0,
+      parseMs: 0,
+      organizeMs: 0,
+      cached: true,
+      stale: true,
+    },
+  };
 }
 
 async function loadPlaylist(rawUrl, refresh = false) {
@@ -410,7 +524,7 @@ async function loadPlaylist(rawUrl, refresh = false) {
     const started = Date.now();
 
     try {
-      const text = await fetchTextWithRetry(target, state);
+      const text = await fetchTextWithRetry(target, state, 3, problemaDaPlaylist);
       state.state = 'parsing';
       state.message = `Indexando ${(text.length / 1024 / 1024).toFixed(1)} MB...`;
       const parseStarted = Date.now();
@@ -424,7 +538,7 @@ async function loadPlaylist(rawUrl, refresh = false) {
       // grupos dela.
       state.message = 'Organizando categorias do provedor...';
       const organizeStarted = Date.now();
-      const data = await organizeWithProvider(parsed);
+      const { data, apiCategories } = await organizeWithProvider(parsed);
       const organizeMs = Date.now() - organizeStarted;
       // Marca o conteudo adulto (categorias e titulos) uma unica vez, quando a
       // playlist e' indexada: o filtro do navegador e' so' uma consulta por
@@ -440,10 +554,51 @@ async function loadPlaylist(rawUrl, refresh = false) {
       };
       cacheSet(playlistCache, key, { data, loadedAt: Date.now(), stats }, PLAYLIST_CACHE_MAX);
       currentPlaylist = data;
+      // Grava a M3U bruta em disco: se o servidor reiniciar (ou o provedor
+      // cair), o indice pode ser reconstruido sem o provedor. A gravacao e'
+      // paralela — ela nao segura a resposta.
+      savePlaylistCache(key, {
+        m3u: text,
+        categories: apiCategories,
+        stats: { total: data.total, typeCounts: data.typeCounts },
+      }).catch((err) => console.warn('[cache] nao deu para gravar a playlist em disco:', describeError(err)));
       loadingState.set(key, { state: 'ready', bytes: data.bytes, total: data.bytes, message: 'Pronto.' });
       return { data, stats };
     } catch (err) {
       const message = describeError(err);
+      // O provedor pode sair do ar (ou demorar demais) no meio de uma
+      // recarga: se ainda existe um indice em cache, ele e' melhor do que
+      // nada — o app continua funcionando com o catalogo antigo em vez de
+      // virar uma tela de erro. A resposta avisa que o indice esta velho
+      // (`stats.stale`).
+      if (cached) {
+        loadingState.set(key, {
+          state: 'ready',
+          bytes: cached.stats.bytes || 0,
+          total: cached.stats.bytes || 0,
+          message: `Provedor indisponivel (${message}) - usando o indice em cache.`,
+          stale: true,
+        });
+        return { data: cached.data, stats: { ...cached.stats, cached: true, stale: true } };
+      }
+      // Sem indice em memoria (o servidor acabou de subir): o cache em disco
+      // reconstroi o indice sem depender do provedor.
+      const doDisco = await restorePlaylistFromDisk(key, state).catch((erro) => {
+        console.warn('[cache] nao deu para restaurar a playlist do disco:', describeError(erro));
+        return null;
+      });
+      if (doDisco) {
+        cacheSet(playlistCache, key, { data: doDisco.data, loadedAt: Date.now(), stats: doDisco.stats }, PLAYLIST_CACHE_MAX);
+        currentPlaylist = doDisco.data;
+        loadingState.set(key, {
+          state: 'ready',
+          bytes: doDisco.stats.bytes || 0,
+          total: doDisco.stats.bytes || 0,
+          message: `Provedor indisponivel (${message}) - usando o indice do cache em disco.`,
+          stale: true,
+        });
+        return { data: doDisco.data, stats: { ...doDisco.stats, cached: true, stale: true } };
+      }
       loadingState.set(key, { state: 'error', bytes: 0, total: 0, message, error: message });
       throw err;
     }
@@ -523,6 +678,9 @@ function playlistSummary(data, stats, safe = false, unlocked = false) {
     parseMs: stats.parseMs,
     organizeMs: stats.organizeMs || 0,
     cached: stats.cached,
+    // O indice veio do cache porque o provedor estava indisponivel: ele
+    // funciona, mas pode estar desatualizado.
+    stale: Boolean(stats.stale),
   };
 }
 
@@ -633,7 +791,7 @@ async function loadEpg(rawUrl, refresh = false) {
     const started = Date.now();
 
     try {
-      const text = await fetchTextWithRetry(target, state);
+      const text = await fetchTextWithRetry(target, state, 3, problemaDoEpg);
       state.state = 'parsing';
       state.message = 'Indexando programação...';
       const data = await parseEpg(text);
@@ -646,10 +804,48 @@ async function loadEpg(rawUrl, refresh = false) {
       };
       cacheSet(epgCache, key, { data, loadedAt: Date.now(), stats }, EPG_CACHE_MAX);
       currentEpg = data;
+      // O XMLTV bruto vai para o disco: com o provedor fora do ar, a
+      // programacao antiga ainda pode ser reconstruida.
+      saveEpgCache(key, text).catch((err) => console.warn('[cache] nao deu para gravar o EPG em disco:', describeError(err)));
       loadingState.set(`epg:${key}`, { state: 'ready', bytes: data.bytes, total: data.bytes, message: 'Pronto.' });
       return { data, stats };
     } catch (err) {
       const message = describeError(err);
+      // Mesma regra da playlist: com o provedor fora do ar, a programacao
+      // antiga continua valendo melhor do que nenhuma.
+      if (cached) {
+        loadingState.set(`epg:${key}`, {
+          state: 'ready',
+          bytes: cached.stats.bytes || 0,
+          total: cached.stats.bytes || 0,
+          message: `Provedor indisponivel (${message}) - usando a programacao em cache.`,
+          stale: true,
+        });
+        return { data: cached.data, stats: { ...cached.stats, cached: true, stale: true } };
+      }
+      // Sem cache em memoria: tenta o XMLTV gravado em disco.
+      const doDisco = await readEpgCache(key).catch(() => null);
+      if (doDisco) {
+        const data = parseEpg(doDisco.xml);
+        const stats = {
+          channels: data.channelCount,
+          programmes: data.programmeCount,
+          bytes: data.bytes,
+          ms: 0,
+          cached: true,
+          stale: true,
+        };
+        cacheSet(epgCache, key, { data, loadedAt: Date.now(), stats }, EPG_CACHE_MAX);
+        currentEpg = data;
+        loadingState.set(`epg:${key}`, {
+          state: 'ready',
+          bytes: data.bytes,
+          total: data.bytes,
+          message: `Provedor indisponivel (${message}) - usando a programacao do cache em disco.`,
+          stale: true,
+        });
+        return { data, stats };
+      }
       loadingState.set(`epg:${key}`, { state: 'error', bytes: 0, total: 0, message, error: message });
       throw err;
     }
@@ -683,6 +879,59 @@ function describeError(err) {
   }
   if (err.code) return `Falha de rede: ${err.code}`;
   return 'Falha de rede ao contatar o provedor.';
+}
+
+/**
+ * O tipo real de um stream (MPEG-TS, HLS ou arquivo).
+ *
+ * A URL do canal nem sempre tem extensao: o provedor entrega MPEG-TS em
+ * `/usuario/senha/id`, e so' o primeiro byte diz o que e'. Sem essa
+ * informacao, o player tenta HLS, nao acha manifesto e fica parado.
+ *
+ * @param {string} contentType Content-Type da resposta
+ * @param {string} url URL final (depois dos redirects)
+ * @returns {'mpegts'|'hls'|'direct'|'unknown'}
+ */
+function kindDoStream(contentType, url) {
+  const tipo = String(contentType || '').toLowerCase();
+  if (/mpegurl/.test(tipo)) return 'hls';
+  if (/mp2t|mpeg-?ts/.test(tipo)) return 'mpegts';
+  const caminho = String(url || '').split('#')[0].split('?')[0].toLowerCase();
+  if (caminho.endsWith('.m3u8') || caminho.endsWith('.m3u')) return 'hls';
+  if (caminho.endsWith('.ts')) return 'mpegts';
+  if (/^(video|audio)\//.test(tipo)) return 'direct';
+  return 'unknown';
+}
+
+/**
+ * Sonda um stream e devolve o tipo do fonte.
+ *
+ * Abre a conexao, olha o Content-Type e fecha na hora: o player usa isso
+ * para escolher o motor certo (mpegts.js, hls.js ou o <video> puro).
+ *
+ * @param {import('node:http').IncomingMessage} req
+ * @param {import('node:http').ServerResponse} res
+ * @param {URLSearchParams} query
+ */
+async function handleProbeApi(req, res, query) {
+  const raw = query.get('url');
+  const target = normalizeTarget(raw);
+  if (!target) return sendJson(res, 400, { ok: false, error: 'Informe ?url=<stream>.' });
+  try {
+    const { req: upReq, res: upRes, url: finalUrl } = await fetchUpstream(target, {}, 'GET', 20_000);
+    const contentType = upRes.headers['content-type'] || '';
+    // O stream ao vivo nao acaba: fecha a conexao assim que o cabecalho
+    // chega (o player abre a sua propria conexao para tocar).
+    upRes.destroy();
+    upReq.destroy();
+    return sendJson(res, 200, {
+      ok: true,
+      contentType,
+      kind: kindDoStream(contentType, finalUrl),
+    });
+  } catch (err) {
+    return sendJson(res, 502, { ok: false, error: describeError(err) });
+  }
 }
 
 async function handlePlaylistApi(req, res, query) {
@@ -1402,6 +1651,10 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (pathname === '/api/health') {
+      // O cache em disco: e' o que permite ao app funcionar (com o aviso de
+      // "provedor indisponivel") quando o servidor reinicia com o provedor
+      // fora do ar.
+      const disco = await diskCacheStatus(CONFIG.playlistUrl, CONFIG.epgUrl);
       return sendJson(res, 200, {
         ok: true,
         uptime: Math.round(process.uptime()),
@@ -1417,6 +1670,7 @@ const server = http.createServer(async (req, res) => {
         defaultEpg: CONFIG.epgUrl,
         // Controle dos pais: se o PIN ainda e' o padrao (0000).
         parentalPadrao: parentalPin === '0000',
+        diskCache: disco,
       });
     }
 
@@ -1434,6 +1688,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/playlist') return await handlePlaylistApi(req, res, searchParams);
+    if (pathname === '/api/probe') return await handleProbeApi(req, res, searchParams);
     if (pathname === '/api/channels') return handleChannelsApi(req, res, searchParams);
     if (pathname === '/api/channels/favorites' && req.method === 'POST') return await handleChannelsByIdsApi(req, res);
     if (pathname === '/api/channels/ids' && req.method === 'POST') return await handleChannelsByIdsApi(req, res);
@@ -1491,3 +1746,52 @@ server.listen(PORT, HOST, () => {
   console.log(`  Playlist de demonstracao: http://${HOST}:${PORT}/demo/demo.m3u`);
   console.log(`  EPG de demonstracao:       http://${HOST}:${PORT}/demo/epg.xml\n`);
 });
+
+/**
+ * Ao subir, o cache em disco da playlist padrao volta para a memoria.
+ *
+ * E' o que salva o app quando o provedor esta fora do ar: o indice e'
+ * reconstruido do M3U gravado no ultimo download, sem pedir nada ao
+ * provedor. A promessa fica registrada em `pendingPlaylist`, entao o
+ * primeiro pedido do browser espera a mesma reconstrucao (em vez de
+ * comecar um download que vai falhar).
+ *
+ * @param {string} url URL da playlist
+ */
+function bootRestorePlaylist(url) {
+  const target = normalizeTarget(url);
+  if (!target) return;
+  const key = target.toString();
+  if (playlistCache.has(key) || pendingPlaylist.has(key)) return;
+  const state = { state: 'parsing', bytes: 0, total: 0, message: 'Recuperando o indice do cache em disco...' };
+  loadingState.set(key, state);
+  const promise = restorePlaylistFromDisk(key, state)
+    .then((restaurado) => {
+      if (!restaurado) {
+        loadingState.delete(key);
+        return null;
+      }
+      cacheSet(playlistCache, key, { data: restaurado.data, loadedAt: Date.now(), stats: restaurado.stats }, PLAYLIST_CACHE_MAX);
+      currentPlaylist = restaurado.data;
+      loadingState.set(key, {
+        state: 'ready',
+        bytes: restaurado.stats.bytes || 0,
+        total: restaurado.stats.bytes || 0,
+        message: 'Indice restaurado do cache em disco (pode estar desatualizado).',
+        stale: true,
+      });
+      console.log(`  [cache] indice restaurado do disco: ${restaurado.data.total.toLocaleString('pt-BR')} itens.`);
+      return restaurado;
+    })
+    .catch((err) => {
+      loadingState.delete(key);
+      console.warn('  [cache] nao deu para restaurar a playlist do disco:', describeError(err));
+      return null;
+    });
+  pendingPlaylist.set(key, promise);
+  promise.finally(() => {
+    if (pendingPlaylist.get(key) === promise) pendingPlaylist.delete(key);
+  });
+}
+
+if (CONFIG.playlistUrl) bootRestorePlaylist(CONFIG.playlistUrl);

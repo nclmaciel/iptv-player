@@ -6,6 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -351,9 +353,14 @@ const SERVER = path.resolve(__dirname, '..', 'server.js');
 const PORT = 4398;
 const BASE = `http://127.0.0.1:${PORT}`;
 
+// O cache em disco do servidor (a pasta `.cache/`) fica fora do teste: sem
+// isto, o servidor de teste restauraria o indice do cache de quem develope
+// e o teste "sem playlist carregada" passaria a encontrar uma playlist.
+const CACHE_DIR = mkdtempSync(path.join(tmpdir(), 'nox-cache-'));
+
 test('GET /api/vod/info sem playlist carregada -> HTTP 409', async () => {
   const server = spawn(process.execPath, [SERVER], {
-    env: { ...process.env, PORT: String(PORT) },
+    env: { ...process.env, PORT: String(PORT), NOX_CACHE_DIR: CACHE_DIR },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   try {
@@ -379,7 +386,7 @@ test('GET /api/vod/info sem playlist carregada -> HTTP 409', async () => {
 
 test('GET /api/vod/info sem id -> HTTP 400', async () => {
   const server = spawn(process.execPath, [SERVER], {
-    env: { ...process.env, PORT: String(PORT) },
+    env: { ...process.env, PORT: String(PORT), NOX_CACHE_DIR: CACHE_DIR },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   try {

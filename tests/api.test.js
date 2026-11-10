@@ -6,6 +6,8 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,9 +30,18 @@ const DEMO_M3U = [
 
 let server = null;
 
+// O cache em disco do servidor (a pasta `.cache/`) fica fora do teste: sem
+// isto, o servidor de teste restauraria o indice do cache de quem develope
+// e os testes dependeriam do provedor de verdade.
+const CACHE_DIR = mkdtempSync(path.join(tmpdir(), 'nox-cache-'));
+process.env.NOX_CACHE_DIR = CACHE_DIR;
+// O modulo le o NOX_CACHE_DIR na importacao: por isso a importacao e'
+// dinamica (depois de armar a variavel).
+const { savePlaylistCache } = await import('../lib/diskcache.js');
+
 function startServer(port = PORT) {
   return spawn(process.execPath, [SERVER], {
-    env: { ...process.env, PORT: String(port) },
+    env: { ...process.env, PORT: String(port), NOX_CACHE_DIR: CACHE_DIR },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 }
@@ -317,6 +328,68 @@ async function startFlakyProvider({ falhas = 1, status = 502, corpo = DEMO_M3U, 
   };
 }
 
+/**
+ * Sobe um "provedor" local que devolve um corpo INVALIDO nas primeiras N
+ * requisicoes (200 com corpo vazio, ou 200 com um HTML de erro) e a playlist
+ * boa depois.
+ *
+ * E' o jeito do provedor avisar que a geracao do arquivo estourou o tempo
+ * limite dele: o download "funcionou", mas nao veio nada.
+ */
+async function startBadBodyProvider({ falhas = 1, corpoRuim = '' }) {
+  let tentativas = 0;
+  const server = http.createServer((req, res) => {
+    tentativas += 1;
+    if (tentativas <= falhas) {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end(corpoRuim);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'audio/x-mpegurl' });
+    res.end(DEMO_M3U);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return {
+    server,
+    get tentativas() { return tentativas; },
+    url: `http://127.0.0.1:${server.address().port}/get.php`,
+  };
+}
+
+test('a playlist volta quando o provedor responde 200 com o corpo vazio', async () => {
+  // Regressao: o provedor às vezes devolve 200 com o corpo VAZIO (a geracao
+  // do arquivo estourou o tempo limite dele). O download "funcionou", mas
+  // nao veio nada: sem repetir, o app ficaria sem catalogo.
+  const provedor = await startBadBodyProvider({ falhas: 1, corpoRuim: '' });
+  try {
+    const res = await fetch(`${BASE}/api/playlist?url=${encodeURIComponent(provedor.url)}`);
+    const data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(data.ok, true);
+    assert.equal(data.total, 2, 'o indice veio da segunda tentativa');
+    assert.ok(provedor.tentativas >= 2, 'o servidor deveria ter repetido o download');
+  } finally {
+    provedor.server.close();
+  }
+});
+
+test('a playlist volta quando o provedor responde 200 com um HTML de erro', async () => {
+  // Mesmo caso do corpo vazio, mas com a pagina de erro do provedor: o
+  // texto nem parece uma M3U.
+  const provedor = await startBadBodyProvider({
+    falhas: 1,
+    corpoRuim: '<html><body>502 Bad Gateway</body></html>',
+  });
+  try {
+    const res = await fetch(`${BASE}/api/playlist?url=${encodeURIComponent(provedor.url)}`);
+    const data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(data.total, 2);
+  } finally {
+    provedor.server.close();
+  }
+});
+
 test('a playlist volta sozinha quando o provedor falha uma vez (502 passageiro)', async () => {
   // Regressao: um 502 no meio do download deixava o app sem playlist ate o
   // usuario clicar "Recarregar" na mao.
@@ -333,16 +406,75 @@ test('a playlist volta sozinha quando o provedor falha uma vez (502 passageiro)'
   }
 });
 
+test('a playlist volta do cache em disco quando o provedor esta fora do ar', async () => {
+  // Regressao: com o provedor fora do ar, o servidor respondia 502 e o app
+  // ficava morto (sem `/api/playlist` nao ha categorias: o usuario nao
+  // troca de playlist nem assiste). Com a M3U gravada em disco, o indice
+  // e' reconstruido e a resposta sai marcada como "velha" (stale).
+  const m3u = [
+    '#EXTM3U',
+    '#EXTINF:-1 tvg-id="c1" group-title="Demonstracao | HLS",Canal Demonstracao',
+    'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
+    '',
+  ].join('\n');
+  // Porta 9 (discard): nada escuta la, o download falha na hora.
+  const url = 'http://127.0.0.1:9/get.php';
+  await savePlaylistCache(url, { m3u, stats: { total: 1 } });
+
+  const res = await fetch(`${BASE}/api/playlist?url=${encodeURIComponent(url)}`);
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.ok, true);
+  assert.equal(data.total, 1);
+  assert.equal(data.stale, true, 'o indice veio do cache: a resposta tem que avisar');
+  assert.ok(data.categories.live.length >= 1, 'o indice restaurado tem categorias');
+});
+
+test('/api/probe devolve o tipo real da fonte', async () => {
+  // A URL do canal nem sempre tem extensao: so' o Content-Type diz se a
+  // fonte e' MPEG-TS, HLS ou um arquivo. E' o que o player usa para escolher
+  // o motor certo (mpegts.js, hls.js ou o <video> puro).
+  const fonte = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'video/mp2t' });
+    res.end('stream');
+  });
+  await new Promise((resolve) => fonte.listen(0, '127.0.0.1', resolve));
+  try {
+    const url = `http://127.0.0.1:${fonte.address().port}/live/1`;
+    const res = await fetch(`${BASE}/api/probe?url=${encodeURIComponent(url)}`);
+    const data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(data.ok, true);
+    assert.equal(data.kind, 'mpegts');
+    assert.equal(data.contentType, 'video/mp2t');
+  } finally {
+    fonte.close();
+  }
+});
+
+test('/api/probe sem url -> HTTP 400', async () => {
+  const res = await fetch(`${BASE}/api/probe`);
+  assert.equal(res.status, 400);
+});
+
 test('erro definitivo (404) nao e repetido', async () => {
   // Senha errada ou URL inexistente nao melhoram sozinhas: insistir so
   // gasta tempo e conexoes do provedor.
+  //
+  // A unica repeticao permitida e' a do fallback de User-Agent: alguns
+  // provedores respondem 404 a QUALQUER pedido que se pareca com um
+  // navegador, e so' atendem quando o cliente nao se identifica. O pedido
+  // sem o User-Agent acontece uma unica vez — nunca em laco.
   const provedor = await startFlakyProvider({ falhas: 5, status: 404 });
   try {
     const res = await fetch(`${BASE}/api/playlist?url=${encodeURIComponent(provedor.url)}`);
     const data = await res.json();
     assert.equal(res.status, 502);
     assert.equal(data.ok, false);
-    assert.equal(provedor.tentativas, 1, 'um 404 nao deveria ser repetido');
+    assert.ok(
+      provedor.tentativas <= 2,
+      `um 404 nao deveria ser repetido (vieram ${provedor.tentativas} tentativas)`,
+    );
   } finally {
     provedor.server.close();
   }
