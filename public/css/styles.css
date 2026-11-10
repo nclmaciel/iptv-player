@@ -735,6 +735,17 @@ a.btn {
 .pl-add .field.grow { flex: 1 1 320px; }
 .pl-add[hidden] { display: none; }
 
+/* A pagina de playlists e' uma lista curta: o card "Salvas" acompanha a
+   largura legivel das configuracoes (nao ocupa a tela inteira) e aperta o
+   espaco interno. */
+#page-playlists .settings-grid {
+  grid-template-columns: minmax(0, 720px);
+}
+#page-playlists .card {
+  padding: 13px 14px 14px;
+  gap: 10px;
+}
+
 /* Cada playlist da lista: nome, endereco (sem a credencial) e as acoes. */
 .pl-list {
   list-style: none;
@@ -742,14 +753,14 @@ a.btn {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 .pl-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
+  gap: 10px;
+  padding: 7px 9px;
   border: 1px solid var(--line);
   border-radius: var(--nox-radius-sm);
   background: var(--nox-surface-1);
@@ -765,16 +776,22 @@ a.btn {
   gap: 1px;
   min-width: 0;
 }
-.pl-name { font-size: 14px; font-weight: 600; }
+.pl-name { font-size: 13px; font-weight: 600; }
 .pl-url {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.pl-state { font-size: 11.5px; color: var(--muted); }
-.pl-actions { display: flex; gap: 6px; flex: none; }
+.pl-state { font-size: 11px; color: var(--muted); }
+.pl-actions { display: flex; gap: 4px; flex: none; align-items: center; }
+
+/* O "Usar" acompanha o tamanho compacto da linha. */
+.pl-actions .btn {
+  padding: 6px 11px;
+  font-size: 12.5px;
+}
 
 /* Botao redondo so com o icone (as acoes de editar/remover de uma playlist).
    Sem contorno e sem preenchimento: o icone e' o controle; o hover/foco acende
@@ -800,14 +817,15 @@ a.btn {
 }
 .ico-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
-/* Acoes de icone da linha (editar / remover): a mesma linguagem dos botoes
- * redondos do app, em tamanho compacto para caber ao lado do "Usar". */
+/* Acoes de icone da linha (recarregar / editar / remover): a mesma linguagem
+ * dos botoes redondos do app, em tamanho compacto para caber ao lado do
+ * "Usar". */
 .pl-actions .ico-btn {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   color: var(--nox-muted);
 }
-.pl-actions .ico-btn svg { width: 16px; height: 16px; }
+.pl-actions .ico-btn svg { width: 15px; height: 15px; }
 .pl-actions .ico-btn:hover {
   color: var(--nox-text);
   background: var(--nox-glass-2);
@@ -816,6 +834,13 @@ a.btn {
 .pl-actions .ico-btn:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+/* Recarregando: o icone gira enquanto o provedor responde. */
+.ico-btn.carregando svg { animation: spin 0.9s linear infinite; }
+.ico-btn:disabled {
+  opacity: 0.55;
+  cursor: progress;
 }
 
 /* Linha em edicao: o formulario ocupa a linha inteira (nome + URL + acoes). */
@@ -2450,6 +2475,9 @@ body::before {
   .home-card:hover,
   .home-card:focus-visible,
   .vod-fav:hover { transform: none; }
+  /* O botao de recarregar a playlist para de girar (o estado continua
+     visivel pelo botao apagado). */
+  .ico-btn.carregando svg { animation: none; }
   /* A barra de busca abre sem crescer: o campo ja aparece com o tamanho
      final (quem nao quer movimento nao perde o controle da busca). */
   .search-field { transition: none; }

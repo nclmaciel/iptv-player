@@ -2612,6 +2612,22 @@ function renderPlaylists() {
       usar.dataset.url = entrada.url;
       acoes.appendChild(usar);
     }
+    // Recarregar: baixa a playlist de novo do provedor (ignora o cache do
+    // servidor, que dura 30 minutos).
+    const recarregar = document.createElement('button');
+    recarregar.type = 'button';
+    recarregar.className = 'ico-btn';
+    recarregar.title = 'Recarregar playlist';
+    recarregar.setAttribute('aria-label', `Recarregar ${playlistName(entrada)}`);
+    recarregar.dataset.action = 'reload';
+    recarregar.dataset.url = entrada.url;
+    recarregar.appendChild(icone(
+      'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8',
+      'M21 3v5h-5',
+      'M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16',
+      'M8 16H3v5',
+    ));
+    acoes.appendChild(recarregar);
     if (!entrada.fixa) {
       // Editar: abre o formulario da linha (nome e URL).
       const editar = document.createElement('button');
@@ -2808,6 +2824,51 @@ async function usarPlaylist(url) {
 }
 
 /**
+ * Recarrega a playlist do provedor, ignorando o cache do servidor.
+ *
+ * O servidor guarda a playlist em cache por 30 minutos: recarregar baixa e
+ * indexa tudo de novo. A playlist **em uso** recarrega no app (o catalogo
+ * muda); as outras so refrescam o cache do servidor (o "Usar" passa a trazer
+ * a versao nova).
+ *
+ * @param {string} url URL da playlist M3U
+ * @param {HTMLButtonElement} [botao] botao que disparou (fica girando)
+ * @returns {Promise<boolean>} true quando deu certo
+ */
+async function recarregarPlaylist(url, botao) {
+  if (!url) return false;
+  if (botao) {
+    botao.disabled = true;
+    botao.classList.add('carregando');
+  }
+  const emUso = readStored(STORE.playlist, '') === url;
+  let ok = false;
+  try {
+    if (emUso) {
+      // A playlist em uso: o app recarrega o catalogo inteiro.
+      ok = await loadPlaylist(url, true);
+    } else {
+      // As outras: so o cache do servidor e' renovado (o app nao troca de
+      // playlist por causa de um recarregamento).
+      await api.playlist(url, true, adultBlockOn());
+      ok = true;
+    }
+  } catch {
+    ok = false;
+  }
+  if (botao) {
+    botao.disabled = false;
+    botao.classList.remove('carregando');
+  }
+  renderPlaylists();
+  toast(
+    ok ? 'Playlist recarregada.' : 'Não foi possível recarregar a playlist.',
+    ok ? 'ok' : 'error',
+  );
+  return ok;
+}
+
+/**
  * Salva uma playlist na lista do navegador.
  *
  * A lista nao tem limite: o usuario pode guardar quantas playlists quiser.
@@ -2948,6 +3009,7 @@ els.playlistsList.addEventListener('click', (event) => {
   if (!button) return;
   const acao = button.dataset.action;
   if (acao === 'use') usarPlaylist(button.dataset.url).catch(() => {});
+  else if (acao === 'reload') recarregarPlaylist(button.dataset.url, button).catch(() => {});
   else if (acao === 'edit') editarPlaylist(button.dataset.id);
   else if (acao === 'edit-cancel') cancelarEdicaoPlaylist();
   else if (acao === 'remove') removerPlaylist(button.dataset.id);

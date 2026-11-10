@@ -383,11 +383,17 @@ nada.
   biblioteca com aquela aba ativa.
 - Cada entrada mostra o **nome**, o **endereço sem a credencial** (host +
   caminho — o `username`/`password` da query string não vai para a tela) e o
-  estado: **Em uso**, **Do servidor** ou os botões **Usar**, **editar** (ícone
-  de lápis) e **remover** (ícone de lixeira).
+  estado: **Em uso**, **Do servidor** ou os botões **Usar**, **recarregar**
+  (ícone de setas circulares), **editar** (ícone de lápis) e **remover** (ícone
+  de lixeira).
 - **Usar** troca a playlist: o servidor entrega a que ainda está no cache
   (TTL de 30 min) sem baixar os 76 MB de novo; o EPG acompanha a troca quando
   o XMLTV pode ser derivado da URL (`get.php` → `xmltv.php`, provider Xtream).
+- **Recarregar** (setas circulares) baixa a playlist de novo do provedor,
+  ignorando o cache de 30 min do servidor. A playlist **em uso** recarrega o
+  catálogo no app; as outras só renovam o cache do servidor (o **Usar** passa a
+  trazer a versão nova). O ícone gira enquanto o provedor responde e o app
+  avisa no fim.
 - **Editar** (lápis) transforma a própria linha em um formulário (nome + URL),
   com `Salvar` / `Cancelar`; `Esc` cancela a edição antes de fechar a página.
 - **Remover** (lixeira) apaga a entrada da lista; se ela estava em uso, o app
@@ -402,6 +408,9 @@ nada.
   escopados por playlist, então trocar de provedor não mistura as listas.
 - A URL guardada no navegador tem prioridade sobre a padrão do servidor: para
   voltar ao padrão, remova a entrada salva (ou limpe `iptv:playlistUrl`).
+- A página é uma **lista curta**: o card **Salvas** acompanha a largura legível
+  das Configurações (720 px, sem ocupar a tela inteira) e cada linha é
+  compacta (nome, endereço e ações numa faixa só).
 
 `Esc` (ou o botão **Início** na barra do topo) volta para a tela de onde a
 página foi aberta.
