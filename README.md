@@ -425,7 +425,8 @@ navegador ──> servidor Node local (http://127.0.0.1:4300)
   `/api/channels/favorites`, `/api/channels/ids`, `/api/vod/info`,
   `/api/vod/covers`, `/api/account`,
   `/api/parental`, `/api/parental/check`, `/api/parental/pin`,
-  `/api/epg*`, `/api/status`, `/api/health`, `/api/proxy`) e arquivos estáticos.
+  `/api/epg*`, `/api/status`, `/api/health`, `/api/probe`, `/api/proxy`) e
+  arquivos estáticos.
   As rotas de conteúdo aceitam `safe=1` (ou `{ "safe": true }` nos POSTs):
   com o filtro parental ligado, categorias, itens e contagens adultas são
   omitidos; `/api/vod/info` de um item bloqueado responde `403`.
@@ -446,10 +447,15 @@ navegador ──> servidor Node local (http://127.0.0.1:4300)
 - `lib/upstream.js` — cliente HTTP nativo (`node:http`/`node:https`) com
   redirects manuais. Não usa `fetch`/undici: cancelar um body no meio do
   stream derruba o Node 24 com `AssertionError` (`Parser.finish`).
-  Também filtra destinos link-local/metadata (SSRF). O helper `fetchJson`
+  Também filtra destinos link-local/metadata (SSRF) e faz o **fallback de
+  User-Agent** (provedores que recusam o UA de navegador respondem 404: o
+  pedido é refeito sem ele). O helper `fetchJson`
   (usado pela `player_api.php`) também passa por aqui — com o `res.json()`
   do undici, um timeout no meio da leitura deixava a promessa pendurada
   para sempre e o pedido do navegador nunca mais respondia.
+- `lib/diskcache.js` — cache em disco da playlist bruta (a M3U) e do EPG, na
+  pasta `.cache/`. É o que permite ao servidor reconstruir o índice sem o
+  provedor (quando ele sai do ar, ou quando o servidor reinicia).
 - `lib/proxy.js` — repassa streams resolvendo CORS, segue redirects com token,
   repassa `Range` (seek em MP4 grande), reescreve URIs de manifestos HLS e faz
   **relay com reconexão** para MPEG-TS (muitos provedores entregam o stream em
@@ -555,6 +561,20 @@ funcionando, só que com os grupos dela.
   MB) preso na RAM.
 - Um download em andamento é reaproveitado: pedir a mesma playlist duas vezes
   seguidas baixa os 76 MB uma única vez.
+- A playlist bruta (a M3U como veio do provedor) também fica **em disco**, na
+  pasta `.cache/` (fora do versionamento). Ela é gravada depois de cada
+  download bem-sucedido e é o que permite ao servidor **reconstruir o índice
+  sem o provedor**: ao subir, o servidor restaura o índice da playlist padrão
+  do disco, e se o provedor falhar no meio de uma recarga, o índice em cache
+  é devolvido em vez de um erro 502. A resposta sai marcada com
+  `stale: true` e o app avisa que o catálogo pode estar desatualizado.
+  - O nome do arquivo é o **hash da URL**: a URL da playlist carrega usuário e
+    senha, e as credenciais não ficam no nome do arquivo nem no `meta.json`.
+  - São guardadas as 2 cópias mais recentes de cada tipo (a M3U real tem
+    ~76 MB). Apagar a pasta `.cache/` é seguro: ela se reconstrói no próximo
+    download.
+  - `node scripts/seed-disk-cache.mjs` semeia o cache a partir de um servidor
+    que já está no ar (útil para não perder o catálogo num reinício).
 
 ### Robustez com o provedor
 
@@ -571,7 +591,22 @@ para atrapalhar. O player se defende em três camadas:
 Falhas **definitivas não são repetidas**: 4xx (senha errada, URL inexistente,
 conta bloqueada) exige ação do usuário — insistir só gasta tempo e conexões.
 Só 5xx, timeout e conexão derrubada no meio do download são tratados como
-passageiros.
+passageiros. A única exceção é o **fallback de User-Agent** (abaixo), que
+acrescenta um pedido e nada mais.
+
+### O provedor que responde 200 com o corpo vazio
+
+Alguns provedores **geram o arquivo sob demanda** (o XMLTV com a grade dos
+canais é o caso mais comum) e, quando a geração estoura o tempo limite deles,
+respondem **HTTP 200 com zero bytes**. O download "funcionou", mas não veio
+nada — e o app ficaria sem programação (ou sem catálogo), sem nem tentar de
+novo.
+
+Por isso o servidor **valida o conteúdo** depois do download: uma M3U sem
+`#EXTM3U`/`#EXTINF` e um XMLTV sem `<channel>`/`<programme>` são tratados
+como falha passageira, e o download é refeito (até 3 tentativas, com espera
+crescente). A resposta só é considerada boa quando o conteúdo tem cara de
+M3U ou de XMLTV.
 
 A URL da playlist/EPG só é gravada no `localStorage` **depois** de a carga dar
 certo. Antes, uma falha do provedor no primeiro uso desativava o
@@ -583,6 +618,32 @@ impede a carga automática do EPG na abertura seguinte. A URL guardada no
 navegador tem prioridade sobre o padrão do servidor — para voltar ao padrão,
 limpe a chave correspondente do `localStorage` (`iptv:playlistUrl` /
 `iptv:epgUrl`).
+
+### O provedor que recusa o User-Agent de navegador
+
+Alguns provedores respondem **404 a qualquer pedido que se pareça com um
+navegador** (eles atendem só clientes de linha de comando — `curl`,
+`python-requests` — e recusam o resto). Com o UA de navegador, todo stream
+voltava 404 e **nada tocava**: o proxy só ouvia "404 page not found".
+
+Por isso o cliente HTTP do servidor (`lib/upstream.js`) faz um **fallback**:
+quando o provedor responde 403/404, o pedido é refeito **sem o
+`User-Agent`** — uma única vez, nunca em laco. Provedores que exigem um UA de
+navegador (hotlink protection) continuam sendo atendidos na primeira
+tentativa.
+
+### O tipo da fonte: MPEG-TS, HLS ou arquivo
+
+A URL do canal nem sempre tem extensão: o provedor entrega MPEG-TS em
+`/usuário/senha/id`, e só o primeiro byte diz o que é. Sem essa informação o
+player assumia HLS, não achava manifesto e ficava parado.
+
+Por isso existe o **`/api/probe?url=`**: o servidor abre a conexão, olha o
+`Content-Type` e fecha na hora. O app consulta o endpoint antes de tocar um
+canal de URL sem extensão e escolhe o motor certo (`mpegts.js`, `hls.js` ou o
+`<video>` puro). O resultado fica em cache no navegador — o tipo de um canal
+não muda. Se a sondagem falhar, o app ainda cai no HLS e, se o manifesto não
+vier, tenta o MPEG-TS.
 
 ### Segurança
 
@@ -809,6 +870,14 @@ série.
   transmitir; o status "Conectando ao canal..." cobre esse período.
 - **Credenciais na URL**: as credenciais ficam expostas na URL da playlist
   (característica do formato M3U do provedor; o player apenas as usa).
+- **Provedor fora do ar**: quando o provedor não responde, o app continua
+  funcionando com o **índice em cache** (o da memória ou o reconstruído do
+  cache em disco) e avisa no rodapé que o catálogo pode estar desatualizado.
+  O que não volta sem o provedor são os **detalhes de filme/série** (temporadas
+  e episódios vêm da `player_api.php`) e a **validade da conta**.
+- **Canais ao vivo sem extensão na URL**: o provedor entrega MPEG-TS em
+  `/usuário/senha/id`. O app sonda o `Content-Type` da fonte antes de tocar
+  (uma requisição por canal, com cache) para escolher o motor certo.
 
 ## Notas técnicas
 
