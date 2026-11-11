@@ -162,12 +162,15 @@ const els = {
   pinError: $('#pin-error'),
   pinConfirm: $('#pin-confirm'),
   pinCancel: $('#pin-cancel'),
-  // pagina de busca de filmes e series (o campo de busca e' o da barra do topo)
+  // pagina de busca (canais, filmes e series: o campo de busca e' o da barra
+  // do topo)
   searchPage: $('#page-search'),
   vodHint: $('#vod-hint'),
   vodEmpty: $('#vod-empty'),
+  vodChannelsSection: $('#vod-channels-section'),
   vodMoviesSection: $('#vod-movies-section'),
   vodSeriesSection: $('#vod-series-section'),
+  vodChannels: $('#vod-channels'),
   vodMovies: $('#vod-movies'),
   vodSeries: $('#vod-series'),
   // pagina de detalhes de VOD (filme/serie)
@@ -1032,14 +1035,14 @@ window.addEventListener('resize', () => {
 /**
  * O que o campo de busca procura.
  *
- * Na pagina de busca o campo e' a busca de filmes e series. Na biblioteca a
- * busca olha a aba inteira (todos os canais, todos os filmes, todas as
- * series), independente da categoria escolhida — o placeholder diz isso
- * enquanto a busca esta ativa.
+ * A busca e' global: o campo mora na pagina de pesquisa e procura canais,
+ * filmes e series, qualquer que seja a aba em cena. Na biblioteca o campo
+ * fica recolhido — ele so reaparece preenchido quando o detalhe de um
+ * resultado mantem a aba filtrada pelo termo.
  */
 function updateSearchPlaceholder() {
   if (!els.searchPage.hidden) {
-    els.search.placeholder = 'Buscar filmes e séries…';
+    els.search.placeholder = 'Buscar canais, filmes e séries…';
     return;
   }
   const escopo = { live: 'canais', movie: 'filmes', series: 'séries' }[state.kind] || 'conteúdo';
@@ -1048,6 +1051,13 @@ function updateSearchPlaceholder() {
 
 /** O usuario entrou na aba Canais: o canal deve comecar a tocar. */
 let liveAutoplayPending = false;
+/**
+ * O autoplay da aba Canais fica bloqueado.
+ *
+ * Quando o usuario escolhe um canal na pagina de pesquisa, o autoplay nao
+ * pode trocar o canal escolhido: o bloqueio vale ate a proxima lista da aba.
+ */
+let autoplayBloqueado = false;
 
 /**
  * Primeira categoria de uma biblioteca (a que a aba abre por padrao).
@@ -1177,6 +1187,12 @@ function maybeStartLivePlayback() {
   // So com a biblioteca visivel: se o usuario saiu para a tela inicial ou
   // para as configuracoes enquanto a playlist carregava, o autoplay espera.
   if (els.mainUi.hidden || els.mainLayout.hidden) return;
+  // O canal escolhido pelo usuario (na pagina de pesquisa) tem prioridade:
+  // o autoplay nao troca o canal que ele acabou de escolher.
+  if (autoplayBloqueado) {
+    autoplayBloqueado = false;
+    return;
+  }
   // Entrou na aba Canais: comeca a tocar. Depois de escolher uma categoria,
   // tambem: se nada estiver tocando, o primeiro canal da lista assume.
   const entrando = liveAutoplayPending;
@@ -1878,6 +1894,8 @@ els.topbarLupa.addEventListener('click', () => {
 const VOD_LIMIT = 24;
 /** A pagina de busca mostra uma linha so: 10 filmes e 10 series. */
 const VOD_SEARCH_ROW = 10;
+/** A pagina de busca mostra uma linha de canais (10 canais). */
+const CHANNEL_SEARCH_ROW = 10;
 
 /**
  * Titulo "limpo" de um item de VOD.
@@ -1988,7 +2006,132 @@ let vodSearchGeneration = 0;
 /** O texto da busca que desenhou os resultados da pagina de busca. */
 let buscaVodTerm = '';
 
-/** Busca filmes e series na playlist (a indexacao fica no servidor). */
+/**
+ * Desenha os canais de uma linha de resultados da pagina de busca.
+ *
+ * O card e' a linha da lista de canais (logo + nome + categoria), mas em
+ * grade: a busca mostra varios canais de uma vez, lado a lado.
+ *
+ * @param {Array} items canais vindos da API
+ * @returns {number} quantos canais foram desenhados
+ */
+function renderSearchChannels(items) {
+  els.vodChannels.innerHTML = '';
+  const escolhidos = items.slice(0, CHANNEL_SEARCH_ROW);
+  const fragment = document.createDocumentFragment();
+  for (const channel of escolhidos) fragment.appendChild(buildSearchChannelCard(channel));
+  els.vodChannels.appendChild(fragment);
+  return escolhidos.length;
+}
+
+/**
+ * Card de um canal na pagina de busca.
+ *
+ * Clicar no canal leva de volta para a biblioteca, na aba "Canais", e o
+ * canal comeca a tocar (e' o que o usuario pediu ao escolher o resultado).
+ *
+ * @param {object} channel canal vindo da API
+ * @returns {HTMLElement} o card pronto
+ */
+function buildSearchChannelCard(channel) {
+  const li = document.createElement('li');
+  li.className = 'channel search-channel';
+  li.dataset.id = channel.id;
+  li.dataset.type = channel.type;
+  li.title = channel.name;
+  li.tabIndex = 0;
+  li.setAttribute('role', 'option');
+
+  const logo = document.createElement('div');
+  logo.className = 'logo';
+  logo.textContent = initials(channel.name);
+  if (channel.logo) {
+    const img = document.createElement('img');
+    img.loading = 'lazy';
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer';
+    img.src = channel.logo;
+    img.addEventListener('error', () => img.remove());
+    logo.appendChild(img);
+  }
+
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  const nome = document.createElement('span');
+  nome.className = 'name';
+  nome.textContent = channel.name;
+  const sub = document.createElement('span');
+  sub.className = 'sub';
+  // O rotulo vem da categoria oficial (organizada pela API do provedor);
+  // sem ela, cai no grupo da playlist.
+  sub.textContent = channel.categoryLabel || channel.groupLabel || 'Canal';
+  meta.append(nome, sub);
+
+  const fav = document.createElement('button');
+  fav.type = 'button';
+  const favorito = state.favorites.has(channel.id);
+  fav.className = favorito ? 'fav on' : 'fav';
+  fav.textContent = favorito ? '★' : '☆';
+  fav.title = favorito ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
+  fav.addEventListener('click', (event) => {
+    event.stopPropagation();
+    toggleFavorite(channel.id, channel.type);
+  });
+
+  li.append(logo, meta, fav);
+  li.addEventListener('click', () => abrirCanalDaBusca(channel));
+  li.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      abrirCanalDaBusca(channel);
+    }
+  });
+  return li;
+}
+
+/**
+ * Toca um canal encontrado na pagina de busca.
+ *
+ * A busca e' global (o mesmo campo em qualquer aba): o canal escolhido leva
+ * de volta para a biblioteca, na aba "Canais", e comeca a tocar. O autoplay
+ * da aba fica desligado: quem escolheu o canal foi o usuario.
+ *
+ * @param {object} channel canal escolhido na pagina de busca
+ */
+function abrirCanalDaBusca(channel) {
+  if (!channel) return;
+  const mudouDeAba = state.kind !== 'live';
+  // O canal e' ao vivo: a aba "Canais" e' a casa dele (a pagina de detalhes
+  // e' de VOD).
+  state.kind = 'live';
+  state.vodContexto = null;
+  state.favoritesOnly = false;
+  state.continueOnly = false;
+  state.recentOnly = false;
+  // A lista da aba abre na categoria do canal escolhido (o rotulo da
+  // categoria oficial). Sem categoria correspondente, a aba abre no seu
+  // ponto de partida (o historico ou a primeira categoria).
+  const categorias = state.categories.live || [];
+  const rotulo = channel.categoryLabel || channel.groupLabel || '';
+  const categoria = categorias.find((cat) => cat.label === rotulo)
+    || categorias.find((cat) => cat.key === channel.group);
+  if (categoria) {
+    state.group = categoria.key;
+  } else if (mudouDeAba) {
+    const abertura = estadoInicialDaAba('live');
+    state.group = abertura.group;
+    state.recentOnly = abertura.recentOnly;
+  }
+  // A biblioteca em cena: a barra recolhe (e apaga o que foi digitado).
+  showView('main');
+  renderGroups();
+  // O autoplay da aba nao troca o canal escolhido pelo usuario.
+  autoplayBloqueado = true;
+  loadChannels({ reset: true });
+  playChannel(channel);
+}
+
+/** Busca canais, filmes e series na playlist (a indexacao fica no servidor). */
 async function runVodSearch(query) {
   const generation = ++vodSearchGeneration;
   const term = String(query || '').trim();
@@ -2002,36 +2145,40 @@ async function runVodSearch(query) {
     // serie ficam juntos, pede-se uma janela maior para variar os cartoes.
     const seriesLimit = term ? VOD_LIMIT * 4 : 500;
     const safe = adultBlockOn();
-    const [movies, series] = await Promise.all([
+    const [channels, movies, series] = await Promise.all([
+      api.channels({ group: '__all__', type: 'live', q: term, offset: 0, limit: CHANNEL_SEARCH_ROW * 2, safe }),
       api.channels({ group: '__all__', type: 'movie', q: term, offset: 0, limit: VOD_LIMIT * 2, safe }),
       api.channels({ group: '__all__', type: 'series', q: term, offset: 0, limit: seriesLimit, safe }),
     ]);
     // Uma resposta antiga (busca anterior, mais lenta) nao pode pintar a tela.
     if (generation !== vodSearchGeneration) return;
 
+    const channelCount = renderSearchChannels(channels.items || []);
     const movieCount = renderVodCards(els.vodMovies, movies.items || [], false, VOD_SEARCH_ROW);
     const seriesCount = renderVodCards(els.vodSeries, series.items || [], true, VOD_SEARCH_ROW);
     // Capas corretas das series (o logo da playlist vem trocado).
     if (seriesCount) applySeriesCovers(els.vodSeries);
 
+    els.vodChannelsSection.hidden = channelCount === 0;
     els.vodMoviesSection.hidden = movieCount === 0;
     els.vodSeriesSection.hidden = seriesCount === 0;
-    els.vodEmpty.hidden = movieCount > 0 || seriesCount > 0;
+    els.vodEmpty.hidden = channelCount > 0 || movieCount > 0 || seriesCount > 0;
     // As grades da busca so tem largura depois que as secoes aparecem:
     // recalcula as colunas (no maximo 10 cartoes por linha).
     watchVodColumns();
-    if (!movieCount && !seriesCount) {
+    if (!channelCount && !movieCount && !seriesCount) {
       els.vodEmpty.textContent = term
-        ? 'Nenhum filme ou série encontrado.'
-        : 'Nada para mostrar — carregue a playlist em Configurações.';
+        ? 'Nenhum resultado encontrado.'
+        : 'Nada para mostrar — carregue a playlist em Playlists.';
     }
   } catch (error) {
     if (generation !== vodSearchGeneration) return;
+    els.vodChannelsSection.hidden = true;
     els.vodMoviesSection.hidden = true;
     els.vodSeriesSection.hidden = true;
     els.vodEmpty.hidden = false;
     els.vodEmpty.textContent = error.status === 409
-      ? 'Nenhuma playlist carregada no servidor — carregue-a em Configurações.'
+      ? 'Nenhuma playlist carregada no servidor — carregue-a em Playlists.'
       : error.message;
   }
 }
@@ -2121,12 +2268,29 @@ function expandirBusca(focar = false) {
   }
 }
 
-/** Recolhe o campo de busca: a barra volta a mostrar so a lupa e a navegacao. */
+/**
+ * Recolhe o campo de busca: a barra volta a mostrar so a lupa e a navegacao.
+ *
+ * Fechar a busca apaga o que o usuario digitou: o campo fica vazio e a
+ * pagina de pesquisa perde o termo. A biblioteca em cena tambem volta ao
+ * filtro normal (o termo so sobrevive ali quando o detalhe de um resultado
+ * mantem a aba filtrada).
+ */
 function recolherBusca() {
   els.topbar.classList.remove('buscando');
   els.searchField.inert = true;
   els.topbarLupa.setAttribute('aria-expanded', 'false');
   sincronizarBotaoBusca(false);
+  // Apaga o que foi digitado (e o filtro que ele produziu).
+  els.search.value = '';
+  // Uma busca pendente nao pode reaplicar o termo depois do fechamento.
+  clearTimeout(searchTimer);
+  if (state.query) {
+    state.query = '';
+    updateSearchPlaceholder();
+    // A biblioteca em cena volta a mostrar a categoria escolhida.
+    if (!els.mainUi.hidden && !els.mainLayout.hidden) loadChannels({ reset: true });
+  }
 }
 
 /**
@@ -2135,8 +2299,12 @@ function recolherBusca() {
  * O campo de busca e' o da barra do topo: a pagina e' so o resultado. Por
  * isso o campo ja pode estar com o que o usuario digitou — neste caso o
  * foco nao e' roubado e a busca roda com o texto que esta la.
+ *
+ * @param {object} [opcoes]
+ * @param {boolean} [opcoes.focar] rouba o foco para o campo?
+ * @param {string|null} [opcoes.query] termo a buscar (null = o do campo)
  */
-async function openSearchPage({ focar = true } = {}) {
+async function openSearchPage({ focar = true, query = null } = {}) {
   // O clique e uma intencao explicita: nao restaura o "ultimo canal".
   skipNextRestore = true;
   const from = currentView();
@@ -2152,22 +2320,18 @@ async function openSearchPage({ focar = true } = {}) {
   if (!state.groups.length && stored) {
     await loadPlaylist(stored);
   }
-  runVodSearch(els.search.value);
+  runVodSearch(query === null ? els.search.value : query);
 }
 
 /**
- * O que a lupa faz, depende da tela em cena.
+ * O que a lupa faz: abre a pagina de pesquisa.
  *
- * Na tela inicial (e nas paginas sem biblioteca) a busca mora na pagina de
- * busca: a lupa abre essa pagina com o campo aberto. Na biblioteca a busca e'
- * um filtro da lista em cena: a lupa abre o campo na propria barra.
+ * A busca e' GLOBAL: em qualquer aba (Canais, Filmes, Series) e em qualquer
+ * tela, a lupa leva para a pagina de pesquisa — onde ficam os resultados
+ * (canais, filmes e series). A aba em cena nao filtra a lista local: quem
+ * escreve no campo pesquisa no catalogo inteiro.
  */
 function abrirBuscaTopo() {
-  if (!els.mainUi.hidden) {
-    // Biblioteca em cena: o campo filtra a lista da aba.
-    expandirBusca(true);
-    return;
-  }
   openSearchPage({ focar: true });
 }
 
@@ -3581,6 +3745,17 @@ function toggleFavorite(id, type) {
       fav.textContent = isFav ? '★' : '☆';
     }
   }
+  // A pagina de pesquisa tambem mostra os canais encontrados: a estrela de
+  // la acompanha a mesma mudanca.
+  for (const card of els.vodChannels.children) {
+    if (card.dataset.id !== id) continue;
+    const fav = card.querySelector('.fav');
+    if (!fav) continue;
+    const isFav = state.favorites.has(id);
+    fav.classList.toggle('on', isFav);
+    fav.textContent = isFav ? '★' : '☆';
+    fav.title = isFav ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
+  }
   // Catalogo de VOD: a estrela do canto da capa (e o state dela) mudam.
   for (const card of els.catalog.children) {
     if (card.dataset.id !== id) continue;
@@ -3832,13 +4007,18 @@ function openVodDetail(channel) {
 function abrirDetalheDaBusca(item) {
   if (!item) return;
   const tipo = item.type === 'series' ? 'series' : 'movie';
-  // O termo vira o filtro da aba: a grade continua mostrando os resultados
-  // quando a pagina de detalhes fecha.
+  // A biblioteca em cena: showView recolhe a barra (e apaga o que foi
+  // digitado) — o termo volta logo abaixo, como filtro da aba.
+  showView('main');
+  // O termo da busca continua no filtro da aba: fechando os detalhes (o
+  // botao ↩ ou o Esc), o usuario volta para os resultados — na grade da aba,
+  // e nao para a pagina de pesquisa.
   state.query = buscaVodTerm;
+  els.search.value = buscaVodTerm;
   updateSearchPlaceholder();
   // A aba do item: a pagina de detalhes so existe no layout de VOD.
   if (state.kind !== tipo) setKind(tipo);
-  showView('main');
+  else loadChannels({ reset: true });
   openVodDetail(item);
 }
 
@@ -4410,6 +4590,11 @@ async function refreshNowBadges() {
 
 els.libTabs.forEach((button) => {
   button.addEventListener('click', () => {
+    // Trocar de aba limpa o filtro herdado (o termo que o detalhe de um
+    // resultado deixou na aba): cada aba comeca no seu ponto de partida.
+    state.query = '';
+    els.search.value = '';
+    updateSearchPlaceholder();
     // Entra pela biblioteca: leva para a tela dela e carrega a playlist
     // guardada se ainda nao houver uma em memoria (a tela inicial e um
     // catalogo e nao carrega nada sozinha).
@@ -4424,28 +4609,21 @@ els.favToggle.addEventListener('click', () => {
 let searchTimer = null;
 
 /**
- * Aplica o que foi digitado no campo de busca, conforme a tela em cena.
+ * Aplica o que foi digitado no campo de busca.
+ *
+ * A busca e' global: o resultado vive na pagina de pesquisa (canais, filmes
+ * e series), qualquer que seja a aba em cena. A aba local nao e' filtrada.
  *
  * @param {string} query o texto digitado (sem espacos nas pontas)
  */
 function aplicarBusca(query) {
-  // Na pagina de busca a barra do topo e' a busca de filmes e series.
-  if (!els.searchPage.hidden) {
-    runVodSearch(query);
+  if (els.searchPage.hidden) {
+    // Ainda nao esta na pagina de pesquisa: abre ela (sem roubar o foco de
+    // quem esta digitando) e pesquisa o termo.
+    openSearchPage({ focar: false, query });
     return;
   }
-  // Da tela inicial (e das paginas sem biblioteca) a busca abre a pagina de
-  // busca (e' la que mora o resultado). O campo ja esta com o texto
-  // digitado: a pagina abre sem roubar o foco de quem esta digitando.
-  if (els.mainUi.hidden) {
-    openSearchPage({ focar: false });
-    return;
-  }
-  // Na biblioteca a busca filtra a lista da aba ativa (canais, filmes ou
-  // series, conforme a aba).
-  state.query = query;
-  updateSearchPlaceholder();
-  loadChannels({ reset: true });
+  runVodSearch(query);
 }
 
 els.search.addEventListener('input', () => {
@@ -4574,7 +4752,8 @@ document.addEventListener('keydown', (event) => {
       els.search.value = '';
       state.query = '';
       updateSearchPlaceholder();
-      loadChannels({ reset: true });
+      if (els.searchPage.hidden) loadChannels({ reset: true });
+      else runVodSearch('');
       els.search.blur();
     }
     return;

@@ -82,13 +82,11 @@ playlist** → cole a URL nova → **Usar**.
    mesma barra é o cabeçalho do app: ela aparece na tela inicial, na biblioteca
    e na página de busca. Na tela inicial, a aba escolhida leva para a
    biblioteca correspondente. Cada aba
-   tem categorias próprias e **busca na aba inteira**: ao digitar no campo do
-   topo, o app procura **todos** os canais, **todos** os filmes ou **todas** as
-   séries da aba — a categoria escolhida (e os filtros de Favoritos/Continue
-   Assistindo) **não recortam** o resultado. Enquanto a busca está ativa o campo
-   avisa o alcance ("Buscar em todos os canais"). Fora da biblioteca, o mesmo
-   campo abre a **página de busca de filmes e séries** (é lá que mora o
-   resultado).
+   tem categorias próprias. A **busca é global**: ao abrir a barra de busca
+   (a lupa ou a tecla `/`) em **qualquer aba** — e em qualquer tela — o app
+   abre a **página de pesquisa**, onde o resultado aparece: **canais**,
+   **filmes** e **séries** do catálogo inteiro (a aba em cena não filtra a
+   lista local). Fechar a página de pesquisa **apaga o termo** digitado.
    - A **navegação da barra** é só texto: os itens ficam com fundo
      arredondado ao passar o mouse e o item da seção em cena mantém a
      **pílula branca** (texto escuro). A pílula é um elemento solto sobre a
@@ -211,6 +209,22 @@ playlist** → cole a URL nova → **Usar**.
 `Enter` é o que abre o item focado. Sair da biblioteca (voltar à tela inicial
 ou abrir Configurações) **encerra o playback** e devolve a conexão ao provedor.
 
+## Página de pesquisa (canais, filmes e séries)
+
+A **página de pesquisa** é o resultado da busca: ela abre em **qualquer aba**
+(a lupa ou a tecla `/` levam para lá) e lista, em três seções, **10 canais**,
+**10 filmes** e **10 séries** que combinam com o termo. Cada seção só aparece
+quando tem resultado; sem nenhum, a página diz "Nenhum resultado encontrado".
+
+- **Canais**: a mesma linha da lista de canais (logo, nome e categoria), mas em
+  **grade** — o grid se ajusta sozinho na largura da janela e o nome quebra em
+  até **duas linhas**. Clicar no canal **leva de volta para a biblioteca, na
+  aba "Canais"**, e o canal **começa a tocar** (a lista abre na categoria do
+  canal escolhido; o autoplay da aba não troca o canal que o usuário acabou de
+  escolher).
+- **Filmes / Séries**: as capas no mesmo estilo do catálogo. Clicar num
+  resultado abre a **página de detalhes** do título (veja a seção abaixo).
+
 ## Página de detalhes (Filmes/Séries)
 
 Clicar numa capa do catálogo abre a **página de detalhes** no lugar da grade
@@ -219,13 +233,14 @@ catálogo). Escolher uma categoria no painel — uma do provedor, **Favoritos** 
 **Continue Assistindo** — também fecha a página de detalhes: o catálogo volta
 a ser a tela principal.
 
-O mesmo vale para a **página de busca**: clicar num resultado (filme ou série)
+O mesmo vale para a **página de pesquisa**: clicar num resultado (filme ou série)
 abre a **página de detalhes** do título — o app volta para a aba do item
 (Filmes ou Séries) e o playback só começa quando o usuário aperta **▶ Assista
 agora**. Nesse caso o **↩** (e o `Esc`) **fecha a página de detalhes** e
 devolve para o catálogo — o termo da busca fica no campo da barra e a grade da
 aba continua mostrando os resultados (a página de pesquisa em si não é
-reaberta). A página se preenche com os metadados que o provedor
+reaberta). Trocar de aba depois disso limpa o filtro herdado: cada aba volta
+ao seu ponto de partida. A página se preenche com os metadados que o provedor
 expõe na própria API Xtream (`player_api.php`) — a playlist M3U não traz
 sinopse/elenco/nota, então o servidor busca sob demanda e faz cache por alguns
 minutos:
@@ -1002,9 +1017,11 @@ série.
   `flex-wrap` (e não `grid`): dentro da
   cadeia flex o track sizing da grade congela (linhas de ~10 px, cartões
   colapsados) e o `flex-basis` é o que dá ao poster a altura certa.
-- A **página de busca** é a exceção: as duas grades (Filmes e Séries) têm
+- A **página de pesquisa** é a exceção: as duas grades (Filmes e Séries) têm
   sempre 10 colunas e no máximo 10 cartões cada — uma linha de filmes e uma de
-  séries, sem quebra, em qualquer largura.
+  séries, sem quebra, em qualquer largura. A grade de **canais** é um `grid`
+  de `auto-fill` (`minmax(190px, 1fr)`): o número de colunas sai da largura da
+  janela, sem o cálculo de `--vod-cols` que as grades de VOD usam.
 - Os pedidos do `mpegts.js`/`hls.js` não aparecem na aba do DevTools como
   recursos "completos" enquanto o stream estiver vivo — Resource Timing só
   registra recursos que terminam. Um stream ao vivo nunca termina.

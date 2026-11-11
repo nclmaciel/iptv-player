@@ -1918,7 +1918,7 @@ section.vod-detail [hidden] { display: none !important; }
 
 .empty { padding: 18px 14px; color: var(--muted); text-align: center; }
 
-/* ---------------- pagina de busca (filmes e series) ---------------- */
+/* ---------------- pagina de busca (canais, filmes e series) ---------------- */
 
 .search-page[hidden] { display: none !important; }
 
@@ -1971,6 +1971,47 @@ section.vod-detail [hidden] { display: none !important; }
 
 .vod-section { display: flex; flex-direction: column; gap: 10px; }
 .vod-section[hidden] { display: none !important; }
+
+/* Os canais da pagina de busca: a MESMA linha da lista de canais (logo +
+ * nome + categoria), mas em grade — a busca mostra varios canais de uma
+ * vez, lado a lado. O grid se ajusta sozinho na largura da janela (nao
+ * precisa da contagem de colunas que as grades de VOD fazem). */
+.chan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.search-channel {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 8px 10px;
+}
+
+/* Na grade o nome do canal tem duas linhas: na lista lateral ele era uma
+ * linha so (o nome completo nao cabia). */
+.search-channel .name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.25;
+  white-space: normal;
+  text-overflow: clip;
+}
+
+.search-channel:hover,
+.search-channel:focus-visible {
+  background: var(--panel-2);
+  border-color: var(--accent-line);
+}
+
+.search-channel:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 .vod-section h2 {
   font-size: 13px;

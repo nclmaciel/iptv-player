@@ -298,12 +298,17 @@
       </section>
     </div>
 
-    <!-- Pagina de pesquisa de filmes e series (estilo "caixa de TV").
+    <!-- Pagina de pesquisa (canais, filmes e series — estilo "caixa de TV").
          O campo de busca e' o da barra do topo (o mesmo do app): aqui ficam
          so os resultados. -->
     <section class="search-page" id="page-search" hidden>
       <div class="search-page-body" id="vod-results">
-        <p class="search-hint" id="vod-hint">Digite o nome de um filme ou série para buscar na playlist.</p>
+        <p class="search-hint" id="vod-hint">Digite o nome de um canal, filme ou série para buscar na playlist.</p>
+
+        <section class="vod-section" id="vod-channels-section" hidden>
+          <h2>Canais</h2>
+          <ul class="chan-grid" id="vod-channels"></ul>
+        </section>
 
         <section class="vod-section" id="vod-movies-section" hidden>
           <h2>Filmes</h2>
@@ -315,7 +320,7 @@
           <div class="vod-grid" id="vod-series"></div>
         </section>
 
-        <p class="empty" id="vod-empty" hidden>Nenhum filme ou série encontrado.</p>
+        <p class="empty" id="vod-empty" hidden>Nenhum resultado encontrado.</p>
       </div>
     </section>
   </div>
