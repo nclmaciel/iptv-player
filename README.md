@@ -215,10 +215,22 @@ ou abrir Configurações) **encerra o playback** e devolve a conexão ao provedo
 ## Página de pesquisa (canais, filmes e séries)
 
 A **página de pesquisa** é o resultado da busca: ela abre em **qualquer aba**
-(a lupa ou a tecla `/` levam para lá) e lista, em três seções, **9 canais**,
-**10 filmes** e **10 séries** que combinam com o termo. Cada seção só aparece
-quando tem resultado; sem nenhum, a página diz "Nenhum resultado encontrado".
+(a lupa ou a tecla `/` levam para lá) e lista, em três seções, **todos os
+resultados** que o servidor encontra para o termo digitado — canais, filmes e
+séries. Cada seção só aparece quando tem resultado; sem nenhum, a página diz
+"Nenhum resultado encontrado".
 
+- **Rolagem sem fim**: a página pede **500 itens por vez** (o teto do servidor) e
+  traz a página seguinte quando o usuário chega ao fim da rolagem — assim o
+  resultado completo aparece sem travar a tela. Em tela larga quem rola é o
+  corpo da página; em tela estreita (até 960 px) é a janela inteira: os dois
+  casos são tratados. Enquanto a página seguinte carrega, o rodapé avisa
+  "Carregando mais resultados…". Episódios da mesma série (e o mesmo filme com
+  tags diferentes) viram **um único cartão** — o título já desenhado não
+  repete na página seguinte.
+- **Campo vazio**: sem termo não há busca — a página mostra só uma **prévia do
+  catálogo** (24 canais, 24 filmes e 24 séries, uma página só, sem rolagem
+  sem fim).
 - **Canais**: a mesma linha da lista de canais (logo, nome e categoria), mas em
   **grade** — o grid se ajusta sozinho na largura da janela e o nome quebra em
   até **duas linhas**. Clicar no canal **leva de volta para a biblioteca, na
@@ -1021,10 +1033,10 @@ série.
   cadeia flex o track sizing da grade congela (linhas de ~10 px, cartões
   colapsados) e o `flex-basis` é o que dá ao poster a altura certa.
 - A **página de pesquisa** é a exceção: as duas grades (Filmes e Séries) têm
-  sempre 10 colunas e no máximo 10 cartões cada — uma linha de filmes e uma de
-  séries, sem quebra, em qualquer largura. A grade de **canais** é um `grid`
-  de `auto-fill` (`minmax(190px, 1fr)`): o número de colunas sai da largura da
-  janela, sem o cálculo de `--vod-cols` que as grades de VOD usam.
+  sempre 10 colunas — o número de cartões não é limitado, é a rolagem sem fim
+  que traz o resto (a página pede 500 itens por vez). A grade de **canais** é um
+  `grid` de `auto-fill` (`minmax(190px, 1fr)`): o número de colunas sai da
+  largura da janela, sem o cálculo de `--vod-cols` que as grades de VOD usam.
 - Os pedidos do `mpegts.js`/`hls.js` não aparecem na aba do DevTools como
   recursos "completos" enquanto o stream estiver vivo — Resource Timing só
   registra recursos que terminam. Um stream ao vivo nunca termina.

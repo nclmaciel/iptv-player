@@ -1969,6 +1969,15 @@ section.vod-detail [hidden] { display: none !important; }
 
 .search-hint { color: var(--nox-muted); font-size: 13px; }
 
+/* Aviso de "carregando mais resultados" (a rolagem da busca e sem fim). */
+.search-loading {
+  color: var(--nox-muted);
+  font-size: 12.5px;
+  text-align: center;
+  padding: 2px 0;
+}
+.search-loading[hidden] { display: none !important; }
+
 .vod-section { display: flex; flex-direction: column; gap: 10px; }
 .vod-section[hidden] { display: none !important; }
 
