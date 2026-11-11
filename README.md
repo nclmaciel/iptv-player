@@ -175,7 +175,10 @@ playlist** → cole a URL nova → **Usar**.
    provedor**, organizadas pela
    **API Xtream**: cada aba lista só as categorias do seu tipo (Canais vê as de
    `get_live_categories`, Filmes as de `get_vod_categories`, Séries as de
-   `get_series_categories`), com a contagem real de itens. **Cada aba abre
+   `get_series_categories`), com a contagem real de itens. Na aba **Canais** a
+   ordem é **Visto Recentemente → Favoritos** (o histórico abre a lista, então
+   fica no topo); em Filmes e Séries, **Continue Assistindo → Favoritos**.
+   **Cada aba abre
    com um conteúdo**: no **histórico do usuário** quando existe — Canais em
    **Visto Recentemente**, Filmes e Séries em **Continue Assistindo** — e, sem
    histórico, na **primeira categoria** do provedor (em Canais, com o primeiro

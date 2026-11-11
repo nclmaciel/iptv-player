@@ -3155,11 +3155,24 @@ function fecharDetalhesAoEscolherCategoria() {
 function renderGroups() {
   els.groups.innerHTML = '';
 
-  // Pseudo-categorias no topo da lista: "Continue Assistindo" (o que o
-  // usuario comecou e nao terminou) e "Favoritos" (os itens marcados com
-  // estrela). Nenhuma vem do provedor: sao filtros do app. O "Todos" nao
-  // existe — a aba comeca vazia, esperando o usuario escolher uma categoria.
+  // Pseudo-categorias no topo da lista: o historico do usuario ("Visto
+  // Recentemente" nos canais, "Continue Assistindo" em filmes/series) e
+  // "Favoritos" (os itens marcados com estrela). Nenhuma vem do provedor: sao
+  // filtros do app. O "Todos" nao existe — a aba comeca vazia, esperando o
+  // usuario escolher uma categoria.
   const pseudo = [];
+  if (state.kind === 'live') {
+    // "Visto Recentemente": os canais que o usuario assistiu, do mais
+    // recente para o mais antigo (o historico fica no navegador). Na aba
+    // Canais ele abre a lista, entao fica no topo, antes dos filtros.
+    pseudo.push({
+      key: '__recent__',
+      label: 'Visto Recentemente',
+      count: state.recent.length,
+      selected: state.recentOnly,
+      title: state.recentOnly ? 'Clique de novo para ver todos' : 'Mostrar os canais vistos recentemente',
+    });
+  }
   if (isVodKind()) {
     pseudo.push({
       key: '__continue__',
@@ -3176,17 +3189,6 @@ function renderGroups() {
     selected: state.favoritesOnly,
     title: state.favoritesOnly ? 'Clique de novo para ver todos' : 'Mostrar apenas os favoritos',
   });
-  if (state.kind === 'live') {
-    // "Visto Recentemente": os canais que o usuario assistiu, do mais
-    // recente para o mais antigo (o historico fica no navegador).
-    pseudo.push({
-      key: '__recent__',
-      label: 'Visto Recentemente',
-      count: state.recent.length,
-      selected: state.recentOnly,
-      title: state.recentOnly ? 'Clique de novo para ver todos' : 'Mostrar os canais vistos recentemente',
-    });
-  }
 
   for (const entry of pseudo) {
     const li = document.createElement('li');
