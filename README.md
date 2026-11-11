@@ -222,10 +222,14 @@ só aparece quando tem resultado; sem nenhum, a página diz "Nenhum resultado
 encontrado".
 
 - **Campo vazio**: sem termo não há busca — a página mostra a **prévia** do
-  catálogo: **9 canais**, **10 filmes** e **10 séries** (como antes).
+  catálogo: **9 canais**, **10 filmes** e **10 séries**, **uma faixa só para
+  cada tipo e sem barra de deslizamento** (os cartões dividem a largura da
+  linha; no canal o logo sobe para cima, para o nome caber inteiro).
 - **Com termo**: a página mostra **todos os resultados** que o servidor
-  encontra. As páginas do servidor (500 itens por pedido, o teto) vão entrando
-  sozinhas até o total acabar — enquanto isso, o rodapé avisa "Carregando
+  encontra. Os cartões têm largura fixa (210 px nos canais, 150 px nas capas) e
+  a faixa cresce para a direita — com a **barra de deslizamento horizontal**.
+  As páginas do servidor (500 itens por pedido, o teto) vão entrando sozinhas
+  até o total acabar — enquanto isso, o rodapé avisa "Carregando
   resultados…". Episódios da mesma série (e o mesmo filme com tags diferentes)
   viram **um único cartão** — o título já desenhado não repete.
 - **Canais**: a mesma linha da lista de canais (logo, nome e categoria), mas em
@@ -1030,11 +1034,13 @@ série.
   cadeia flex o track sizing da grade congela (linhas de ~10 px, cartões
   colapsados) e o `flex-basis` é o que dá ao poster a altura certa.
 - A **página de pesquisa** é a exceção: as três seções (Canais, Filmes e
-  Séries) são **faixas horizontais** — `display: flex` sem quebra, `overflow-x:
-  auto` e largura fixa por cartão (canais 210 px, filmes/séries 150 px), então
-  o número de cartões não é limitado: é a faixa que cresce para a direita. As
-  grades do catálogo seguem o cálculo de `--vod-cols` (o `app.js` publica a
-  contagem de colunas conforme a largura).
+  Séries) são **faixas horizontais** — `display: flex` sem quebra e
+  `overflow-x: auto`. Com termo, cada cartão tem largura fixa (canais 210 px,
+  filmes/séries 150 px) e a faixa cresce para a direita (é o que dá a barra de
+  deslizamento). Sem termo (a prévia: 9/10/10), os cartões **dividem a largura
+  da linha** (`flex: 0 1 calc((100% - gaps) / N)`) — assim a faixa cabe
+  inteira e **não tem barra**. As grades do catálogo seguem o cálculo de
+  `--vod-cols` (o `app.js` publica a contagem de colunas conforme a largura).
 - Os pedidos do `mpegts.js`/`hls.js` não aparecem na aba do DevTools como
   recursos "completos" enquanto o stream estiver vivo — Resource Timing só
   registra recursos que terminam. Um stream ao vivo nunca termina.

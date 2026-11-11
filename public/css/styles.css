@@ -2003,6 +2003,42 @@ section.vod-detail [hidden] { display: none !important; }
   scroll-snap-align: start;
 }
 
+/* A previa (campo de busca vazio): 9 canais numa faixa so, SEM barra de
+ * deslizamento — os cartoes dividem a largura da linha. */
+.chan-grid.previa > li {
+  flex: 0 1 calc((100% - (9 - 1) * 10px) / 9);
+  min-width: 60px;
+}
+
+/* Com o cartao estreito, o logo sobe para cima: o nome e a categoria ficam
+ * embaixo, com a largura toda da linha (o nome em duas linhas). */
+.chan-grid.previa .search-channel {
+  position: relative;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px;
+}
+
+.chan-grid.previa .search-channel .logo {
+  width: 28px;
+  height: 28px;
+}
+
+.chan-grid.previa .search-channel .meta {
+  width: 100%;
+  padding-right: 18px;
+}
+
+.chan-grid.previa .search-channel .fav {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  font-size: 13px;
+}
+
 .search-channel {
   border: 1px solid var(--line);
   background: var(--panel);
@@ -2077,6 +2113,13 @@ section.vod-detail [hidden] { display: none !important; }
   flex: 0 0 150px;
   min-width: 0;
   scroll-snap-align: start;
+}
+
+/* A previa (campo de busca vazio): 10 filmes e 10 series numa faixa so, SEM
+ * barra de deslizamento — os cartoes dividem a largura da linha. */
+.vod-grid.previa .vod-card {
+  flex: 0 1 calc((100% - (10 - 1) * 14px) / 10);
+  min-width: 56px;
 }
 
 .vod-card {

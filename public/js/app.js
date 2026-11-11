@@ -2285,6 +2285,12 @@ async function runVodSearch(query) {
   els.vodChannels.innerHTML = '';
   els.vodMovies.innerHTML = '';
   els.vodSeries.innerHTML = '';
+  // Sem termo a pagina mostra a previa (9 canais, 10 filmes e 10 series): as
+  // faixas dividem a largura da linha e NAO tem barra de deslizamento. Com
+  // termo, os cartoes tem largura fixa e a faixa cresce (com a barra).
+  els.vodChannels.classList.toggle('previa', previa);
+  els.vodMovies.classList.toggle('previa', previa);
+  els.vodSeries.classList.toggle('previa', previa);
 
   try {
     await Promise.all(TIPOS_BUSCA.map(([chave, tipo]) => carregarBusca(chave, tipo, generation)));
