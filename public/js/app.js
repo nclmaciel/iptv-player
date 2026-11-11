@@ -1894,8 +1894,8 @@ els.topbarLupa.addEventListener('click', () => {
 const VOD_LIMIT = 24;
 /** A pagina de busca mostra uma linha so: 10 filmes e 10 series. */
 const VOD_SEARCH_ROW = 10;
-/** A pagina de busca mostra uma linha de canais (10 canais). */
-const CHANNEL_SEARCH_ROW = 10;
+/** A pagina de busca mostra uma linha de canais (9 canais). */
+const CHANNEL_SEARCH_ROW = 9;
 
 /**
  * Titulo "limpo" de um item de VOD.

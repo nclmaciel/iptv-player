@@ -212,7 +212,7 @@ ou abrir Configurações) **encerra o playback** e devolve a conexão ao provedo
 ## Página de pesquisa (canais, filmes e séries)
 
 A **página de pesquisa** é o resultado da busca: ela abre em **qualquer aba**
-(a lupa ou a tecla `/` levam para lá) e lista, em três seções, **10 canais**,
+(a lupa ou a tecla `/` levam para lá) e lista, em três seções, **9 canais**,
 **10 filmes** e **10 séries** que combinam com o termo. Cada seção só aparece
 quando tem resultado; sem nenhum, a página diz "Nenhum resultado encontrado".
 
