@@ -1982,16 +1982,25 @@ section.vod-detail [hidden] { display: none !important; }
 .vod-section[hidden] { display: none !important; }
 
 /* Os canais da pagina de busca: a MESMA linha da lista de canais (logo +
- * nome + categoria), mas em grade — a busca mostra varios canais de uma
- * vez, lado a lado. O grid se ajusta sozinho na largura da janela (nao
- * precisa da contagem de colunas que as grades de VOD fazem). */
+ * nome + categoria), mas em uma FAIXA horizontal — uma linha so, com barra de
+ * deslizamento horizontal (o resultado completo da busca, lado a lado). */
 .chan-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
   gap: 10px;
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 0 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+}
+
+.chan-grid > li {
+  flex: 0 0 210px;
+  scroll-snap-align: start;
 }
 
 .search-channel {
@@ -2000,7 +2009,7 @@ section.vod-detail [hidden] { display: none !important; }
   padding: 8px 10px;
 }
 
-/* Na grade o nome do canal tem duas linhas: na lista lateral ele era uma
+/* Na faixa o nome do canal tem duas linhas: na lista lateral ele era uma
  * linha so (o nome completo nao cabia). */
 .search-channel .name {
   display: -webkit-box;
@@ -2022,6 +2031,25 @@ section.vod-detail [hidden] { display: none !important; }
   outline-offset: 2px;
 }
 
+/* Barra de deslizamento horizontal das faixas: fina e discreta. */
+.chan-grid::-webkit-scrollbar,
+.vod-grid::-webkit-scrollbar {
+  height: 8px;
+}
+.chan-grid::-webkit-scrollbar-track,
+.vod-grid::-webkit-scrollbar-track {
+  background: transparent;
+}
+.chan-grid::-webkit-scrollbar-thumb,
+.vod-grid::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 8px;
+}
+.chan-grid::-webkit-scrollbar-thumb:hover,
+.vod-grid::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-line);
+}
+
 .vod-section h2 {
   font-size: 13px;
   font-weight: 600;
@@ -2029,23 +2057,26 @@ section.vod-detail [hidden] { display: none !important; }
   letter-spacing: 0.02em;
 }
 
-/* Mesma regra do catalogo: no maximo 10 cartoes por linha. O numero exato
- * de colunas (--vod-cols) e definido pelo app.js conforme a largura.
- * Flex-wrap pelo mesmo motivo do .catalog (o track sizing da grade congela
- * dentro da cadeia flex).
- *
- * A pagina de busca mostra uma linha de 10 filmes e uma de 10 series: aqui
- * nao ha largura minima, para os 10 cartoes caberem sempre na mesma linha. */
+/* A pagina de pesquisa mostra os resultados em uma FAIXA horizontal: uma
+ * linha so, com barra de deslizamento. O cartao tem largura fixa (o poster
+ * e' 2:3), entao a faixa cresce para a direita conforme os resultados
+ * chegam. */
 .vod-grid {
   display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
+  flex-wrap: nowrap;
+  align-items: flex-start;
   gap: 14px;
+  padding: 0 0 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
 }
 
 .vod-grid .vod-card {
-  flex: 0 1 calc((100% - (var(--vod-cols, 10) - 1) * 14px) / var(--vod-cols, 10));
+  flex: 0 0 150px;
   min-width: 0;
+  scroll-snap-align: start;
 }
 
 .vod-card {

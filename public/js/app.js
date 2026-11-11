@@ -165,7 +165,6 @@ const els = {
   // pagina de busca (canais, filmes e series: o campo de busca e' o da barra
   // do topo)
   searchPage: $('#page-search'),
-  vodResults: $('#vod-results'),
   vodHint: $('#vod-hint'),
   vodEmpty: $('#vod-empty'),
   vodLoading: $('#vod-loading'),
@@ -1349,10 +1348,8 @@ function syncVodColumns(container, minCard, maxCols = VOD_MAX_COLS) {
  */
 function watchVodColumns() {
   syncVodColumns(els.catalog, VOD_MIN_CARD);
-  // A pagina de pesquisa tem 10 colunas fixas (o numero de cartoes nao e'
-  // limitado: a rolagem sem fim traz o resto).
-  syncVodColumns(els.vodMovies, 0, VOD_SEARCH_COLS);
-  syncVodColumns(els.vodSeries, 0, VOD_SEARCH_COLS);
+  // A pagina de pesquisa nao usa colunas: os resultados ficam em uma FAIXA
+  // horizontal (uma linha so, com barra de deslizamento).
 }
 
 function startVodColumnWatcher() {
@@ -1892,24 +1889,22 @@ els.topbarLupa.addEventListener('click', () => {
 /* pagina de pesquisa (canais, filmes e series)                         */
 /* ------------------------------------------------------------------ */
 
-/** Colunas das grades de VOD da pagina de pesquisa (filmes e series). */
-const VOD_SEARCH_COLS = 10;
 /**
  * Quantos itens a busca pede por vez.
  *
  * O servidor aceita no maximo 500 por pedido: e' o tamanho da "pagina" da
- * busca. A pagina de pesquisa rola sem fim — quando o usuario chega ao fim
- * da rolagem, o app pede a pagina seguinte.
+ * busca. Com um termo digitado a pagina de pesquisa mostra TODOS os
+ * resultados — as paginas seguintes vao entrando sozinhas, ate o servidor
+ * acabar.
  */
 const BUSCA_LIMITE = 500;
 /**
- * Quantos itens a mostra do catalogo (campo vazio) desenha.
+ * Quantos itens cada tipo mostra quando o campo de busca esta vazio.
  *
- * Sem termo nao ha busca: a pagina so mostra um pedaco do catalogo (uma
- * previa). Com termo, a pagina mostra TODOS os resultados que o servidor
- * acha — a rolagem sem fim traz os que faltam.
+ * Sem termo nao ha busca: a pagina mostra so um pedaco do catalogo (uma
+ * previa) — 9 canais, 10 filmes e 10 series, como era antes.
  */
-const BUSCA_PREVISA = 24;
+const BUSCA_PREVIA = { channels: 9, movies: 10, series: 10 };
 
 /**
  * Titulo "limpo" de um item de VOD.
@@ -1938,8 +1933,8 @@ function vodInitials(name) {
 /**
  * Desenha os cartoes (poster + titulo) de uma pagina de resultados.
  *
- * A pagina de pesquisa mostra TODOS os resultados que o servidor devolve: a
- * rolagem sem fim (ver `carregarMaisBusca`) trae a pagina seguinte. Os
+ * A pagina de pesquisa mostra TODOS os resultados que o servidor devolve: as
+ * paginas seguintes vao entrando sozinhas (ver `carregarBusca`). Os
  * episodios da mesma serie (e o mesmo filme com tags diferentes) viram um
  * unico cartao — o conjunto `vistos` e o que memoriza os titulos ja
  * desenhados entre uma pagina e outra.
@@ -2034,8 +2029,8 @@ let buscaVodTerm = '';
  * Estado da busca da pagina de pesquisa.
  *
  * A busca mostra TODOS os resultados: cada tipo (canais, filmes, series) e
- * uma "paginacao" propria — o app pede a pagina seguinte quando o usuario
- * chega ao fim da rolagem. `vistos` guarda os titulos ja desenhados (o mesmo
+ * uma "paginacao" propria — o app pede a pagina seguinte e vai desenhando
+ * ate o servidor acabar. `vistos` guarda os titulos ja desenhados (o mesmo
  * filme/serie aparece varias vezes na playlist).
  */
 const buscaEstado = {
@@ -2192,30 +2187,41 @@ async function carregarBusca(chave, tipo, generation) {
   st.loading = true;
   els.vodLoading.hidden = false;
   try {
-    const data = await api.channels({
-      group: '__all__',
-      type: tipo,
-      q: buscaVodTerm,
-      offset: st.offset,
-      limit: st.previa ? BUSCA_PREVISA : BUSCA_LIMITE,
-      safe: adultBlockOn(),
-    });
-    // Uma resposta antiga (busca anterior, mais lenta) nao pode pintar a tela.
-    if (generation !== vodSearchGeneration) return;
-    const items = data.items || [];
-    st.total = Number(data.total) || 0;
-    st.offset += items.length;
-    // A previa (campo vazio) e uma unica pagina: nao ha rolagem sem fim.
-    if (st.previa || !items.length || st.offset >= st.total) st.done = true;
+    // A busca mostra TODOS os resultados: as paginas do servidor vao
+    // entrando uma atras da outra ate o total acabar (a faixa e' rolavel
+    // na horizontal, entao nao ha pagina escondida).
+    while (generation === vodSearchGeneration) {
+      const data = await api.channels({
+        group: '__all__',
+        type: tipo,
+        q: buscaVodTerm,
+        offset: st.offset,
+        limit: st.previa ? BUSCA_PREVIA[chave] : BUSCA_LIMITE,
+        safe: adultBlockOn(),
+      });
+      // Uma resposta antiga (busca anterior, mais lenta) nao pode pintar a tela.
+      if (generation !== vodSearchGeneration) return;
+      const items = data.items || [];
+      st.total = Number(data.total) || 0;
+      st.offset += items.length;
 
-    if (chave === 'channels') {
-      renderSearchChannels(items, true);
-    } else if (chave === 'movies') {
-      renderVodCards(els.vodMovies, items, false, st.vistos, true);
-    } else {
-      const novos = renderVodCards(els.vodSeries, items, true, st.vistos, true);
-      // Capas corretas das series (o logo da playlist vem trocado).
-      if (novos.length) applySeriesCovers(novos);
+      // Desenha a pagina recebida.
+      if (chave === 'channels') {
+        renderSearchChannels(items, true);
+      } else if (chave === 'movies') {
+        renderVodCards(els.vodMovies, items, false, st.vistos, true);
+      } else {
+        const novos = renderVodCards(els.vodSeries, items, true, st.vistos, true);
+        // Capas corretas das series (o logo da playlist vem trocado).
+        if (novos.length) applySeriesCovers(novos);
+      }
+
+      // A previa (campo vazio) e uma unica pagina: 9 canais, 10 filmes e
+      // 10 series. Com termo, o loop so para quando o servidor acaba.
+      if (st.previa || !items.length || st.offset >= st.total) {
+        st.done = true;
+        break;
+      }
     }
   } finally {
     st.loading = false;
@@ -2245,97 +2251,14 @@ function atualizarEstadoDaBusca() {
       ? 'Nenhum resultado encontrado.'
       : 'Nada para mostrar — carregue a playlist em Playlists.';
   }
-  // As grades da busca so tem largura depois que as secoes aparecem:
-  // recalcula as colunas (no maximo 10 cartoes por linha).
-  watchVodColumns();
-}
-
-/**
- * A pagina de pesquisa mostra tudo que ainda falta?
- *
- * Em tela larga quem rola e o corpo da pagina (`.search-page-body`); em tela
- * estreita (aba de 960 px) a janela inteira rola. A funcao diz se o usuario
- * chegou ao fim do que esta rolando.
- *
- * @returns {boolean} true quando o fim da rolagem esta a vista
- */
-function buscaNoFimDaRolagem() {
-  const box = els.vodResults;
-  // O corpo rola? (ele tem barra propria)
-  if (box.scrollHeight > box.clientHeight + 1) {
-    return box.scrollTop + box.clientHeight >= box.scrollHeight - 300;
-  }
-  // Sem barra no corpo, quem rola e a janela.
-  const fim = window.scrollY + window.innerHeight;
-  return fim >= document.documentElement.scrollHeight - 300;
-}
-
-/**
- * O conteudo da pagina de pesquisa cabe na tela?
- *
- * Quando cabe, nao existe barra de rolagem: o evento "scroll" nunca dispara
- * e a pagina seguinte precisa entrar sozinha.
- *
- * @returns {boolean} true quando o conteudo inteiro cabe na tela
- */
-function buscaCabeNaTela() {
-  const box = els.vodResults;
-  if (box.scrollHeight > box.clientHeight + 1) return false;
-  return document.documentElement.scrollHeight <= window.innerHeight + 1;
-}
-
-/**
- * Espera o layout da pagina assentar.
- *
- * Medir a altura logo apos desenhar os cartoes pode dar a medida antiga: o
- * navegador so recalcula o layout no proximo quadro. Aqui a busca espera dois
- * quadros antes de perguntar "o conteudo cabe na tela?".
- *
- * @returns {Promise<void>}
- */
-function esperarLayout() {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-  });
-}
-
-/**
- * Pede a proxima pagina de cada tipo que ainda tem resultados.
- *
- * A rolagem da pagina de pesquisa e sem fim: quando o usuario chega ao fim,
- * o app traz a pagina seguinte de canais, filmes e series. Se o conteudo
- * cabe na tela inteira (sem barra de rolagem), o evento "scroll" nunca
- * dispara — nesse caso a proxima pagina entra sozinha.
- *
- * @param {number} rodadas quantas rodadas automaticas ainda pode fazer
- */
-async function carregarMaisBusca(rodadas = 0) {
-  if (els.searchPage.hidden) return;
-  const generation = vodSearchGeneration;
-  const pendentes = [];
-  for (const [chave, tipo] of TIPOS_BUSCA) {
-    const st = buscaEstado[chave];
-    if (st.done || st.loading) continue;
-    pendentes.push(carregarBusca(chave, tipo, generation));
-  }
-  if (!pendentes.length) return;
-  await Promise.all(pendentes);
-  if (generation !== vodSearchGeneration) return;
-  atualizarEstadoDaBusca();
-  // O conteudo cabe na tela? Sem barra de rolagem nao ha evento "scroll":
-  // a proxima pagina entra sozinha (com um limite de rodadas, para nao
-  // ficar pedindo paginas sem parar).
-  await esperarLayout();
-  if (rodadas < 5 && buscaCabeNaTela()) {
-    await carregarMaisBusca(rodadas + 1);
-  }
 }
 
 /**
  * Busca canais, filmes e series na playlist (a indexacao fica no servidor).
  *
- * A pagina mostra TODOS os resultados que o servidor acha: a primeira pagina
- * entra aqui e as seguintes chegam com a rolagem (ver `carregarMaisBusca`).
+ * A pagina mostra TODOS os resultados que o servidor acha: com termo, as
+ * paginas vao entrando ate o total acabar (ver `carregarBusca`); sem termo,
+ * e so a previa do catalogo.
  */
 async function runVodSearch(query) {
   const generation = ++vodSearchGeneration;
@@ -2347,7 +2270,7 @@ async function runVodSearch(query) {
   els.vodLoading.hidden = true;
 
   // Cada tipo recomeca do zero. Sem termo a pagina e so uma previa do
-  // catalogo (uma pagina, sem rolagem sem fim); com termo, ela mostra todos
+  // catalogo (9 canais, 10 filmes e 10 series); com termo, ela mostra todos
   // os resultados que o servidor acha.
   const previa = !term;
   for (const [chave] of TIPOS_BUSCA) {
@@ -2367,10 +2290,6 @@ async function runVodSearch(query) {
     await Promise.all(TIPOS_BUSCA.map(([chave, tipo]) => carregarBusca(chave, tipo, generation)));
     if (generation !== vodSearchGeneration) return;
     atualizarEstadoDaBusca();
-    // O que cabe na tela entra sem depender da rolagem: so nesse caso a
-    // proxima pagina vem sozinha (com o resultado grande, o usuario rola).
-    await esperarLayout();
-    if (buscaCabeNaTela()) await carregarMaisBusca();
   } catch (error) {
     if (generation !== vodSearchGeneration) return;
     els.vodChannelsSection.hidden = true;
@@ -4874,22 +4793,6 @@ function maybeLoadMore() {
 
 els.channels.addEventListener('scroll', maybeLoadMore, { passive: true });
 els.catalog.addEventListener('scroll', maybeLoadMore, { passive: true });
-
-/**
- * Rolagem sem fim da pagina de pesquisa.
- *
- * A busca mostra todos os resultados: quando o usuario chega ao fim da
- * rolagem, a pagina seguinte de canais, filmes e series entra sozinha. O
- * evento vem do corpo da pagina (tela larga) ou da janela (tela estreita,
- * onde a pagina inteira rola).
- */
-function aoRolarBusca() {
-  if (els.searchPage.hidden) return;
-  if (buscaNoFimDaRolagem()) carregarMaisBusca();
-}
-
-els.vodResults.addEventListener('scroll', aoRolarBusca, { passive: true });
-window.addEventListener('scroll', aoRolarBusca, { passive: true });
 
 // Volta do player para a pagina de detalhes do item (filmes/series).
 els.backCatalog.addEventListener('click', () => {
