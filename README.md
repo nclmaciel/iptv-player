@@ -823,34 +823,21 @@ em aba ativa, canal ativo, grupo ativo e demais estados selecionados. O
 **texto de destaque é branco** (`--nox-accent-text`) — o violeta fica no
 fundo e no contorno, nunca nas letras.
 
-A **marca visível no app** é o lockup **lua crescente + "NOXPlayer"**. A arte
-oficial foi reconstruída a partir do PNG da marca: a lua é o disco maior menos
-um disco deslocado para o alto-direita, com as pontas em (533,7; 225,6) e
-(862,7; 614,4) — um crescente fino, aberto para a direita. O arco interno é o
-curto: é ele que deixa a lua enxuta, como na arte. O gradiente foi
-amostrado da arte e vai do violeta claro no alto-esquerda (`#A452F4`) ao violeta
+A **marca visível no app** é o lockup **"nox"**, em caixa baixa, com a lua
+crescente **dentro do "o"** — no vazado da letra, encostada à esquerda. A arte
+oficial é usada como imagem (`public/img/nox.png`), recortada do PNG da marca:
+assim a fonte, o desenho e o gradiente da lua ficam idênticos ao original. O
+gradiente da lua vai do violeta claro no alto-esquerda (`#A452F4`) ao violeta
 profundo embaixo-direita (`#4A18EE`), passando por `#7D3EF2` e `#5C2CEE`. O
-nome **inteiro é branco suave** — o "Player" perdeu o gradiente antigo, porque
-na arte ele também é branco.
+nome **inteiro é branco suave** (`#F5F3FA`).
 
-**Composição:** a lua fica **no lugar do "O"** de "NOXPlayer" na barra do topo —
-o lockup compacto é "N" + lua + "XPlayer". A lua é centrada na **faixa das
-maiúsculas** (cap height), não na caixa de linha: como a caixa de linha reserva
-mais espaço para o descendente do que as maiúsculas ocupam, o centro da faixa
-fica **0,06em** abaixo do centro da linha — e a lua desce esse tanto
-(`translateY(0.06em)`). O nome fica opticamente no meio da lua, com o descendente
-do "y" pendurado abaixo, como na arte.
+**Composição:** a lua não substitui o "o" — o "o" continua inteiro, e a lua
+aparece no buraco da letra. A imagem mede **18px** de altura na barra do topo
+e escala sozinha (`width: auto`).
 
 A **marca vive só na barra do topo**: o lockup grande (com a lua atrás do
 nome) era do launcher, que saiu do app — quem carrega a marca agora é só a
 barra.
-
-**Proporção:** o wordmark usa peso **800** e `letter-spacing: -0.015em`, o mais
-próximo da fonte geométrica da arte. Na barra do topo a lua ocupa o lugar do
-"O": mede **0,71em** (o cap height mais 2,5%, a proporção da arte nova) e fica
-entre o "N" e o "XPlayer", com `margin: 0 0.02em`. Tudo em `em`, então o
-lockup escala sozinho (18px na barra). O nome usa o branco suave `#F5F3FA` — o
-mesmo da arte nova.
 
 O **símbolo do app** (`public/img/logo.svg`) é a **mesma lua crescente** do
 lockup, no mesmo gradiente — sem o triângulo de play antigo. O favicon

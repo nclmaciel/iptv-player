@@ -219,50 +219,16 @@
    Primitivas de marca
    ===================================================================== */
 
-/* Lockup: a lua crescente + o nome "NOXPlayer". Usado na tela inicial e na
-   barra do topo. */
+/* Lockup: a arte oficial "nox", com a lua dentro do "o". Usado na barra do
+   topo. A imagem e' a propria arte enviada, recortada — assim a fonte, o
+   desenho e o gradiente da lua ficam identicos ao original. */
 .brand {
   display: inline-flex;
   align-items: center;
 }
 
-/* O lockup: o nome (texto de verdade na fonte do sistema — por isso escala
-   com o font-size e nunca depende de webfont). Na barra do topo a lua fica
-   no lugar do "O" de "NOXPlayer" (veja .brand-o-moon).
-
-   O peso 800 e o mais proximo da fonte geometrica da arte; o "NOX" e
-   caixa-alta e o "Player" fica como veio. */
-.brand-wordmark {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.28em;
-  font-family: var(--nox-font-display);
-  font-size: var(--nox-fs-wordmark);
-  font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: -0.015em;
-  white-space: nowrap;
-  color: var(--nox-text);
-}
-
-/* O nome inteiro e branco suave, como na arte. */
-.brand-name {
-  display: inline-flex;
-  align-items: baseline;
-}
-
-/* Lockup compacto da barra do topo: a lua ocupa o lugar do "O", como na
-   arte nova ("N" + lua + "XPlayer"). A lua tem a altura do cap height
-   (0,6905em) mais 2,5% — a proporcao medida na arte — e fica centrada na
-   faixa das letras; o "y" de "Player" pende abaixo, como no texto. */
-.brand-o .brand-name {
-  align-items: center;
-}
-
-.brand-o-moon {
+.brand-logo {
+  display: block;
   width: auto;
-  height: 0.71em;
-  flex: none;
-  margin: 0 0.02em;
-  transform: translateY(0.06em);
+  height: 18px;
 }
