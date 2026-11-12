@@ -49,6 +49,17 @@ function recentKey(scope) {
 }
 
 /**
+ * Chave das categorias ocultas pela pagina de Configuracoes.
+ *
+ * As categorias sao do provedor (as chaves "live:12", "movie:44"... so fazem
+ * sentido na playlist que as gerou): a preferencia acompanha a playlist, como
+ * favoritos e historico.
+ */
+function hiddenCategoriesKey(scope) {
+  return `iptv:hiddenCategories:${scope}`;
+}
+
+/**
  * Migra os favoritos antigos (salvos sem escopo) para a playlist atual.
  * Sem isso, trocar de provedor "perdia" a lista de favoritos.
  */
@@ -74,6 +85,8 @@ const STORE = {
   restore: 'iptv:restoreBehavior',
   // Filtro de conteudo adulto ligado (a pagina de Configuracoes).
   adultBlock: 'iptv:adultBlock',
+  // Ordem das categorias da aba Canais ("padrao", "az" ou "za").
+  channelSort: 'iptv:channelSort',
 };
 
 const PAGE_SIZE = 200;
@@ -147,7 +160,25 @@ const els = {
   adultBlock: $('#adult-block'),
   // listas do app (configuracoes): "Visto Recentemente" e "Continue Assistindo"
   listasInfo: $('#listas-info'),
-  limparListas: $('#limpar-listas'),
+  limparCanais: $('#limpar-canais'),
+  limparFilmes: $('#limpar-filmes'),
+  limparSeries: $('#limpar-series'),
+  // categorias ocultas (configuracoes)
+  ocultarLive: $('#ocultar-live'),
+  ocultarMovie: $('#ocultar-movie'),
+  ocultarSeries: $('#ocultar-series'),
+  ocultasLive: $('#ocultas-live'),
+  ocultasMovie: $('#ocultas-movie'),
+  ocultasSeries: $('#ocultas-series'),
+  ordemCanais: $('#ordem-canais'),
+  // dialogo "Ocultar categorias"
+  catsModal: $('#cats-modal'),
+  catsTitulo: $('#cats-titulo'),
+  catsDesc: $('#cats-desc'),
+  catsList: $('#cats-list'),
+  catsAll: $('#cats-all'),
+  catsConfirm: $('#cats-confirm'),
+  catsCancel: $('#cats-cancel'),
   // controle dos pais (PIN das categorias adultas)
   parentalForm: $('#parental-form'),
   parentalInfo: $('#parental-info'),
@@ -281,6 +312,67 @@ function removeStored(key) {
  */
 function adultBlockOn() {
   return readStored(STORE.adultBlock, false) === true;
+}
+
+/**
+ * Categorias ocultas nas Configuracoes, por biblioteca.
+ *
+ * O storage guarda `{ live: [chaves], movie: [...], series: [...] }` no
+ * escopo da playlist atual. Chaves de categorias que nao existem mais sao
+ * ignoradas na leitura (o provedor pode mudar a taxonomia).
+ *
+ * @returns {{live: string[], movie: string[], series: string[]}}
+ */
+function readHiddenCategories() {
+  const raw = readStored(hiddenCategoriesKey(favoritesScope), {});
+  const out = { live: [], movie: [], series: [] };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const kind of Object.keys(KINDS)) {
+    out[kind] = Array.isArray(raw[kind]) ? raw[kind].map(String) : [];
+  }
+  return out;
+}
+
+/**
+ * Grava as categorias ocultas da playlist atual.
+ *
+ * @param {{live: string[], movie: string[], series: string[]}} mapa chaves ocultas por tipo
+ */
+function writeHiddenCategories(mapa) {
+  const out = { live: [], movie: [], series: [] };
+  for (const kind of Object.keys(KINDS)) {
+    const chaves = Array.isArray(mapa[kind]) ? mapa[kind].map(String) : [];
+    // So guarda chaves que a playlist ainda tem: sem isso, trocar de
+    // provedor deixaria uma lista de chaves velhas crescendo no storage.
+    const validas = new Set((state.categories[kind] || []).map((cat) => cat.key));
+    out[kind] = chaves.filter((chave) => validas.has(chave));
+  }
+  writeStored(hiddenCategoriesKey(favoritesScope), out);
+}
+
+/** Ordem escolhida para as categorias da aba Canais. */
+function channelSortOrder() {
+  const valor = readStored(STORE.channelSort, 'padrao');
+  return valor === 'az' || valor === 'za' ? valor : 'padrao';
+}
+
+/**
+ * Categorias visiveis de uma biblioteca: as do provedor menos as ocultas.
+ *
+ * Na aba Canais a lista segue a classificacao escolhida (padrao do provedor,
+ * A-Z ou Z-A); nas outras abas a ordem e' sempre a do provedor.
+ *
+ * @param {string} [kind] biblioteca (live, movie, series)
+ * @returns {object[]} categorias que devem aparecer no painel
+ */
+function visibleCategories(kind = state.kind) {
+  const ocultas = new Set(readHiddenCategories()[kind] || []);
+  const lista = (state.categories[kind] || []).filter((cat) => !ocultas.has(cat.key));
+  if (kind !== 'live') return lista;
+  const ordem = channelSortOrder();
+  if (ordem === 'padrao') return lista;
+  const sinal = ordem === 'az' ? 1 : -1;
+  return lista.sort((a, b) => sinal * a.label.localeCompare(b.label, 'pt-BR', { sensitivity: 'base' }));
 }
 
 /**
@@ -874,8 +966,9 @@ async function loadPlaylist(url, refresh = false) {
     applyRecentScope(url);
 
     // Conserva o contexto do usuario (aba de biblioteca, favoritos, busca):
-    // so recua a categoria quando ela nao existe na aba ativa.
-    const groupAtivo = (state.categories[state.kind] || []).find((c) => c.key === state.group);
+    // so recua a categoria quando ela nao existe na aba ativa (ou quando foi
+    // ocultada nas Configuracoes).
+    const groupAtivo = visibleCategories(state.kind).find((c) => c.key === state.group);
     if (!KINDS[state.kind]) {
       state.kind = 'live';
       syncKindTabs();
@@ -1084,7 +1177,7 @@ let autoplayBloqueado = false;
  * @returns {object|null} a categoria ou null quando a biblioteca nao tem nenhuma
  */
 function primeiraCategoria(kind = state.kind) {
-  const lista = state.categories[kind] || [];
+  const lista = visibleCategories(kind);
   return lista.length ? lista[0] : null;
 }
 
@@ -2574,8 +2667,11 @@ function renderSettings() {
   els.video.volume = volume;
   // O interruptor do filtro de conteudo adulto.
   els.adultBlock.checked = adultBlockOn();
+  // A classificacao das categorias de Canais e o resumo das ocultas.
+  els.ordemCanais.value = channelSortOrder();
   atualizaInfoParental();
   atualizaInfoListas();
+  atualizaInfoCategorias();
 }
 
 /**
@@ -2602,8 +2698,8 @@ async function atualizaInfoParental() {
 /* ------------------------------------------------------------------ */
 //
 // As duas listas sao do navegador (localStorage) e sao POR PLAYLIST: cada
-// playlist tem a sua chave (o hash da URL). O botao das Configuracoes
-// apaga as listas de TODAS as playlists — o que o usuario ve ali e' o
+// playlist tem a sua chave (o hash da URL). Os botoes das Configuracoes
+// apagam o historico de TODAS as playlists — o que o usuario ve ali e' o
 // conjunto das listas do navegador, nao a de um provedor so.
 //
 // Os favoritos NAO sao apagados: eles sao outra coisa (a lista de
@@ -2612,11 +2708,10 @@ async function atualizaInfoParental() {
 /**
  * Quantos itens tem cada lista em todas as playlists do navegador.
  *
- * @returns {{recentes: number, progresso: number}}
+ * @returns {{canais: number, filmes: number, series: number}}
  */
 function contaListasGuardadas() {
-  let recentes = 0;
-  let progresso = 0;
+  const conta = { canais: 0, filmes: 0, series: 0 };
   try {
     for (let i = 0; i < localStorage.length; i += 1) {
       const chave = localStorage.key(i);
@@ -2624,68 +2719,228 @@ function contaListasGuardadas() {
       if (!chave.startsWith('iptv:recent:') && !chave.startsWith('iptv:progress:')) continue;
       const lista = readStored(chave, []);
       if (!Array.isArray(lista)) continue;
-      if (chave.startsWith('iptv:recent:')) recentes += lista.length;
-      else progresso += lista.length;
+      if (chave.startsWith('iptv:recent:')) {
+        conta.canais += lista.length;
+        continue;
+      }
+      // Cada playlist guarda filmes e series na mesma lista de progresso: o
+      // contador separa os dois pelo tipo da entrada.
+      for (const item of lista) {
+        if (!item || typeof item !== 'object') continue;
+        if (item.type === 'series') conta.series += 1;
+        else conta.filmes += 1;
+      }
     }
   } catch { /* storage bloqueado (modo privado): nada a contar */ }
-  return { recentes, progresso };
+  return conta;
 }
 
 /**
- * Texto do card das listas: quantos itens tem cada uma (e o botao so
- * fica ativo quando ha algo para apagar).
+ * Texto do card das listas: quantos itens tem cada uma (e cada botao so
+ * fica ativo quando ha algo do seu tipo para apagar).
  */
 function atualizaInfoListas() {
-  if (!els.listasInfo || !els.limparListas) return;
-  const { recentes, progresso } = contaListasGuardadas();
+  if (!els.listasInfo) return;
+  const conta = contaListasGuardadas();
   const partes = [];
-  if (recentes) {
-    partes.push(`${recentes.toLocaleString('pt-BR')} ${recentes === 1 ? 'canal visto' : 'canais vistos'}`);
+  if (conta.canais) {
+    partes.push(`${conta.canais.toLocaleString('pt-BR')} ${conta.canais === 1 ? 'canal visto' : 'canais vistos'}`);
   }
-  if (progresso) {
-    partes.push(`${progresso.toLocaleString('pt-BR')} ${progresso === 1 ? 'título em andamento' : 'títulos em andamento'}`);
+  if (conta.filmes) {
+    partes.push(`${conta.filmes.toLocaleString('pt-BR')} ${conta.filmes === 1 ? 'filme em andamento' : 'filmes em andamento'}`);
+  }
+  if (conta.series) {
+    partes.push(`${conta.series.toLocaleString('pt-BR')} ${conta.series === 1 ? 'série em andamento' : 'séries em andamento'}`);
   }
   els.listasInfo.textContent = partes.length ? partes.join(' · ') : 'Nenhum item guardado';
-  els.limparListas.disabled = !recentes && !progresso;
+  if (els.limparCanais) els.limparCanais.disabled = !conta.canais;
+  if (els.limparFilmes) els.limparFilmes.disabled = !conta.filmes;
+  if (els.limparSeries) els.limparSeries.disabled = !conta.series;
 }
 
 /**
- * Apaga as listas "Visto Recentemente" e "Continue Assistindo".
+ * Apaga o historico de um tipo: os canais vistos ("Visto Recentemente") ou o
+ * progresso de filmes/series ("Continue Assistindo").
  *
- * Some com as chaves de todas as playlists e limpa a memoria da aba: as
- * listas, os contadores e a tela inicial passam a mostrar o catalogo sem
- * historico.
+ * O progresso de cada playlist guarda filmes E series numa lista so: apagar
+ * um tipo mantem as entradas do outro. Como antes, a acao vale para todas as
+ * playlists do navegador (as listas sao por playlist; o card mostra o
+ * conjunto delas).
+ *
+ * @param {string} kind 'live' (canais), 'movie' (filmes) ou 'series' (series)
  */
-function apagarListas() {
+function apagarHistorico(kind) {
+  if (!KINDS[kind]) return;
+  // O filtro que estava na tela: sem itens, a aba recomeca no ponto de
+  // partida (a primeira categoria do provedor).
+  const filtroAtivo = kind === 'live'
+    ? state.recentOnly
+    : (state.kind === kind && state.continueOnly);
+
+  const prefixo = kind === 'live' ? 'iptv:recent:' : 'iptv:progress:';
   const chaves = [];
   try {
     for (let i = 0; i < localStorage.length; i += 1) {
       const chave = localStorage.key(i);
-      if (!chave) continue;
-      if (chave.startsWith('iptv:progress:') || chave.startsWith('iptv:recent:')) chaves.push(chave);
+      if (chave && chave.startsWith(prefixo)) chaves.push(chave);
     }
   } catch { /* storage bloqueado: so a memoria da aba e' limpa */ }
-  for (const chave of chaves) removeStored(chave);
+  for (const chave of chaves) {
+    if (kind === 'live') {
+      removeStored(chave);
+      continue;
+    }
+    const lista = readStored(chave, []);
+    if (!Array.isArray(lista)) continue;
+    // Filtro pelo tipo da entrada; o que nao declara tipo e' filme (formato
+    // antigo do progresso).
+    const restante = lista.filter((item) => (item && item.type === 'series' ? 'series' : 'movie') !== kind);
+    if (restante.length) writeStored(chave, restante);
+    else removeStored(chave);
+  }
 
-  // A memoria da aba: as listas somem da tela na hora.
-  state.progress = [];
-  state.recent = [];
-  refreshContinueCount();
+  // A memoria da aba: a lista some da tela na hora.
+  if (kind === 'live') {
+    state.recent = [];
+  } else {
+    state.progress = state.progress.filter((item) => (item.type === 'series' ? 'series' : 'movie') !== kind);
+  }
   refreshRecentCount();
+  refreshContinueCount();
 
-  // O filtro ligado (a lista que sumiu) volta a desligar: a aba fica como
-  // estava antes — esperando o usuario escolher uma categoria.
-  const filtroLigado = state.continueOnly || state.recentOnly;
-  state.continueOnly = false;
-  state.recentOnly = false;
-  if (filtroLigado) {
-    state.group = null;
+  if (filtroAtivo) {
+    const abertura = estadoInicialDaAba(kind);
+    state.group = abertura.group;
+    state.continueOnly = abertura.continueOnly;
+    state.recentOnly = abertura.recentOnly;
     renderGroups();
     loadChannels({ reset: true });
+  } else {
+    renderGroups();
+    // A lista aberta perde as barras de progresso (ou o item): repinta.
+    if (state.kind === kind && !state.query) loadChannels({ reset: true });
   }
 
   atualizaInfoListas();
-  toast('Histórico limpo: Visto Recentemente e Continue Assistindo.');
+  const alvo = kind === 'movie' ? 'filmes' : kind === 'series' ? 'séries' : 'canais';
+  toast(`Histórico de ${alvo} limpo.`);
+}
+
+/* --- categorias ocultas e classificacao (configuracoes) --- */
+
+/** Rotulo de cada biblioteca no dialogo "Ocultar categorias". */
+const CATS_NOME = { live: 'Canais', movie: 'Filmes', series: 'Séries' };
+
+/** Selecao em andamento no dialogo: { kind, ocultas: Set<string> }. */
+let catsSelecao = null;
+
+/**
+ * Texto das linhas do card "Ocultar categorias": quantas categorias daquela
+ * aba estao ocultas.
+ */
+function atualizaInfoCategorias() {
+  const ocultas = readHiddenCategories();
+  const alvos = { live: els.ocultasLive, movie: els.ocultasMovie, series: els.ocultasSeries };
+  for (const kind of Object.keys(KINDS)) {
+    const alvo = alvos[kind];
+    if (!alvo) continue;
+    const total = (state.categories[kind] || []).length;
+    const n = ocultas[kind].filter((chave) => (state.categories[kind] || []).some((cat) => cat.key === chave)).length;
+    if (!total) alvo.textContent = 'Sem categorias carregadas';
+    else if (!n) alvo.textContent = 'Todas visíveis';
+    else alvo.textContent = `${n} de ${total} ocultas`;
+  }
+}
+
+/** Atualiza o rotulo do botao "Selecionar todos" conforme a selecao atual. */
+function atualizaBotaoTodos() {
+  if (!catsSelecao) return;
+  const caixas = $$('input[type="checkbox"]', els.catsList);
+  const marcados = caixas.filter((caixa) => caixa.checked).length;
+  const todos = caixas.length > 0 && marcados === caixas.length;
+  els.catsAll.textContent = todos ? 'Desmarcar todos' : 'Selecionar todos';
+  els.catsAll.disabled = caixas.length === 0;
+  els.catsConfirm.disabled = caixas.length === 0;
+}
+
+/**
+ * Abre o dialogo com todas as categorias da aba, marcando as que ja estao
+ * ocultas. Confirmar grava; cancelar descarta.
+ *
+ * @param {string} kind 'live', 'movie' ou 'series'
+ */
+function abrirCategorias(kind) {
+  if (!KINDS[kind]) return;
+  const categorias = state.categories[kind] || [];
+  catsSelecao = { kind, ocultas: new Set(readHiddenCategories()[kind] || []) };
+  els.catsTitulo.textContent = `Ocultar categorias de ${CATS_NOME[kind]}`;
+  els.catsDesc.textContent = categorias.length
+    ? 'Marque as categorias que devem sumir do painel. As que ficarem desmarcadas continuam aparecendo.'
+    : 'Carregue uma playlist para ver as categorias.';
+  els.catsList.innerHTML = '';
+
+  for (const categoria of categorias) {
+    const linha = document.createElement('label');
+    linha.className = 'cats-item';
+    // Categoria-filha (hierarquia do Xtream): recuada, como no painel.
+    if (categoria.depth) linha.classList.add('filha');
+
+    const caixa = document.createElement('input');
+    caixa.type = 'checkbox';
+    caixa.value = categoria.key;
+    caixa.checked = catsSelecao.ocultas.has(categoria.key);
+
+    const nome = document.createElement('span');
+    nome.className = 'cats-nome';
+    nome.textContent = categoria.label;
+
+    const contagem = document.createElement('span');
+    contagem.className = 'cats-contagem';
+    contagem.textContent = categoria.count.toLocaleString('pt-BR');
+
+    caixa.addEventListener('change', () => {
+      if (!catsSelecao) return;
+      if (caixa.checked) catsSelecao.ocultas.add(categoria.key);
+      else catsSelecao.ocultas.delete(categoria.key);
+      atualizaBotaoTodos();
+    });
+
+    linha.append(caixa, nome, contagem);
+    els.catsList.appendChild(linha);
+  }
+
+  atualizaBotaoTodos();
+  els.catsModal.hidden = false;
+  // Teclado: o foco ja' entra na lista (ou no confirmar, sem categorias).
+  const primeira = els.catsList.querySelector('input[type="checkbox"]');
+  if (primeira) primeira.focus();
+  else els.catsConfirm.focus();
+}
+
+/** Fecha o dialogo sem gravar nada. */
+function fecharCategorias() {
+  catsSelecao = null;
+  els.catsModal.hidden = true;
+  els.catsList.innerHTML = '';
+}
+
+/**
+ * Aplica a selecao do dialogo: grava e repinta o painel. Se a categoria
+ * aberta foi ocultada, a aba volta para a primeira categoria visivel.
+ *
+ * @param {string} kind 'live', 'movie' ou 'series'
+ */
+function aplicarCategoriasOcultas(kind) {
+  const visiveis = visibleCategories(kind);
+  if (!visiveis.some((cat) => cat.key === state.group)) {
+    state.group = visiveis.length ? visiveis[0].key : null;
+    state.favoritesOnly = false;
+    state.continueOnly = false;
+    state.recentOnly = false;
+  }
+  renderGroups();
+  atualizaInfoCategorias();
+  if (state.kind === kind && !state.query) loadChannels({ reset: true });
 }
 
 /* --- controles da pagina de configuracoes --- */
@@ -2726,9 +2981,56 @@ els.adultBlock.addEventListener('change', async () => {
   await alternarFiltroAdulto(els.adultBlock.checked);
 });
 
-// Apaga as listas do app ("Visto Recentemente" e "Continue Assistindo").
-els.limparListas.addEventListener('click', () => {
-  apagarListas();
+// Apaga o historico de cada tipo (canais, filmes ou series).
+els.limparCanais.addEventListener('click', () => { apagarHistorico('live'); });
+els.limparFilmes.addEventListener('click', () => { apagarHistorico('movie'); });
+els.limparSeries.addEventListener('click', () => { apagarHistorico('series'); });
+
+// "Ocultar categorias": cada linha abre o dialogo com as categorias da aba.
+els.ocultarLive.addEventListener('click', () => { abrirCategorias('live'); });
+els.ocultarMovie.addEventListener('click', () => { abrirCategorias('movie'); });
+els.ocultarSeries.addEventListener('click', () => { abrirCategorias('series'); });
+
+// "Selecionar todos" e' um interruptor: marca tudo ou desmarca tudo.
+els.catsAll.addEventListener('click', () => {
+  if (!catsSelecao) return;
+  const caixas = $$('input[type="checkbox"]', els.catsList);
+  const todos = caixas.length > 0 && caixas.every((caixa) => caixa.checked);
+  for (const caixa of caixas) {
+    caixa.checked = !todos;
+    if (todos) catsSelecao.ocultas.delete(caixa.value);
+    else catsSelecao.ocultas.add(caixa.value);
+  }
+  atualizaBotaoTodos();
+});
+
+els.catsConfirm.addEventListener('click', () => {
+  if (!catsSelecao) return;
+  const { kind } = catsSelecao;
+  const mapa = readHiddenCategories();
+  mapa[kind] = [...catsSelecao.ocultas];
+  writeHiddenCategories(mapa);
+  fecharCategorias();
+  aplicarCategoriasOcultas(kind);
+  toast('Categorias ocultas atualizadas.');
+});
+
+els.catsCancel.addEventListener('click', () => fecharCategorias());
+// Clicar fora do cartao (no fundo escuro) e Esc tambem cancelam.
+els.catsModal.addEventListener('click', (event) => {
+  if (event.target === els.catsModal) fecharCategorias();
+});
+els.catsModal.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  event.preventDefault();
+  fecharCategorias();
+});
+
+// Classificacao das categorias de Canais (padrao do provedor, A-Z ou Z-A).
+els.ordemCanais.addEventListener('change', () => {
+  writeStored(STORE.channelSort, els.ordemCanais.value);
+  renderGroups();
+  toast('Classificação das categorias de Canais atualizada.');
 });
 
 /* ------------------------------------------------------------------ */
@@ -3476,8 +3778,18 @@ function renderGroups() {
 
   // As categorias do provedor, ja separadas por tipo de conteudo: a aba
   // "Canais" ve so as categorias de live, "Filmes" as de vod e "Series" as
-  // de series (a API Xtream entrega a taxonomia de cada uma).
-  for (const category of state.categories[state.kind] || []) {
+  // de series (a API Xtream entrega a taxonomia de cada uma). As ocultas nas
+  // Configuracoes nem entram na lista; em Canais a ordem segue a
+  // classificacao escolhida.
+  const categorias = visibleCategories(state.kind);
+  if (!categorias.length && (state.categories[state.kind] || []).length) {
+    // Tudo oculto: sem esta nota o painel pareceria vazio por erro.
+    const nota = document.createElement('li');
+    nota.className = 'groups-nota';
+    nota.textContent = 'Todas as categorias estão ocultas nas Configurações.';
+    els.groups.appendChild(nota);
+  }
+  for (const category of categorias) {
     const entry = {
       key: category.key,
       label: category.label,
@@ -5084,9 +5396,14 @@ window.iptv = {
   forgetProgress,
   findProgress,
   // Listas do app (Visto Recentemente / Continue Assistindo).
-  apagarListas,
+  apagarHistorico,
   contaListasGuardadas,
   renderGroups,
+  // Categorias ocultas e classificacao (Configuracoes).
+  readHiddenCategories,
+  writeHiddenCategories,
+  visibleCategories,
+  channelSortOrder,
   // Tela inicial (o catalogo de coluna).
   renderHome,
 };

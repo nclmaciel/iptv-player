@@ -204,7 +204,7 @@
           <div class="settings-head">
             <div>
               <h2>Configurações</h2>
-              <p class="muted">Filtro parental e listas do app.</p>
+              <p class="muted">Filtro parental, categorias e listas do app.</p>
             </div>
           </div>
 
@@ -216,6 +216,44 @@
               <input type="checkbox" id="adult-block" class="switch" />
               <span class="switch-track" aria-hidden="true"></span>
             </label>
+
+            <div class="card">
+              <div class="card-head">
+                <h3>Ocultar categorias</h3>
+              </div>
+              <p class="muted">
+                Escolha as categorias que não devem aparecer no painel de cada
+                aba. Elas continuam existindo no provedor — só somem da lista.
+              </p>
+              <div class="cat-hide-list">
+                <button type="button" class="cat-hide-row" id="ocultar-live" aria-haspopup="dialog">
+                  <span class="cat-hide-name">Canais</span>
+                  <span class="muted" id="ocultas-live">Nenhuma</span>
+                </button>
+                <button type="button" class="cat-hide-row" id="ocultar-movie" aria-haspopup="dialog">
+                  <span class="cat-hide-name">Filmes</span>
+                  <span class="muted" id="ocultas-movie">Nenhuma</span>
+                </button>
+                <button type="button" class="cat-hide-row" id="ocultar-series" aria-haspopup="dialog">
+                  <span class="cat-hide-name">Séries</span>
+                  <span class="muted" id="ocultas-series">Nenhuma</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3>Classificação</h3>
+              </div>
+              <div class="field">
+                <label for="ordem-canais">Classificação das categorias de Canais</label>
+                <select id="ordem-canais">
+                  <option value="padrao">Padrão do provedor</option>
+                  <option value="az">A-Z</option>
+                  <option value="za">Z-A</option>
+                </select>
+              </div>
+            </div>
 
             <div class="card">
               <div class="card-head">
@@ -247,14 +285,18 @@
                 <span class="muted" id="listas-info">Nenhum item guardado</span>
               </div>
               <p class="muted">
-                Apaga as duas listas de todas as playlists deste navegador: os
-                <strong>canais vistos</strong> e os <strong>filmes e séries
-                começados</strong>. Os <strong>favoritos</strong> não são
-                apagados.
+                Apaga o histórico de cada tipo em todas as playlists deste
+                navegador. Os <strong>favoritos</strong> não são apagados.
               </p>
               <div class="btn-row">
-                <button type="button" class="btn danger" id="limpar-listas">
-                  Limpar histórico
+                <button type="button" class="btn danger" id="limpar-canais">
+                  Limpar canais
+                </button>
+                <button type="button" class="btn danger" id="limpar-filmes">
+                  Limpar filmes
+                </button>
+                <button type="button" class="btn danger" id="limpar-series">
+                  Limpar séries
                 </button>
               </div>
             </div>
@@ -345,6 +387,22 @@
       <div class="btn-row">
         <button type="button" class="btn primary" id="pin-confirm">Acessar</button>
         <button type="button" class="btn ghost" id="pin-cancel">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ocultar categorias: a lista completa da aba, com o que ja esta oculto
+       marcado. Confirmar grava; cancelar descarta a selecao. -->
+  <div class="modal" id="cats-modal" hidden>
+    <div class="modal-card cats-card" role="dialog" aria-modal="true" aria-labelledby="cats-titulo">
+      <h3 id="cats-titulo">Ocultar categorias</h3>
+      <p class="muted" id="cats-desc">Marque as categorias que devem sumir do painel.</p>
+      <div class="cats-list" id="cats-list"></div>
+      <div class="btn-row cats-acoes">
+        <button type="button" class="btn ghost" id="cats-all">Selecionar todos</button>
+        <span class="cats-espaco" aria-hidden="true"></span>
+        <button type="button" class="btn primary" id="cats-confirm">Confirmar</button>
+        <button type="button" class="btn ghost" id="cats-cancel">Cancelar</button>
       </div>
     </div>
   </div>

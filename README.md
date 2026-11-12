@@ -341,24 +341,47 @@ Acessível pelo **menu do canto superior esquerdo** (tela inicial ou
 biblioteca) — item **Configurações**. No topo, a barra do interruptor
 **Ocultar conteúdo adulto** (filtro parental): esconde canais, filmes e
 séries de categorias adultas (`XXX`, `Adult`, `Erótico`…). Ligar o filtro é
-livre; **desligar** exige o **PIN** do controle dos pais. Abaixo, o card
-**Controle dos pais**, com a troca do **PIN** que abre as categorias adultas
-(atual, novo e confirmação) e o card **Visto Recentemente e Continue
-Assistindo**, com o botão que apaga as duas listas.
+livre; **desligar** exige o **PIN** do controle dos pais. Abaixo, os cards
+**Ocultar categorias** (Canais, Filmes e Séries), **Classificação** (ordem das
+categorias de Canais), **Controle dos pais**, com a troca do **PIN** que abre
+as categorias adultas (atual, novo e confirmação), e **Limpar histórico**, com
+um botão para cada tipo de lista.
 
 A URL da playlist não fica mais na tela: o app carrega a última URL salva neste
 navegador (a que o usuário adicionou em **Playlists**). Trocar ou gerenciar
 provedores é na página de **Playlists** (entradas já salvas).
 
-**Limpar histórico.** O card **Visto Recentemente e Continue Assistindo** mostra
-quantos itens há em cada lista (“3 canais vistos · 2 títulos em andamento”) e
-tem o botão **Limpar histórico**: ele apaga o **histórico de canais vistos** e o
-**progresso do VOD** (os filmes/séries começados) de **todas as playlists**
-deste navegador. As listas são por playlist (cada uma tem a sua chave no
-`localStorage`), e o botão apaga todas elas de uma vez. Os **favoritos** não
-são apagados. Depois do clique, a memória da aba é limpa junto: contadores,
-listas e o destaque da tela inicial somem na hora, e o app avisa no rodapé.
-Sem nada guardado, o botão fica desabilitado.
+**Ocultar categorias.** O card tem uma linha para cada biblioteca (**Canais**,
+**Filmes** e **Séries**). Clicar na linha abre um diálogo com **todas as
+categorias** daquela aba, com a contagem de itens de cada uma; as que já estão
+ocultas aparecem marcadas. O diálogo tem **Selecionar todos** (que vira
+**Desmarcar todos** quando tudo está marcado), **Confirmar** e **Cancelar**
+(que descarta a seleção). Clicar fora do cartão ou apertar `Esc` também
+cancela. As categorias ocultas somem do painel de navegação, mas continuam no
+provedor — nada é apagado. Se a categoria aberta for ocultada, a aba passa
+para a primeira categoria visível; quando todas estão ocultas, o painel
+mostra um aviso em vez de ficar vazio. A preferência é **por playlist**
+(`localStorage: iptv:hiddenCategories:<escopo>`, como favoritos e histórico):
+trocar de provedor não mistura as escolhas, e chaves de categorias que não
+existem mais são descartadas. Categorias adultas trancadas também podem ser
+ocultadas — elas deixam de aparecer, com ou sem PIN.
+
+**Classificação das categorias de Canais.** O card **Classificação** define a
+ordem do **painel de categorias** da aba Canais: **Padrão do provedor** (a
+ordem da API), **A-Z** ou **Z-A** (sem diferenciar maiúsculas/minúsculas e
+acentos). A escolha vale só para Canais — Filmes e Séries continuam na ordem do
+provedor — e fica no navegador (`localStorage: iptv:channelSort`).
+
+**Limpar histórico.** O card **Limpar histórico** mostra quantos itens há em
+cada lista (“3 canais vistos · 1 filme em andamento · 1 série em andamento”) e
+tem um botão para cada tipo: **Limpar canais** apaga o **Visto Recentemente**;
+**Limpar filmes** e **Limpar séries** apagam o **progresso do VOD** do tipo
+correspondente, mantendo o outro. Como as listas são por playlist (cada uma tem
+a sua chave no `localStorage`), os botões apagam o histórico de **todas as
+playlists** deste navegador. Os **favoritos** não são apagados. Depois do
+clique, a memória da aba é limpa junto: contadores, listas e o destaque da tela
+inicial somem na hora, e o app avisa no rodapé. Cada botão só fica habilitado
+quando há algo do seu tipo para apagar.
 
 **Filtro parental.** A preferência fica no navegador
 (`localStorage: iptv:adultBlock`, padrão desligado) e vale por navegador, não
@@ -1070,10 +1093,12 @@ série.
   `iptv:recent:<hash da URL>`, do mais recente para o mais antigo (máximo de
   40). Os dados do canal vêm do servidor por `POST /api/channels/ids`, então o
   storage guarda só os ids (como nos favoritos).
-- O botão **Limpar histórico** das Configurações apaga as chaves
-  `iptv:progress:*` e `iptv:recent:*` de **todas** as playlists do navegador —
-  o histórico e o "Continue Assistindo" não ficam guardados em nenhum
-  provedor. Os favoritos (`iptv:favorites:*`) ficam como estão.
+- Os botões **Limpar canais**, **Limpar filmes** e **Limpar séries** das
+  Configurações apagam as chaves `iptv:recent:*` (canais) e filtram as chaves
+  `iptv:progress:*` pelo tipo da entrada (filmes ou séries) de **todas** as
+  playlists do navegador — o histórico e o "Continue Assistindo" não ficam
+  guardados em nenhum provedor. Os favoritos (`iptv:favorites:*`) ficam como
+  estão.
 - No servidor, o cache da playlist/EPG vive em memória (TTL de 30 min) e em
   disco, na pasta `.cache/` (fora do versionamento): a M3U bruta, o XMLTV e a
   lista de URLs já usadas (`.cache/urls.json`). Nada disso é enviado ao
