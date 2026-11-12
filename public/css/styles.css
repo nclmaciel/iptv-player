@@ -1518,27 +1518,30 @@ section.vod-detail[hidden] { display: none !important; }
 
 .vd-episodes-head .vd-section-title { margin-bottom: 0; }
 
-.vd-seasons { display: flex; gap: 8px; flex-wrap: wrap; }
+/* Temporada: um SELECT. Uma serie pode ter dezenas de temporadas — as
+ * pilulas ocupavam a linha inteira e empurravam a grade de episodios para
+ * baixo. O select fica ao lado do titulo "Episodios" e troca a lista. */
+.vd-season-picker { display: flex; align-items: center; gap: 10px; }
 
-.vd-season {
-  padding: 6px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--nox-line-2);
-  background: transparent;
-  color: var(--nox-text-2);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  transition: background var(--nox-dur) var(--nox-ease), color var(--nox-dur) var(--nox-ease), border-color var(--nox-dur) var(--nox-ease);
+.vd-season-label {
+  font-size: 12px;
+  letter-spacing: var(--nox-track-wide);
+  text-transform: uppercase;
+  color: var(--nox-muted);
 }
 
-.vd-season:hover { border-color: var(--nox-line-3); color: var(--nox-text); }
-
-.vd-season[aria-pressed="true"] {
-  background: var(--gradient);
-  border-color: transparent;
-  color: var(--on-accent);
-  font-weight: 600;
+.vd-seasons {
+  /* O `select` global ocupa a largura toda: aqui ele se ajusta ao texto. */
+  width: auto;
+  min-width: 148px;
+  /* A seta nativa do navegador fica a direita: o padding extra abre espaco
+   * para ela (o texto nao passa por baixo). */
+  padding: 6px 30px 6px 11px;
+  font-size: 13px;
+  cursor: pointer;
+  /* A lista que abre segue o tema escuro do app (o padrao do Windows seria
+   * clara). */
+  color-scheme: dark;
 }
 
 .vd-episodes {
@@ -1655,8 +1658,8 @@ section.vod-detail[hidden] { display: none !important; }
 .vd-error { color: var(--err); }
 
 /* O atributo hidden dos blocos do detalhe precisa vencer o display deles
- * (o .vd-seasons usa flex e, sem isto, ficava visivel ate em filmes — o
- * mesmo motivo do .stage-bar[hidden] ali em cima). */
+ * (o .vd-season-picker usa flex e, sem isto, ficava visivel ate em filmes —
+ * o mesmo motivo do .stage-bar[hidden] ali em cima). */
 section.vod-detail [hidden] { display: none !important; }
 
 /* Abas de biblioteca (Canais / Filmes / Series) na barra do topo: sao itens

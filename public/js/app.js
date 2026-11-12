@@ -188,6 +188,7 @@ const els = {
   vdPlot: $('#vd-plot'),
   vdCast: $('#vd-cast'),
   vdEpisodesSection: $('#vd-episodes-section'),
+  vdSeasonPicker: $('#vd-season-picker'),
   vdSeasons: $('#vd-seasons'),
   vdSeasonNote: $('#vd-season-note'),
   vdEpisodes: $('#vd-episodes'),
@@ -4343,7 +4344,8 @@ function renderVodDetail() {
     els.vdSeasonNote.hidden = true;
     els.vdWatch.disabled = true;
     els.vdTrailer.hidden = true;
-    els.vdSeasons.hidden = true;
+    els.vdSeasonPicker.hidden = true;
+    els.vdSeasons.replaceChildren();
     els.vdEpisodes.replaceChildren();
     els.vdEpisodes.hidden = true;
     els.vdEpisodesSection.hidden = true;
@@ -4410,23 +4412,23 @@ function renderVodDetail() {
 }
 
 /**
- * Temporadas (pilulas) + episodios da temporada ativa.
+ * Temporadas (select) + episodios da temporada ativa.
  *
  * Cada episodio e uma linha larga: capa 16/9 a esquerda, numero, titulo,
- * sinopse e metadados a direita. As temporadas sao pilulas ("Temporada 1") —
+ * sinopse e metadados a direita. As temporadas sao um SELECT ("Temporada 1") —
  * a pagina abre na primeira e nenhum episodio vem pre-selecionado.
  */
 function renderVdEpisodes(dados) {
   const temporadas = dados && Array.isArray(dados.temporadas) ? dados.temporadas : [];
   if (!temporadas.length) {
-    els.vdSeasons.hidden = true;
+    els.vdSeasonPicker.hidden = true;
     els.vdEpisodes.replaceChildren();
     els.vdEpisodes.hidden = true;
     els.vdEpisodesSection.hidden = true;
     return;
   }
   els.vdEpisodesSection.hidden = false;
-  els.vdSeasons.hidden = false;
+  els.vdSeasonPicker.hidden = false;
 
   // Temporada ativa: a que o usuario escolheu. Ao abrir a pagina (nenhuma
   // escolha ainda), comeca na PRIMEIRA temporada — o catalogo nunca escolhe
@@ -4434,17 +4436,14 @@ function renderVdEpisodes(dados) {
   const ativaAtual = temporadas.some((t) => String(t.temporada) === String(state.vodDetail.temporada));
   if (!ativaAtual) state.vodDetail.temporada = String(temporadas[0].temporada);
 
-  // Pilulas de temporada: cada uma troca a lista de episodios. O bloco
+  // As opcoes do select: cada uma troca a lista de episodios. O bloco
   // `seasons` da API da o nome, a capa, a estreia e o total de cada uma.
   const infos = Array.isArray(dados && dados.temporadaInfos) ? dados.temporadaInfos : [];
   const infoDe = (temporada) => infos.find((s) => String(s.temporada) === String(temporada)) || null;
-  const pilulas = temporadas.map((t) => {
-    const botao = document.createElement('button');
-    botao.type = 'button';
-    botao.className = 'vd-season';
-    botao.textContent = `Temporada ${t.temporada}`;
-    botao.dataset.temporada = String(t.temporada);
-    botao.setAttribute('aria-pressed', String(String(t.temporada) === String(state.vodDetail.temporada)));
+  const opcoes = temporadas.map((t) => {
+    const opcao = document.createElement('option');
+    opcao.value = String(t.temporada);
+    opcao.textContent = `Temporada ${t.temporada}`;
     const total = Array.isArray(t.episodios) ? t.episodios.length : 0;
     const info = infoDe(t.temporada);
     const extras = [];
@@ -4453,14 +4452,16 @@ function renderVdEpisodes(dados) {
     // a temporada inteira, a lista traz o que veio na resposta).
     if (info && info.total && info.total !== total) extras.push(`${info.total} episódios`);
     if (info && info.nota) extras.push(`nota ${String(info.nota.toFixed(1)).replace('.', ',')}`);
-    botao.title = `Temporada ${t.temporada} — ${total} episódio${total === 1 ? '' : 's'}${extras.length ? ` · ${extras.join(' · ')}` : ''}`;
-    botao.addEventListener('click', () => {
-      state.vodDetail.temporada = String(t.temporada);
-      renderVdEpisodes(state.vodDetail.dados);
-    });
-    return botao;
+    opcao.title = `Temporada ${t.temporada} — ${total} episódio${total === 1 ? '' : 's'}${extras.length ? ` · ${extras.join(' · ')}` : ''}`;
+    return opcao;
   });
-  els.vdSeasons.replaceChildren(...pilulas);
+  els.vdSeasons.replaceChildren(...opcoes);
+  els.vdSeasons.value = String(state.vodDetail.temporada);
+  // Trocar a temporada redesenha a grade de episodios.
+  els.vdSeasons.onchange = () => {
+    state.vodDetail.temporada = els.vdSeasons.value;
+    renderVdEpisodes(state.vodDetail.dados);
+  };
 
   const ativa = temporadas.find((t) => String(t.temporada) === String(state.vodDetail.temporada)) || temporadas[0];
 
