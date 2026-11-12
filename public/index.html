@@ -71,6 +71,8 @@
                quando a seção muda (e nao salta de um lugar para outro). -->
           <span class="nav-pilula" id="nav-pilula" aria-hidden="true"></span>
 
+          <button type="button" class="nav-item" id="back-home" data-nav="home" title="Tela inicial">Início</button>
+
           <div class="library-tabs" id="library-tabs" role="tablist" aria-label="Tipo de conteúdo">
             <button type="button" class="lib-tab nav-item" role="tab" data-kind="live" aria-selected="true" title="TV ao vivo">Canais</button>
             <button type="button" class="lib-tab nav-item" role="tab" data-kind="movie" aria-selected="false" title="VOD de filmes">Filmes</button>
@@ -85,6 +87,22 @@
         </div>
       </div>
     </header>
+
+    <!-- A tela inicial NAO tem cartoes: ela mostra o DESTAQUE (o ultimo
+         filme/serie assistido) em texto puro — o rotulo da secao, o nome do
+         item (clicavel), onde parou e a barra de progresso. A validade da
+         playlist fica no rodape da coluna. -->
+    <main class="home" id="home" aria-label="Tela inicial">
+      <div class="home-coluna" id="home-coluna">
+        <!-- O destaque: o rotulo + o texto do ultimo item. Montado pelo app.js. -->
+        <div class="home-destaque" id="home-destaque"></div>
+        <!-- Os avisos de tela vazia (sem playlist / carregando). -->
+        <div class="home-secoes" id="home-secoes"></div>
+        <!-- A validade da playlist fica no rodape da coluna (o que era o
+             rodape do launcher), centralizada. -->
+        <p class="home-conta" id="home-conta" role="status" hidden></p>
+      </div>
+    </main>
 
     <div id="main-ui" hidden>
       <main class="layout" id="main-layout">

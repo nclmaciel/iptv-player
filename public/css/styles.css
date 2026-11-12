@@ -92,8 +92,8 @@ p { margin: 0; }
    o fundo da pagina. Tres colunas iguais: a lupa + navegacao fica no meio,
    exatamente centralizada, e a marca no canto direito.
 
-   O recuo lateral e' o mesmo em TODAS as telas (o mesmo clamp do padding da
-   biblioteca): e' o que segura o botao de menu e a marca no
+   O recuo lateral e' o mesmo em TODAS as telas (o mesmo clamp do padding do
+   catalogo da tela inicial): e' o que segura o botao de menu e a marca no
    mesmo lugar — sem eles pularem quando o app muda de pagina — e mantem as
    margens iguais dos dois lados. */
 .topbar.compact {
@@ -313,6 +313,7 @@ p { margin: 0; }
 .menu-rotulo { grid-column: 2; font-size: 14.5px; font-weight: 600; line-height: 1.3; }
 .menu-nota { grid-column: 2; font-size: 12px; color: var(--muted); line-height: 1.35; }
 
+#back-home { flex: none; }
 .btn.icon svg { width: 19px; height: 19px; display: block; }
 
 /* Estrela de favorito: o mesmo icone em todo o app (lista de canais, busca,
@@ -1752,10 +1753,68 @@ section.vod-detail [hidden] { display: none !important; }
    bolinha a esquerda do logo ocupava espaco e poluia a leitura da lista. A
    biblioteca continua identificada pelo texto (categoria + badge). */
 
-/* ---------------- validade da playlist (pagina Playlists) ---------------- */
-/* Validade da playlist em uso: uma linha discreta no cabecalho da pagina
-   Playlists (o app pergunta ao provedor e esconde a linha quando nao ha
-   dados). */
+/* ---------------- tela inicial (destaque, sem cartoes) ---------------- */
+
+.home[hidden] { display: none !important; }
+
+/* A tela inicial e um painel que CABE na janela: ela nunca rola. Nao ha
+   cartoes aqui — a tela e' o DESTAQUE (o ultimo filme/serie assistido) em
+   texto puro: o rotulo da secao, o nome do item (clicavel), onde parou e a
+   barra de progresso. Nao ha mais botoes de entrada: Canais/Filmes/Series
+   estao na barra do topo e playlists/configuracoes no menu do canto
+   superior esquerdo. */
+.home {
+  --home-line: var(--nox-line-1);
+  --home-glass: var(--nox-glass-1);
+  --home-shadow: 0 18px 40px rgba(var(--nox-bg-rgb), 0.5);
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  border-radius: var(--radius);
+  border: 0;
+  box-shadow: none;
+  /* Sem barra de rolagem: a tela inicial e um painel que cabe na janela. */
+  overflow: hidden;
+  padding: 20px clamp(16px, 3vw, 40px);
+}
+
+/* A coluna: larga, mas com limite. Ela ocupa a altura toda da tela: o
+   destaque fica no meio e a linha de validade fecha a coluna no fim. */
+.home-coluna {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(12px, 2vh, 26px);
+  flex: 1;
+  min-height: 0;
+  width: min(1080px, 100%);
+  margin: 0 auto;
+}
+
+/* Validade da playlist (o que era o rodape do launcher): uma linha discreta
+   no rodape da coluna, centralizada. */
+.home-conta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: none;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.home-conta[hidden] { display: none; }
+.home-conta .foot-badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--home-line);
+  background: var(--home-glass);
+  color: var(--text);
+  font-size: 12px;
+}
+
+/* Validade da playlist na pagina Playlists (o mesmo dado da tela inicial). */
 .pl-conta {
   display: flex;
   align-items: center;
@@ -1774,6 +1833,117 @@ section.vod-detail [hidden] { display: none !important; }
   color: var(--text);
   font-size: 12px;
 }
+
+/* O DESTAQUE: sem cartao. E' o rotulo da secao + o texto do ultimo item
+   assistido (o nome abre o item). O bloco fica no meio da coluna. */
+.home-destaque {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.home-destaque:empty { display: none; }
+
+.home-destaque-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* O rotulo da secao ("Continue Assistindo", "Visto Recentemente" ou o nome
+   do grupo do provedor). */
+.home-secao-titulo {
+  flex: none;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+/* O texto do destaque: um botao SEM moldura (sem cartao, sem borda, sem
+   fundo) — e' so texto clicavel: o nome abre o item. */
+.home-destaque-acao {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  max-width: 620px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nox-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.home-destaque-acao:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 6px;
+}
+
+.home-destaque-nome {
+  font-size: clamp(30px, 4.4vw, 54px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  transition: color 0.16s ease;
+}
+.home-destaque-acao:hover .home-destaque-nome,
+.home-destaque-acao:focus-visible .home-destaque-nome { color: var(--accent); }
+
+.home-destaque-info {
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+/* A barra de progresso: a mesma da Biblioteca, so que maior. */
+.home-destaque-barra {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin-top: 2px;
+}
+.home-destaque-progresso {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--nox-line-2);
+  overflow: hidden;
+}
+.home-destaque-progresso-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: var(--nox-gradient);
+}
+.home-destaque-pct {
+  color: var(--nox-text);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Os avisos de tela vazia (sem playlist / carregando). */
+.home-secoes {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+.home-vazia-total {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 40px 24px;
+  text-align: center;
+  color: var(--muted);
+}
+.home-vazia-total strong { color: var(--nox-text); font-size: 16px; font-weight: 650; }
 
 /* ---------------- favorito na lista de canais ---------------- */
 
@@ -2202,6 +2372,16 @@ section.vod-detail [hidden] { display: none !important; }
   .vd-ep-thumb { max-width: 100%; }
 }
 
+/* ---------------- tela inicial: telas estreitas ---------------- */
+
+/* Sem cartoes, o destaque e' so texto: nas telas estreitas o nome encolhe e
+   a barra de progresso acompanha a largura da coluna. */
+@media (max-width: 720px) {
+  .home { padding-top: 16px; }
+  .home-destaque-nome { font-size: clamp(26px, 8vw, 40px); }
+  .home-destaque-acao { max-width: 100%; }
+}
+
 /* ---------------- luz ambiente no fundo ---------------- */
 
 /* UMA luz no fundo, grande e suave, como o ambiente do YouTube e da
@@ -2209,7 +2389,7 @@ section.vod-detail [hidden] { display: none !important; }
    por tras do conteudo.
 
    A camada e' UNICA e vive no `body::before`, fixa no viewport: a mesma luz
-   acompanha todas as telas (biblioteca, busca, configuracoes, playlists e
+   acompanha todas as telas (tela inicial, biblioteca, busca, configuracoes e
    palco do player) e nao reinicia a animacao ao trocar de pagina. As paginas
    nao tem mais fundo proprio — o preto e' o do `body` e a luz passa por
    baixo de todos os paineis.
@@ -2250,10 +2430,11 @@ body::before {
 
 /* ---------------- movimento reduzido ---------------- */
 
-/* O menu da barra e o cartao do catalogo usam movimento leve como
+/* O cartao da tela inicial (e o menu da barra) usam movimento leve como
    parte do feedback de foco. Quem pede menos movimento recebe o mesmo estado
    sem animacao — o anel de foco continua marcando onde o cursor esta. */
 @media (prefers-reduced-motion: reduce) {
+  .home-destaque-nome,
   .menu-item,
   .vod-fav { transition: none; }
   .vod-fav:hover { transform: none; }
