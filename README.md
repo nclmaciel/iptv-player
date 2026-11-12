@@ -274,7 +274,7 @@ minutos:
   detalhes é um painel com os cantos arredondados** (o raio vem do mesmo
   `--radius` do app, e o `overflow` corta o herói e o corpo nesses cantos) e o
   botão de voltar é um **botão redondo** (40 px de lado, raio 50%, sem
-  contorno nem fundo — só o glifo `↩`, que cresce e ganha um halo escuro no
+  contorno nem fundo — só o glifo `↩`, que ganha um **véu cinza claro** no
   hover; o anel de foco violeta
   continua marcando o foco de teclado);
 - **▶ Assista agora** (toca o título escolhido; vira **▶ Continuar · T1E2**

@@ -1373,15 +1373,11 @@ section.vod-detail[hidden] { display: none !important; }
   font-size: 18px;
   line-height: 1;
   background: none;
-  transition: transform 0.16s var(--nox-ease), opacity 0.16s var(--nox-ease);
+  transition: background 0.16s var(--nox-ease);
 }
-/* Hover: o glifo cresce e ganha um halo escuro, o que o destaca de qualquer
-   poster sem precisar de um fundo no botao. */
-.vd-hero .vd-back:hover {
-  transform: scale(1.18);
-  filter: drop-shadow(0 0 6px rgba(var(--nox-bg-rgb), 0.95));
-}
-.vd-hero .vd-back:active { transform: scale(0.94); }
+/* Hover: um veu cinza claro (o mesmo dos botoes do topo), sem mudar de
+   tamanho. */
+.vd-hero .vd-back:hover { background: rgba(255, 255, 255, 0.16); }
 /* Anel de foco de teclado (o botao nao tem contorno, mas o foco continua
    marcado). */
 .vd-hero .vd-back:focus-visible {
