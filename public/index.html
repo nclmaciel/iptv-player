@@ -13,10 +13,10 @@
 </head>
 <body>
   <div class="app">
-    <!-- Cabecalho do app, no estilo Netflix: a lupa a esquerda, a navegacao
-         em texto (o item ativo em pilula branca) e a marca no canto direito.
-         E' o cabecalho do app, nao de uma tela so — por isso mora aqui, fora
-         do #main-ui.
+    <!-- Cabecalho do app, no estilo Netflix: a lupa a esquerda e a navegacao
+         em texto (o item ativo em pilula branca). A marca fica na tela
+         inicial, no alto da coluna. E' o cabecalho do app, nao de uma tela so
+         — por isso mora aqui, fora do #main-ui.
 
          O campo de busca mora na barra, mas recolhido: so a lupa aparece ate
          o usuario pedir a busca (clique na lupa ou atalho "/"). Assim a barra
@@ -80,20 +80,19 @@
           </div>
         </nav>
       </div>
-
-      <div class="topbar-end">
-        <div class="brand">
-          <img class="brand-logo" src="/img/nox.png" alt="nox" />
-        </div>
-      </div>
     </header>
 
     <!-- A tela inicial NAO tem cartoes: ela mostra o DESTAQUE (o ultimo
          filme/serie assistido) em texto puro — o rotulo da secao, o nome do
-         item (clicavel), onde parou e a barra de progresso. A validade da
-         playlist fica no rodape da coluna. -->
+         item (clicavel), onde parou e a barra de progresso. A logo "nox" abre
+         a coluna (ela saiu do canto da barra do topo) e a validade da playlist
+         fica no rodape da coluna. -->
     <main class="home" id="home" aria-label="Tela inicial">
       <div class="home-coluna" id="home-coluna">
+        <!-- A marca: o lockup "nox" com a lua dentro do "o". -->
+        <div class="home-marca">
+          <img class="brand-logo" src="/img/nox.png" alt="nox" />
+        </div>
         <!-- O destaque: o rotulo + o texto do ultimo item. Montado pelo app.js. -->
         <div class="home-destaque" id="home-destaque"></div>
         <!-- Os avisos de tela vazia (sem playlist / carregando). -->

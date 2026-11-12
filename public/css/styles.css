@@ -66,10 +66,10 @@ p { margin: 0; }
 /* ---------------- topbar ---------------- */
 
 /* O cabecalho do app, no estilo Netflix: fundo escuro (o do app), a lupa a
-   esquerda, a navegacao em texto simples (o item ativo em pilula branca) e a
-   marca no canto direito. A barra e' o cabecalho de todas as telas — dentro do
-   flex column do .app ela tem a altura do proprio conteudo e nunca encolhe
-   para caber no que sobrou. */
+   esquerda e a navegacao em texto simples (o item ativo em pilula branca). A
+   marca fica na tela inicial, no alto da coluna. A barra e' o cabecalho de
+   todas as telas — dentro do flex column do .app ela tem a altura do proprio
+   conteudo e nunca encolhe para caber no que sobrou. */
 .topbar {
   display: flex;
   align-items: center;
@@ -90,11 +90,11 @@ p { margin: 0; }
 /* Topo enxuto usado nas paginas (biblioteca, configuracoes, playlists e
    busca): sem fundo, sem contorno e sem sombra — a barra flutua direto sobre
    o fundo da pagina. Tres colunas iguais: a lupa + navegacao fica no meio,
-   exatamente centralizada, e a marca no canto direito.
+   exatamente centralizada.
 
    O recuo lateral e' o mesmo em TODAS as telas (o mesmo clamp do padding do
-   catalogo da tela inicial): e' o que segura o botao de menu e a marca no
-   mesmo lugar — sem eles pularem quando o app muda de pagina — e mantem as
+   catalogo da tela inicial): e' o que segura o botao de menu no mesmo lugar —
+   sem ele pular quando o app muda de pagina — e mantem as
    margens iguais dos dois lados. */
 .topbar.compact {
   background: none;
@@ -225,21 +225,6 @@ p { margin: 0; }
   transition: background 0.15s ease, color 0.15s ease 0.15s;
 }
 
-.topbar-end {
-  grid-column: 3;
-  justify-self: end;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-}
-.topbar.compact .brand { padding-bottom: 0; }
-
-/* ---------------- menu do app (canto superior esquerdo) ---------------- */
-
-/* A primeira coluna da barra (as outras duas sao a navegacao centralizada e a
-   marca no canto direito). O menu e relativo para a painel abrir ancorado
-   nele. */
 .topbar-start {
   grid-column: 1;
   justify-self: start;
@@ -1790,6 +1775,20 @@ section.vod-detail [hidden] { display: none !important; }
   min-height: 0;
   width: min(1080px, 100%);
   margin: 0 auto;
+}
+
+/* A marca na tela inicial: o lockup "nox" grande, centralizado no alto da
+   coluna. Ela saiu do canto da barra do topo (a barra ficou so com o menu e a
+   navegacao) e passou a abrir a tela inicial. */
+.home-marca {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex: none;
+}
+.home-marca .brand-logo {
+  width: auto;
+  height: clamp(38px, 6vh, 58px);
 }
 
 /* Validade da playlist (o que era o rodape do launcher): uma linha discreta

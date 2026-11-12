@@ -48,8 +48,8 @@ playlist** → cole a URL nova → **Usar**.
    **barra do topo do app** no lugar (ela é o cabeçalho de todas as telas, no
    **estilo Netflix**: o **menu** no **canto superior esquerdo**, a **lupa**, a
    **navegação em texto** — **Início**, **Canais**, **Filmes**, **Séries** —
-   **centralizada**, com o item ativo em **pílula branca** (texto escuro) e a
-   marca no canto direito).
+   **centralizada**, com o item ativo em **pílula branca** (texto escuro)).
+   No alto da tela inicial fica a **logo “nox”**.
    Abaixo dela vem o **destaque**: o **último filme/série assistido** (o mais
    recente do histórico) em **texto puro** — a tela inicial **não tem
    cartões**. Ela mostra o **rótulo da seção** (**Continue Assistindo**,
@@ -852,12 +852,14 @@ profundo embaixo-direita (`#4A18EE`), passando por `#7D3EF2` e `#5C2CEE`. O
 nome **inteiro é branco suave** (`#F5F3FA`).
 
 **Composição:** a lua não substitui o "o" — o "o" continua inteiro, e a lua
-aparece no buraco da letra. A imagem mede **18px** de altura na barra do topo
-e escala sozinha (`width: auto`).
+aparece no buraco da letra. A imagem fica **centralizada no alto da tela
+inicial**, com altura de `clamp(38px, 6vh, 58px)`, e escala sozinha
+(`width: auto`). A **barra do topo não tem mais a marca**: ela ficou só com o
+menu e a navegação.
 
-A **tela inicial não tem mais marca própria**: o lockup grande (com a lua atrás
-do nome) era do launcher, que virou catálogo de coluna — quem carrega a marca
-agora é só a barra do topo.
+A **tela inicial carrega a marca**: a logo “nox” abre a coluna, acima do
+destaque. A barra do topo é o cabeçalho de todas as telas e não repete o
+lockup.
 
 O **símbolo do app** (`public/img/logo.svg`) é a **mesma lua crescente** do
 lockup, no mesmo gradiente — sem o triângulo de play antigo. O favicon
@@ -927,13 +929,13 @@ série.
 ## Notas técnicas
 
 - **A barra do topo é uma grade de três colunas** (`1fr auto 1fr`): a lupa +
-  navegação fica na coluna do meio, **exatamente centralizada** na barra, e a
-  marca fica no canto direito.
-- **O menu e a marca não se movem entre telas**: o recuo lateral da barra é
-  **o mesmo em todas elas** (`clamp(16px, 3vw, 40px)` dos dois lados — o mesmo
-  recuo do catálogo da tela inicial), então o botão de menu e a marca ficam
-  parados quando o app muda de página, com margens iguais à esquerda e à
-  direita. Os itens da navegação são **só texto** (14,5 px,
+  navegação fica na coluna do meio, **exatamente centralizada** na barra. A
+  terceira coluna fica vazia (a marca está na tela inicial).
+- **O menu não se move entre telas**: o recuo lateral da barra é **o mesmo em
+  todas elas** (`clamp(16px, 3vw, 40px)` dos dois lados — o mesmo recuo do
+  catálogo da tela inicial), então o botão de menu fica parado quando o app
+  muda de página, com margens iguais à esquerda e à direita. Os itens da
+  navegação são **só texto** (14,5 px,
   peso 600); o item da seção em cena vira a **pílula branca** (fundo `#fff`,
   texto `#0b0b12`) e os demais ganham só um véu branco no hover.
 - **A pílula do item ativo rola**: ela é um elemento solto (`#nav-pilula`,
@@ -962,10 +964,9 @@ série.
   (`medirBarraBusca()`) e escreve duas variáveis no `.topbar-center`:
   `--busca-recuo` (quanto a lupa recua) e `--busca-largura` (a largura final
   do campo). O recuo é o **menor dos espaços livres** — o da esquerda (até o
-  botão de menu) e o da direita (até a marca) —, limitado a 120 px: assim a
-  barra cresce **proporcionalmente** em qualquer largura, sem nunca invadir
-  o menu ou a marca. A barra também é remedida quando a janela muda de
-  tamanho.
+  botão de menu) e o da direita (até o recuo da barra) —, limitado a 120 px:
+  assim a barra cresce **proporcionalmente** em qualquer largura, sem nunca
+  invadir o menu. A barra também é remedida quando a janela muda de tamanho.
 - **A tela inicial não rola e não tem cartões**: ela é um painel que cabe na
   janela (`overflow: hidden` na própria tela; a janela do navegador nunca
   cresce) e o conteúdo é **um só item** — o **destaque** (o último

@@ -219,14 +219,10 @@
    Primitivas de marca
    ===================================================================== */
 
-/* Lockup: a arte oficial "nox", com a lua dentro do "o". Usado na barra do
-   topo. A imagem e' a propria arte enviada, recortada — assim a fonte, o
-   desenho e o gradiente da lua ficam identicos ao original. */
-.brand {
-  display: inline-flex;
-  align-items: center;
-}
-
+/* Lockup: a arte oficial "nox", com a lua dentro do "o". Usado na tela
+   inicial (a barra do topo ficou so com o menu e a navegacao). A imagem e' a
+   propria arte enviada, recortada — assim a fonte, o desenho e o gradiente da
+   lua ficam identicos ao original. */
 .brand-logo {
   display: block;
   width: auto;
