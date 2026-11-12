@@ -1753,14 +1753,13 @@ section.vod-detail [hidden] { display: none !important; }
    bolinha a esquerda do logo ocupava espaco e poluia a leitura da lista. A
    biblioteca continua identificada pelo texto (categoria + badge). */
 
-/* ---------------- tela inicial (marca + faixas) ---------------- */
+/* ---------------- tela inicial (faixas) ---------------- */
 
 .home[hidden] { display: none !important; }
 
-/* A tela inicial e um painel: a marca abre a coluna, as faixas horizontais
-   listam o que da para assistir e a validade fecha o rodape. Canais/Filmes/
-   Series estao na barra do topo e playlists/configuracoes no menu do canto
-   superior esquerdo. */
+/* A tela inicial e um painel: as faixas horizontais listam o que da para
+   assistir e a validade fecha o rodape. Canais/Filmes/Series estao na barra
+   do topo e playlists/configuracoes no menu do canto superior esquerdo. */
 .home {
   --home-line: var(--nox-line-1);
   --home-glass: var(--nox-glass-1);
@@ -1773,22 +1772,21 @@ section.vod-detail [hidden] { display: none !important; }
   border-radius: var(--radius);
   border: 0;
   box-shadow: none;
-  /* As faixas rolam na vertical quando nao cabem na janela (a rolagem
-     horizontal e' de cada faixa, nao da tela). */
-  overflow-y: auto;
-  overflow-x: hidden;
+  /* A tela inicial NAO rola: e' um painel que cabe na janela. A rolagem e'
+     de cada faixa, na horizontal (dentro do trilho). */
+  overflow: hidden;
   padding: 20px clamp(16px, 3vw, 40px);
 }
 
-/* A coluna: larga, mas com limite. Ela ocupa a altura toda da tela: a marca
-   fica no alto, as faixas no meio e a linha de validade fecha a coluna. */
+/* A coluna: larga, mas com limite. Ela ocupa a altura toda da tela: as
+   faixas ficam no meio e a linha de validade fecha a coluna. */
 .home-coluna {
   display: flex;
   flex-direction: column;
   gap: clamp(12px, 2vh, 26px);
-  /* A coluna cresce com o conteudo (as faixas): e' ela que rola dentro da
-     tela inicial, sem esticar a janela do navegador. */
-  flex: 1 0 auto;
+  /* A coluna ocupa o que sobra da tela (sem crescer): as faixas se
+     ajustam a ela, e nao a elas. */
+  flex: 1 1 auto;
   min-height: 0;
   width: min(1080px, 100%);
   margin: 0 auto;
@@ -1799,16 +1797,21 @@ section.vod-detail [hidden] { display: none !important; }
 .home-faixas {
   display: flex;
   flex-direction: column;
-  gap: clamp(18px, 3vh, 30px);
-  flex: 0 0 auto;
+  gap: clamp(12px, 2.2vh, 26px);
+  flex: 1 1 auto;
+  min-height: 0;
   min-width: 0;
 }
 
 .home-faixa {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
+  /* Cada faixa ocupa a fatia que sobra: as tres cabem na janela sem a tela
+     inicial rolar. */
+  flex: 0 1 auto;
+  min-height: 0;
 }
 
 .home-faixa-titulo {
@@ -1820,12 +1823,16 @@ section.vod-detail [hidden] { display: none !important; }
 }
 
 /* O trilho: cartoes com largura fixa (o poster e' 2:3), entao a faixa cresce
-   para a direita conforme os itens chegam. */
+   para a direita conforme os itens chegam. A largura do cartao vem do JS
+   (`--home-cartao`): ela encolhe conforme o numero de faixas, para as tres
+   caberem na altura da janela sem rolagem. */
 .home-faixa-trilho {
   padding-bottom: 8px;
 }
-.home-faixa-trilho .vod-card {
-  flex: 0 0 150px;
+/* O seletor junta as duas classes para vencer a largura fixa do catalogo
+   (`.vod-grid .vod-card`). */
+.home-faixa-trilho.vod-grid .vod-card {
+  flex: 0 0 var(--home-cartao, 150px);
   min-width: 0;
   scroll-snap-align: start;
 }

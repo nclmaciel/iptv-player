@@ -1148,6 +1148,9 @@ window.addEventListener('resize', () => {
   // A barra de busca tambem e' medida em pixels: ela precisa se reajustar
   // quando a janela muda de tamanho.
   if (els.topbar.classList.contains('buscando')) medirBarraBusca();
+  // Os cartoes das faixas da tela inicial encolhem com a altura da janela
+  // (para as faixas caberem sem rolagem).
+  ajustarTamanhoFaixasHome();
 });
 
 /**
@@ -1788,6 +1791,33 @@ function faixaHome(titulo, itens) {
   return secao;
 }
 
+/**
+ * O tamanho do cartao das faixas.
+ *
+ * A tela inicial NAO rola: as faixas precisam caber na altura da janela.
+ * Com poucas faixas o cartao pode ser grande; com as tres (o caso comum)
+ * ele encolhe para caber no que sobra — o poster e' 2:3, entao a altura da
+ * faixa define a largura do cartao.
+ *
+ * @param {number} quantas quantas faixas vao aparecer
+ * @returns {string} a largura do cartao (em pixels)
+ */
+function tamanhoCartaoHome(quantas) {
+  // O espaco que as faixas tem na tela (a coluna ja reservou o espaco do
+  // rodape com a validade e do aviso). A altura do container nao depende do
+  // tamanho dos cartoes: e' o que sobra da tela, entao o calculo nao se
+  // realimenta.
+  const altura = (els.home && els.home.clientHeight) || window.innerHeight;
+  const disponivel = els.homeFaixas.clientHeight || Math.max(240, altura - 140);
+  const entre = Number.parseFloat(getComputedStyle(els.homeFaixas).rowGap) || 0;
+  // Cada faixa gasta o titulo, o espacamento ate o trilho e o espacamento
+  // entre uma faixa e a outra; o que sobra e' a altura do cartao.
+  const porFaixa = disponivel / Math.max(1, quantas);
+  const alturaCartao = porFaixa - 29 - entre;
+  const largura = Math.round(Math.min(150, Math.max(72, (alturaCartao * 2) / 3)));
+  return `${largura}px`;
+}
+
 /** Desenha as faixas da tela inicial (com o que ja esta em cache). */
 function renderFaixasHome() {
   if (!els.homeFaixas) return;
@@ -1805,6 +1835,9 @@ function renderFaixasHome() {
     fragment.appendChild(faixaHome('Últimos adicionados', homeFaixas.recentes));
   }
   els.homeFaixas.replaceChildren(fragment);
+  // O cartao encolhe conforme o numero de faixas: assim elas cabem na
+  // janela e a tela inicial nao precisa rolar.
+  ajustarTamanhoFaixasHome();
   // As capas das series vem do provedor (o logo da playlist repete cartazes
   // errados entre series diferentes).
   applySeriesCovers(els.homeFaixas);
@@ -1814,6 +1847,19 @@ function renderFaixasHome() {
 function refrescarFaixasHome() {
   if (!els.home || els.home.hidden) return;
   renderFaixasHome();
+}
+
+/**
+ * Ajusta o tamanho do cartao das faixas sem redesenhar elas.
+ *
+ * Usado quando a janela muda de tamanho: o cartao encolhe (ou cresce) para as
+ * faixas continuarem cabendo na tela inicial, que nao rola.
+ */
+function ajustarTamanhoFaixasHome() {
+  if (!els.homeFaixas || !els.home || els.home.hidden) return;
+  const quantas = els.homeFaixas.children.length;
+  if (!quantas) return;
+  els.homeFaixas.style.setProperty('--home-cartao', tamanhoCartaoHome(quantas));
 }
 
 /**
@@ -1901,6 +1947,9 @@ function renderAccountInfo() {
     alvo.replaceChildren();
     alvo.hidden = !(accountInfo && accountInfo.ok);
   }
+  // A linha de validade ocupa o rodape da coluna: os cartoes das faixas
+  // encolhem para ela caber (a tela inicial nao rola).
+  ajustarTamanhoFaixasHome();
   if (!accountInfo || !accountInfo.ok) return;
 
   const badge = document.createElement('span');
@@ -5394,4 +5443,5 @@ window.iptv = {
   channelSortOrder,
   // Tela inicial (o catalogo de coluna).
   renderHome,
+  ajustarTamanhoFaixasHome,
 };

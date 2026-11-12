@@ -65,6 +65,8 @@ playlist** → cole a URL nova → **Usar**.
    playlist, centralizada** (o app pergunta ao provedor — `user_info` do
    Xtream — e some com a linha quando não há dados); a página **Playlists**
    mostra o mesmo dado abaixo do título.
+   A tela inicial **não rola**: ela cabe na janela, e são os cartões que
+   encolhem para as três faixas caberem.
    Para ver as faixas a tela precisa da playlist: a URL guardada no navegador
    é carregada automaticamente (o servidor já a tem em cache).
    Sem playlist carregada o aviso aponta o menu.
@@ -975,10 +977,16 @@ série.
   (*Continue assistindo*, *Recomendados*, *Últimos adicionados*) e o rodapé
   fecha com a **validade da playlist** (a marca “nox” fica na barra do topo,
   no canto direito, e não se repete aqui). A coluna é `width: min(1080px, 100%)`
-  centralizada; ela cresce com o conteúdo e a **tela inicial rola na vertical**
-  (`overflow-y: auto` — a janela do navegador nunca cresce), enquanto **cada
-  faixa desliza na horizontal** (o mesmo trilho `.vod-grid` da página de busca,
-  com cartões de largura fixa).
+  centralizada e a **tela inicial não rola** (`overflow: hidden`): ela é um
+  painel que cabe na janela. Quem desliza é **cada faixa, na horizontal** (o
+  mesmo trilho `.vod-grid` da página de busca).
+- **Os cartões encolhem para as faixas caberem**: como a tela inicial não
+  rola, o JS mede o espaço que sobra para as faixas (após o título de cada uma,
+  o espaçamento entre elas e a linha de validade) e escreve a largura do
+  cartão na variável `--home-cartao` (o poster é 2:3, então a altura da faixa
+  define a largura). Com poucas faixas o cartão pode chegar a 150 px; com as
+  três, ele encolhe até caber. O cálculo é refeito quando a janela muda de
+  tamanho e quando a linha de validade aparece.
 - **Os “Recomendados” saem do histórico**: o app pega os títulos com progresso
   (o “Continue assistindo”), pergunta ao servidor a **categoria** de cada um e
   monta a faixa com o conteúdo dessas categorias (até 4 categorias, 16
