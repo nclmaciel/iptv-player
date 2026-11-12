@@ -1294,6 +1294,12 @@ video {
   line-height: 1;
   cursor: pointer;
   opacity: 0;
+  /* A estrela cresce por `transform: scale()` (veja o :hover abaixo). Manter a
+     estrela na propria camada de composicao desde o repouso e' o que impede o
+     navegador de arredondar a posicao do desenho a cada tamanho novo: sem
+     isso, em algumas capas (~1 px, dependendo da posicao fracionaria) a
+     estrela "escorregava" para o lado enquanto aumentava. */
+  will-change: transform;
   transition: opacity 0.15s ease, color 0.15s ease, transform 0.15s ease;
 }
 /* Quem ja e favorito (ou esta com o mouse/teclado em cima) mostra a estrela
