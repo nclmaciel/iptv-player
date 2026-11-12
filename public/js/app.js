@@ -4390,24 +4390,20 @@ function renderVodDetail() {
   const plot = (dados && dados.plot) || '';
   els.vdPlot.textContent = plot || 'Sinopse indisponível para este título.';
 
-  // Elenco em pils com a direcao no fim (o provedor traz nomes separados por
-  // virgula).
+  // Elenco em texto corrido: nomes separados por virgula, com "e" antes do
+  // ultimo, e a direcao no fim da mesma linha (o provedor traz os nomes
+  // separados por virgula).
   els.vdCast.textContent = '';
   if (dados && dados.elenco && dados.elenco.length) {
     const label = document.createElement('span');
     label.className = 'vd-cast-label';
     label.textContent = 'Elenco: ';
-    els.vdCast.appendChild(label);
-    const pill = (texto) => {
-      const span = document.createElement('span');
-      span.className = 'cast-pill';
-      span.textContent = texto;
-      return span;
-    };
-    for (const nome of dados.elenco.slice(0, 12)) els.vdCast.appendChild(pill(nome));
-    const resto = dados.elenco.length - 12;
-    if (resto > 0) els.vdCast.appendChild(pill(`+${resto}`));
-    if (dados.diretor) els.vdCast.appendChild(pill(`Direção: ${dados.diretor}`));
+    const nomes = dados.elenco;
+    const lista = nomes.length > 1
+      ? `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`
+      : nomes[0];
+    const texto = dados.diretor ? `${lista} Direção: ${dados.diretor}` : lista;
+    els.vdCast.append(label, document.createTextNode(texto));
   }
 
   const ehFav = state.favorites.has(detalhe.id);

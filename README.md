@@ -269,7 +269,8 @@ minutos:
   texto fica **sobre** a imagem — **título** primeiro e, logo abaixo, a linha
   de **tipo** (filme/série) com **duração** e **classificação**, a **nota em
   estrelas** (a nota do provedor, 0-10, preenche até 5 estrelas pela metade) e
-  o **elenco** (nomes soltos, sem pílula). O degradê escurece a esquerda e a
+  o **elenco** em texto corrido — nomes separados por vírgula, com **"e" antes
+  do último**, e a **direção** no fim da mesma linha. O degradê escurece a esquerda e a
   base, para o texto ficar legível sobre qualquer imagem. A **página de
   detalhes é um painel com os cantos arredondados** (o raio vem do mesmo
   `--radius` do app, e o `overflow` corta o herói e o corpo nesses cantos) e o

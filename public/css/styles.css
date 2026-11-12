@@ -1462,13 +1462,6 @@ section.vod-detail[hidden] { display: none !important; }
 
 .vd-cast-label { color: var(--nox-muted); }
 
-.cast-pill {
-  display: inline-block;
-  margin: 0 10px 4px 0;
-  font-size: 12.5px;
-  color: var(--text);
-}
-
 .vd-actions {
   display: flex;
   align-items: center;
