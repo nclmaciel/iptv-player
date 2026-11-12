@@ -1350,6 +1350,8 @@ function watchVodColumns() {
   syncVodColumns(els.catalog, VOD_MIN_CARD);
   // A pagina de pesquisa nao usa colunas: os resultados ficam em uma FAIXA
   // horizontal (uma linha so, com barra de deslizamento).
+  // A previa dos canais, ao contrario, se ajusta a largura da janela.
+  reajustarPrevia();
 }
 
 function startVodColumnWatcher() {
@@ -1363,6 +1365,9 @@ function startVodColumnWatcher() {
   observer.observe(els.catalog);
   observer.observe(els.vodMovies);
   observer.observe(els.vodSeries);
+  // A faixa dos canais da previa tambem muda de largura (ela e' a que se
+  // ajusta a quantidade de cartoes).
+  observer.observe(els.vodChannels);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1902,9 +1907,69 @@ const BUSCA_LIMITE = 500;
  * Quantos itens cada tipo mostra quando o campo de busca esta vazio.
  *
  * Sem termo nao ha busca: a pagina mostra so um pedaco do catalogo (uma
- * previa) — 9 canais, 10 filmes e 10 series, como era antes.
+ * previa) — ate 9 canais, 10 filmes e 10 series. Os canais sao os unicos que
+ * se ajustam a largura (ver `canaisDaPrevia`): o logo fica do lado esquerdo,
+ * entao o cartao precisa de largura para o nome caber — a quantidade que cabe
+ * na linha depende da janela (e o app redesenha a faixa quando ela muda).
  */
 const BUSCA_PREVIA = { channels: 9, movies: 10, series: 10 };
+/** Largura de um cartao de canal da previa (o nome em duas linhas). */
+const PREVIA_CANAL_LARGURA = 190;
+/** Espaco entre os cartoes da faixa de canais (o mesmo do CSS). */
+const PREVIA_CANAL_GAP = 10;
+
+/**
+ * Quantos canais a previa mostra (campo de busca vazio).
+ *
+ * A faixa dos canais nao pode ter barra de deslizamento: os cartoes tem que
+ * caber na linha inteira. Como o logo fica do lado esquerdo, cada cartao
+ * precisa de ~190 px para o nome caber em duas linhas — entao a quantidade
+ * depende da largura da janela (no maximo, os 9 da previa).
+ *
+ * @returns {number} quantidade de canais que cabem
+ */
+function canaisDaPrevia() {
+  const largura = els.vodChannels.clientWidth || (window.innerWidth - 90);
+  const cabem = Math.floor((largura + PREVIA_CANAL_GAP) / (PREVIA_CANAL_LARGURA + PREVIA_CANAL_GAP));
+  return Math.max(1, Math.min(BUSCA_PREVIA.channels, cabem));
+}
+
+/**
+ * Desenha a previa dos canais: so os cartoes que cabem na linha.
+ *
+ * A faixa enche a linha toda e nunca ganha barra: entao a quantidade de
+ * cartoes depende da largura da janela. Os canais ja carregados ficam
+ * guardados (`buscaEstado.channels.itens`) — se a janela crescer, a faixa
+ * e' redesenhada com mais cartoes, sem pedir de novo ao servidor.
+ */
+function renderPreviaCanais() {
+  const st = buscaEstado.channels;
+  const itens = st.itens || [];
+  // O `--n` e' a quantidade de cartoes desenhados: a linha divide a largura
+  // em partes iguais (sem sobra no fim).
+  const n = Math.min(canaisDaPrevia(), itens.length);
+  st.exibir = n;
+  els.vodChannels.style.setProperty('--n', n);
+  renderSearchChannels(itens.slice(0, n), false);
+}
+
+/**
+ * Redesenha a previa dos canais quando a janela muda de tamanho.
+ *
+ * A faixa enche a linha toda e nunca ganha barra: entao a quantidade de
+ * cartoes depende da largura. Os canais ja carregados sao reaproveitados
+ * (nenhuma requisicao nova).
+ */
+function reajustarPrevia() {
+  if (els.searchPage.hidden) return;
+  const st = buscaEstado.channels;
+  if (!st.previa || !st.itens || !st.itens.length) return;
+  const n = Math.min(canaisDaPrevia(), st.itens.length);
+  // A quantidade nao mudou: os cartoes ja se ajustam sozinhos (eles dividem
+  // a largura em partes iguais), entao nao ha nada para redesenhar.
+  if (n === st.exibir) return;
+  renderPreviaCanais();
+}
 
 /**
  * Titulo "limpo" de um item de VOD.
@@ -2034,9 +2099,9 @@ let buscaVodTerm = '';
  * filme/serie aparece varias vezes na playlist).
  */
 const buscaEstado = {
-  channels: { offset: 0, total: 0, done: false, loading: false, previa: false, vistos: new Set() },
-  movies: { offset: 0, total: 0, done: false, loading: false, previa: false, vistos: new Set() },
-  series: { offset: 0, total: 0, done: false, loading: false, previa: false, vistos: new Set() },
+  channels: { offset: 0, total: 0, done: false, loading: false, previa: false, limite: 0, itens: null, exibir: 0, vistos: new Set() },
+  movies: { offset: 0, total: 0, done: false, loading: false, previa: false, limite: 0, itens: null, exibir: 0, vistos: new Set() },
+  series: { offset: 0, total: 0, done: false, loading: false, previa: false, limite: 0, itens: null, exibir: 0, vistos: new Set() },
 };
 
 /** Os tipos da busca: a chave do estado e o tipo que a API espera. */
@@ -2196,7 +2261,7 @@ async function carregarBusca(chave, tipo, generation) {
         type: tipo,
         q: buscaVodTerm,
         offset: st.offset,
-        limit: st.previa ? BUSCA_PREVIA[chave] : BUSCA_LIMITE,
+        limit: st.limite || BUSCA_LIMITE,
         safe: adultBlockOn(),
       });
       // Uma resposta antiga (busca anterior, mais lenta) nao pode pintar a tela.
@@ -2204,10 +2269,21 @@ async function carregarBusca(chave, tipo, generation) {
       const items = data.items || [];
       st.total = Number(data.total) || 0;
       st.offset += items.length;
+      // A previa guarda os canais recebidos: quando a janela muda de tamanho,
+      // a faixa e' redesenhada com a quantidade que cabe (sem pedir de novo).
+      if (st.previa && chave === 'channels') {
+        st.itens = (st.itens || []).concat(items);
+      }
 
       // Desenha a pagina recebida.
       if (chave === 'channels') {
-        renderSearchChannels(items, true);
+        if (st.previa) {
+          // A previa mostra so os canais que cabem na linha (a quantidade
+          // depende da largura da janela).
+          renderPreviaCanais();
+        } else {
+          renderSearchChannels(items, true);
+        }
       } else if (chave === 'movies') {
         renderVodCards(els.vodMovies, items, false, st.vistos, true);
       } else {
@@ -2280,17 +2356,26 @@ async function runVodSearch(query) {
     st.done = false;
     st.loading = false;
     st.previa = previa;
+    // A previa pede o maximo de itens de cada tipo: os canais sao exibidos
+    // conforme a largura da janela (ver `renderPreviaCanais`), entao eles
+    // precisam estar todos carregados para a linha poder crescer.
+    st.limite = previa ? BUSCA_PREVIA[chave] : BUSCA_LIMITE;
+    st.itens = null;
+    st.exibir = 0;
     st.vistos.clear();
   }
   els.vodChannels.innerHTML = '';
   els.vodMovies.innerHTML = '';
   els.vodSeries.innerHTML = '';
-  // Sem termo a pagina mostra a previa (9 canais, 10 filmes e 10 series): as
-  // faixas dividem a largura da linha e NAO tem barra de deslizamento. Com
-  // termo, os cartoes tem largura fixa e a faixa cresce (com a barra).
+  // Sem termo a pagina mostra a previa: as faixas dividem a largura da linha
+  // e NAO tem barra de deslizamento. Com termo, os cartoes tem largura fixa
+  // e a faixa cresce (com a barra).
   els.vodChannels.classList.toggle('previa', previa);
   els.vodMovies.classList.toggle('previa', previa);
   els.vodSeries.classList.toggle('previa', previa);
+  // A faixa dos canais usa a quantidade para dividir a linha em partes iguais
+  // (o valor definitivo vem quando os canais chegam — `renderPreviaCanais`).
+  els.vodChannels.style.setProperty('--n', BUSCA_PREVIA.channels);
 
   try {
     await Promise.all(TIPOS_BUSCA.map(([chave, tipo]) => carregarBusca(chave, tipo, generation)));

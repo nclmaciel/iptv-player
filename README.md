@@ -222,9 +222,13 @@ só aparece quando tem resultado; sem nenhum, a página diz "Nenhum resultado
 encontrado".
 
 - **Campo vazio**: sem termo não há busca — a página mostra a **prévia** do
-  catálogo: **9 canais**, **10 filmes** e **10 séries**, **uma faixa só para
+  catálogo: **até 9 canais**, **10 filmes** e **10 séries**, **uma faixa só para
   cada tipo e sem barra de deslizamento** (os cartões dividem a largura da
-  linha; no canal o logo sobe para cima, para o nome caber inteiro).
+  linha). A faixa dos **canais se ajusta à janela**: como o logo fica do lado
+  esquerdo, o cartão precisa de ~190 px para o nome caber em duas linhas —
+  então o app calcula quantos cabem (9 em 1920 px, 5 em 1100 px, 3 em 700 px)
+  e a linha se refaz quando a janela muda de tamanho (sem pedir nada ao
+  servidor).
 - **Com termo**: a página mostra **todos os resultados** que o servidor
   encontra. Os cartões têm largura fixa (210 px nos canais, 150 px nas capas) e
   a faixa cresce para a direita — com a **barra de deslizamento horizontal**.
@@ -1037,9 +1041,13 @@ série.
   Séries) são **faixas horizontais** — `display: flex` sem quebra e
   `overflow-x: auto`. Com termo, cada cartão tem largura fixa (canais 210 px,
   filmes/séries 150 px) e a faixa cresce para a direita (é o que dá a barra de
-  deslizamento). Sem termo (a prévia: 9/10/10), os cartões **dividem a largura
-  da linha** (`flex: 0 1 calc((100% - gaps) / N)`) — assim a faixa cabe
-  inteira e **não tem barra**. As grades do catálogo seguem o cálculo de
+  deslizamento). Sem termo (a prévia: até 9 canais, 10 filmes e 10 séries), os
+  cartões **dividem a largura da linha** (`flex: 0 1 calc((100% - gaps) / N)`)
+  — assim a faixa cabe inteira e **não tem barra**. A faixa dos canais é a
+  única que se adapta à largura da janela: o app calcula quantos cartões de
+  ~190 px cabem e publica isso em `--n` (o CSS divide a linha por esse
+  número); quando a janela muda, a faixa é redesenhada com os canais já
+  carregados. As grades do catálogo seguem o cálculo de
   `--vod-cols` (o `app.js` publica a contagem de colunas conforme a largura).
 - Os pedidos do `mpegts.js`/`hls.js` não aparecem na aba do DevTools como
   recursos "completos" enquanto o stream estiver vivo — Resource Timing só
