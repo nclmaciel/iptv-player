@@ -1460,10 +1460,12 @@ section.vod-detail[hidden] { display: none !important; }
 }
 
 .vd-actions .vd-watch { border-radius: 999px; padding: 11px 28px; font-size: 14.5px; font-weight: 700; }
-/* Trailer e favoritar: sem contorno e com o mesmo veu cinza claro do hover do
- * botao de voltar. */
-.vd-actions .vd-trailer { border: 0; border-radius: 999px; padding: 10px 20px; font-size: 13.5px; background: rgba(255, 255, 255, 0.16); }
-.vd-actions .vd-fav { border: 0; border-radius: 999px; width: 42px; height: 42px; font-size: 19px; background: rgba(255, 255, 255, 0.16); color: var(--text); }
+/* Trailer e favoritar: sem contorno. O fundo escuro e o de sempre; no hover
+ * entra o mesmo veu cinza claro do botao de voltar. */
+.vd-actions .vd-trailer { border: 0; border-radius: 999px; padding: 10px 20px; font-size: 13.5px; background: var(--nox-surface-2); transition: background 0.16s var(--nox-ease); }
+.vd-actions .vd-fav { border: 0; border-radius: 999px; width: 42px; height: 42px; font-size: 19px; background: var(--nox-surface-2); color: var(--text); transition: background 0.16s var(--nox-ease); }
+.vd-actions .vd-trailer:hover,
+.vd-actions .vd-fav:hover { background: rgba(255, 255, 255, 0.16); }
 .vd-actions .vd-fav[aria-pressed="true"] { color: var(--nox-rating); }
 /* A estrela e um icone (nao o glifo de texto): vazada quando o titulo nao e
  * favorito, preenchida quando e. */
