@@ -13,8 +13,9 @@
   </defs>
   <!-- Simbolo do app: a mesma lua crescente do lockup (disco maior menos um
        disco deslocado para o alto-direita), sem o triangulo de play antigo.
-       O viewBox quadrado deixa ~5% de respiro em volta da tinta. -->
+       O arco interno e' o curto (lua enxuta). O viewBox quadrado deixa ~5% de
+       respiro em volta da tinta. -->
   <path
-    d="M533.7 225.6A317 317 0 1 0 862.7 614.4A260 260 0 1 1 533.7 225.6Z"
+    d="M533.7 225.6A317 317 0 1 0 862.7 614.4A260 260 0 0 1 533.7 225.6Z"
     fill="url(#noxMoon)" />
 </svg>

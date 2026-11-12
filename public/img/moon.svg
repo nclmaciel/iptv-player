@@ -12,10 +12,11 @@
     </linearGradient>
   </defs>
   <!-- Lua cheia menos um disco deslocado para o alto-direita: sobra o
-       crescente grosso, aberto para a direita, com as duas pontas em
+       crescente fino, aberto para a direita, com as duas pontas em
        (533.7, 225.6) e (862.7, 614.4) — as interseccoes dos dois discos
-       medidos na arte. -->
+       medidos na arte. O arco interno e' o curto: e' ele que deixa a lua
+       enxuta, como na arte. -->
   <path
-    d="M533.7 225.6A317 317 0 1 0 862.7 614.4A260 260 0 1 1 533.7 225.6Z"
+    d="M533.7 225.6A317 317 0 1 0 862.7 614.4A260 260 0 0 1 533.7 225.6Z"
     fill="url(#noxMoon)" />
 </svg>

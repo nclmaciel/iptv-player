@@ -826,7 +826,8 @@ fundo e no contorno, nunca nas letras.
 A **marca visível no app** é o lockup **lua crescente + "NOXPlayer"**. A arte
 oficial foi reconstruída a partir do PNG da marca: a lua é o disco maior menos
 um disco deslocado para o alto-direita, com as pontas em (533,7; 225,6) e
-(862,7; 614,4) — um crescente grosso, aberto para a direita. O gradiente foi
+(862,7; 614,4) — um crescente fino, aberto para a direita. O arco interno é o
+curto: é ele que deixa a lua enxuta, como na arte. O gradiente foi
 amostrado da arte e vai do violeta claro no alto-esquerda (`#A452F4`) ao violeta
 profundo embaixo-direita (`#4A18EE`), passando por `#7D3EF2` e `#5C2CEE`. O
 nome **inteiro é branco suave** — o "Player" perdeu o gradiente antigo, porque
