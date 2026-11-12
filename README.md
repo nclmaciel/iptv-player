@@ -67,12 +67,12 @@ playlist** → cole a URL nova → **Usar**.
    há dados); a página **Playlists** mostra o mesmo dado abaixo do título.
    Sem playlist carregada o catálogo fica vazio e o aviso aponta o menu.
    - O **menu do canto superior esquerdo** guarda o que não é catálogo:
-     **Configuração de playlists** (os provedores M3U salvos neste navegador) e
+     **Playlists** (os provedores M3U salvos neste navegador) e
      **Configurações** (playlist, EPG e controle dos pais). O
      painel fecha com `Esc`, com clique fora ou ao escolher um item.
 2. **Canais/Filmes/Séries** (na barra do topo): entram na biblioteca
    correspondente (carregando no ato a playlist salva, se houver).
-   **Configuração de playlists** e **Configurações** moram no **menu do canto
+   **Playlists** e **Configurações** moram no **menu do canto
    superior esquerdo**. O botão **Início** (topo) volta ao catálogo da tela
    inicial.
 3. A playlist M3U (`get.php?...&type=m3u_plus`) é a que **você** adicionou em
@@ -415,7 +415,7 @@ página foi aberta.
 ## Página de Playlists
 
 Acessível pelo **menu do canto superior esquerdo** (tela inicial ou
-biblioteca) — item **Configuração de playlists**. A página cuida
+biblioteca) — item **Playlists**. A página cuida
 de **vários provedores M3U** no mesmo navegador:
 
 | Card | O que faz |
@@ -981,7 +981,7 @@ série.
   do provedor não carrega (link morto, 403 de hotlink), o cartão mostra as
   iniciais do titulo no lugar — a coluna não desmonta.
 - **O que nao e catalogo mora no menu do canto superior esquerdo**:
-  **Configuracao de playlists** e **Configuracoes**. O painel e solido
+  **Playlists** e **Configuracoes**. O painel e solido
   (`--panel-2`, sobre o conteudo), ancorado no botao, e fecha com `Esc`, com
   clique fora ou ao escolher um item; ao abrir, o foco vai para o primeiro
   item.
