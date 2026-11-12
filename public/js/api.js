@@ -68,6 +68,8 @@ export const api = {
   probe: (url) => get(`/api/probe?url=${encodeURIComponent(url)}`),
   epgChannel: (id) => get(`/api/epg/channel?id=${encodeURIComponent(id)}`),
   epgNow: ({ group = '__live__' }) => get(`/api/epg/now?${new URLSearchParams({ group })}`),
+  // Apaga o cache (memoria + disco) de uma playlist que o usuario excluiu.
+  clearCache: ({ url, epgUrl = '' }) => post('/api/cache/clear', { url, epgUrl }),
 
   // --- controle dos pais (PIN das categorias adultas) ---
   /** Guarda o PIN na sessao (vazio = trancado). */

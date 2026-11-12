@@ -24,6 +24,7 @@
  *   GET  /api/epg?url=&refresh=1
  *   GET  /api/epg/channel?id=<idCanal>
  *   GET  /api/epg/now?group=
+ *   POST /api/cache/clear                 -> { url, epgUrl } apaga o cache de uma playlist
  *   GET  /api/proxy?url=                  -> stream repassar (CORS + Range + HLS rewrite)
  *
  * Controle dos pais: as categorias adultas ficam trancadas. O browser manda o
@@ -51,6 +52,7 @@ import {
   diskCacheStatus,
   knownUrls,
   rememberUrl,
+  removeCache,
 } from './lib/diskcache.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -193,6 +195,7 @@ const pendingPlaylist = new Map(); // url -> Promise (evita baixar 76 MB duas ve
 const pendingEpg = new Map();
 let currentPlaylist = null; // indice em memoria da playlist carregada
 let currentEpg = null;
+let currentEpgUrl = ''; // chave (URL normalizada) do EPG em currentEpg
 
 /* Detalhes de VOD: sessao sinopse/elenco/temporadas moram na API do provedor
  * (player_api.php) e sao buscados sob demanda. Estes caches evitam repetir o
@@ -742,6 +745,7 @@ async function loadEpg(rawUrl, refresh = false) {
     epgCache.delete(key);
     epgCache.set(key, cached);
     currentEpg = cached.data;
+    currentEpgUrl = key;
     return { data: cached.data, stats: { ...cached.stats, cached: true } };
   }
 
@@ -767,6 +771,7 @@ async function loadEpg(rawUrl, refresh = false) {
       };
       cacheSet(epgCache, key, { data, loadedAt: Date.now(), stats }, EPG_CACHE_MAX);
       currentEpg = data;
+      currentEpgUrl = key;
       // O XMLTV bruto vai para o disco: com o provedor fora do ar, a
       // programacao antiga ainda pode ser reconstruida.
       saveEpgCache(key, text).catch((err) => console.warn('[cache] nao deu para gravar o EPG em disco:', describeError(err)));
@@ -800,6 +805,7 @@ async function loadEpg(rawUrl, refresh = false) {
         };
         cacheSet(epgCache, key, { data, loadedAt: Date.now(), stats }, EPG_CACHE_MAX);
         currentEpg = data;
+        currentEpgUrl = key;
         loadingState.set(`epg:${key}`, {
           state: 'ready',
           bytes: data.bytes,
@@ -1464,6 +1470,61 @@ async function handleEpgApi(res, query) {
   }
 }
 
+/**
+ * Apaga o cache de uma playlist que o usuario excluiu.
+ *
+ * O navegador manda a URL da playlist e, quando conhecida, a do EPG. O
+ * servidor esquece o indice e a programacao em memoria e apaga os arquivos
+ * do disco. So mexe no que pertence aquela URL: as outras playlists (e seus
+ * EPGs) continuam em cache.
+ */
+async function handleClearCacheApi(req, res) {
+  const body = await readJsonBody(req);
+  if (!body) return sendJson(res, 400, { ok: false, error: 'Corpo JSON invalido.' });
+  const target = normalizeTarget(body.url);
+  if (!target) return sendJson(res, 400, { ok: false, error: 'Informe a URL da playlist.' });
+  const key = target.toString();
+  const epgTarget = normalizeTarget(body.epgUrl);
+  const epgKey = epgTarget ? epgTarget.toString() : '';
+
+  // Memoria: o indice da playlist, o progresso e a programacao.
+  playlistCache.delete(key);
+  loadingState.delete(key);
+  pendingPlaylist.delete(key);
+  if (currentPlaylist && currentPlaylist.sourceUrl === key) currentPlaylist = null;
+
+  const creds = playlistCreds(key);
+  if (creds) {
+    const prefixo = `${creds.base}|${creds.user}`;
+    for (const cache of [vodListCache, accountCache]) {
+      for (const chave of cache.keys()) {
+        if (chave === prefixo || chave.startsWith(`${prefixo}:`)) cache.delete(chave);
+      }
+    }
+  }
+  // Os detalhes de VOD sao indexados so pelo id do provedor (sem escopo):
+  // nao da' para separar por playlist. O cache e' pequeno e efemero, entao
+  // ele inteiro cai junto.
+  vodInfoCache.clear();
+  pendingVod.clear();
+
+  if (epgKey) {
+    epgCache.delete(epgKey);
+    pendingEpg.delete(epgKey);
+    loadingState.delete(`epg:${epgKey}`);
+    if (currentEpgUrl === epgKey) {
+      currentEpg = null;
+      currentEpgUrl = '';
+    }
+  }
+
+  // Disco.
+  await removeCache('playlist', key);
+  if (epgKey) await removeCache('epg', epgKey);
+
+  return sendJson(res, 200, { ok: true });
+}
+
 function handleEpgChannelApi(res, query) {
   if (!currentEpg) return sendJson(res, 409, { ok: false, error: 'Nenhum EPG carregado ainda.' });
   if (!currentPlaylist) return sendJson(res, 409, { ok: false, error: 'Nenhuma playlist carregada ainda.' });
@@ -1636,6 +1697,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/epg') return await handleEpgApi(res, searchParams);
     if (pathname === '/api/epg/channel') return handleEpgChannelApi(res, searchParams);
     if (pathname === '/api/epg/now') return handleEpgNowApi(res, searchParams);
+    if (pathname === '/api/cache/clear' && req.method === 'POST') return await handleClearCacheApi(req, res);
     if (pathname === '/api/proxy') {
       return await proxyRequest(req, res, searchParams.get('url'), { live: searchParams.get('live') === '1' });
     }

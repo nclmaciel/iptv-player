@@ -3515,17 +3515,33 @@ function salvarPlaylist(nome, url) {
   return true;
 }
 
-/** Remove uma playlist da lista do navegador. */
-function removerPlaylist(id) {
+/**
+ * Remove uma playlist da lista do navegador.
+ *
+ * Antes de sair da lista, a playlist tem o cache apagado no servidor (indice
+ * em memoria, programacao e arquivos em disco): excluir a playlist nao pode
+ * deixar os 76 MB dela presos no cache. O EPG que estava em uso tambem sai do
+ * navegador para o app nao apontar para um XMLTV de uma playlist que nao
+ * existe mais.
+ */
+async function removerPlaylist(id) {
   const lista = readPlaylists();
   const alvo = lista.find((p) => p.id === id);
   if (!alvo) return;
   const restantes = lista.filter((p) => p.id !== id);
   writePlaylists(restantes);
   if (playlistEditando === id) playlistEditando = '';
+  const emUso = readStored(STORE.playlist, '') === alvo.url;
+  const epgAlvo = alvo.epgUrl || derivarEpgUrl(alvo.url);
+  // A limpeza e' por URL: as outras playlists continuam com o cache delas.
+  await api.clearCache({ url: alvo.url, epgUrl: epgAlvo }).catch(() => {});
+  if (epgAlvo && readStored(STORE.epg, '') === epgAlvo) {
+    removeStored(STORE.epg);
+    state.epgLoaded = false;
+  }
   // A playlist em uso sumiu: o app volta para a primeira que sobrou (se
   // houver alguma — o player nao tem playlist padrao).
-  if (readStored(STORE.playlist, '') === alvo.url) {
+  if (emUso) {
     removeStored(STORE.playlist);
     const proxima = restantes[0]?.url || '';
     if (proxima) usarPlaylist(proxima).catch(() => {});
@@ -3587,7 +3603,7 @@ els.playlistsList.addEventListener('click', (event) => {
   else if (acao === 'reload') recarregarPlaylist(button.dataset.url, button).catch(() => {});
   else if (acao === 'edit') editarPlaylist(button.dataset.id);
   else if (acao === 'edit-cancel') cancelarEdicaoPlaylist();
-  else if (acao === 'remove') removerPlaylist(button.dataset.id);
+  else if (acao === 'remove') removerPlaylist(button.dataset.id).catch(() => {});
 });
 
 // Edicao do nome/URL: o formulario vive dentro da linha da lista.

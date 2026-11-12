@@ -37,7 +37,7 @@ const CACHE_DIR = mkdtempSync(path.join(tmpdir(), 'nox-cache-'));
 process.env.NOX_CACHE_DIR = CACHE_DIR;
 // O modulo le o NOX_CACHE_DIR na importacao: por isso a importacao e'
 // dinamica (depois de armar a variavel).
-const { savePlaylistCache } = await import('../lib/diskcache.js');
+const { savePlaylistCache, readPlaylistCache } = await import('../lib/diskcache.js');
 
 function startServer(port = PORT) {
   return spawn(process.execPath, [SERVER], {
@@ -441,6 +441,31 @@ test('a playlist volta do cache em disco quando o provedor esta fora do ar', asy
   assert.equal(data.total, 1);
   assert.equal(data.stale, true, 'o indice veio do cache: a resposta tem que avisar');
   assert.ok(data.categories.live.length >= 1, 'o indice restaurado tem categorias');
+});
+
+test('/api/cache/clear apaga o cache da playlist', async () => {
+  const url = 'http://127.0.0.1:9/outra-get.php?username=joao&password=segredo';
+  await savePlaylistCache(url, { m3u: '#EXTM3U\n', stats: { total: 0 } });
+  assert.ok(await readPlaylistCache(url), 'o cache deveria existir antes');
+
+  const res = await fetch(`${BASE}/api/cache/clear`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  });
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.ok, true);
+  assert.equal(await readPlaylistCache(url), null, 'o cache em disco deveria sair');
+});
+
+test('/api/cache/clear sem URL -> HTTP 400', async () => {
+  const res = await fetch(`${BASE}/api/cache/clear`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(res.status, 400);
 });
 
 test('/api/probe devolve o tipo real da fonte', async () => {

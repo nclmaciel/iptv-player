@@ -446,8 +446,10 @@ nada.
   avisa no fim.
 - **Editar** (lápis) transforma a própria linha em um formulário (nome + URL),
   com `Salvar` / `Cancelar`; `Esc` cancela a edição antes de fechar a página.
-- **Remover** (lixeira) apaga a entrada da lista; se ela estava em uso, o app
-  volta para a primeira que sobrou (se houver alguma — não há playlist padrão).
+- **Remover** (lixeira) apaga a entrada da lista e **limpa o cache daquela
+  playlist** (índice em memória, EPG e arquivos em disco — as outras playlists
+  não são afetadas); se ela estava em uso, o app volta para a primeira que
+  sobrou (se houver alguma — não há playlist padrão).
 - A lista não tem limite. Ela vive no `localStorage` (`iptv:playlists`), junto
   com a playlist ativa (`iptv:playlistUrl`); favoritos e progresso de VOD já são
   escopados por playlist, então trocar de provedor não mistura as listas.
@@ -622,6 +624,10 @@ funcionando, só que com os grupos dela.
   - São guardadas as 2 cópias mais recentes de cada tipo (a M3U real tem
     ~76 MB). Apagar a pasta `.cache/` é seguro: ela se reconstrói no próximo
     download.
+  - Excluir uma playlist na página **Playlists** chama `POST /api/cache/clear`
+    (`{ url, epgUrl }`): o servidor descarta o índice em memória, o progresso,
+    a programação e os dados do provedor daquela URL e apaga os arquivos dela
+    no disco (o cache das outras playlists fica).
   - `node scripts/seed-disk-cache.mjs` semeia o cache a partir de um servidor
     que já está no ar (útil para não perder o catálogo num reinício).
 

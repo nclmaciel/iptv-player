@@ -31,6 +31,7 @@ const {
   diskCacheStatus,
   knownUrls,
   rememberUrl,
+  removeCache,
 } = await import('../lib/diskcache.js');
 
 const URL_PL = 'http://provedor.example.com/get.php?username=joao&password=segredo';
@@ -131,6 +132,26 @@ test('so entram URLs http(s) na lista', async () => {
   await rememberUrl('arquivo://nao-e-http');
   await rememberUrl('');
   assert.equal((await knownUrls()).length, antes);
+});
+
+test('remover o cache de uma playlist apaga so o dela', async () => {
+  const outra = 'http://outro.example.com/get.php?username=maria&password=outra';
+  const epg = 'http://provedor.example.com/xmltv.php?username=joao&password=segredo';
+  await savePlaylistCache(URL_PL, { m3u: '#EXTM3U\n' });
+  await savePlaylistCache(outra, { m3u: '#EXTM3U\n' });
+  await saveEpgCache(epg, '<?xml version="1.0"?><tv></tv>');
+  await rememberUrl(URL_PL);
+  await rememberUrl(outra);
+
+  assert.equal(await removeCache('playlist', URL_PL), true);
+  assert.equal(await readPlaylistCache(URL_PL), null);
+  assert.ok(await readPlaylistCache(outra), 'a outra playlist deveria continuar no cache');
+  assert.equal((await knownUrls()).includes(URL_PL), false, 'a URL removida sai da lista do boot');
+
+  assert.equal(await removeCache('epg', epg), true);
+  assert.equal(await readEpgCache(epg), null);
+  // Remover de novo nao quebra (nao ha' arquivo).
+  assert.equal(await removeCache('playlist', URL_PL), false);
 });
 
 test('m3uFromChannels reconstrói uma M3U que o parser entende de novo', async () => {
