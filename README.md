@@ -48,9 +48,9 @@ playlist** → cole a URL nova → **Usar**.
    **barra do topo do app** no lugar (ela é o cabeçalho de todas as telas, no
    **estilo Netflix**: o **menu** no **canto superior esquerdo**, a **lupa**, a
    **navegação em texto** — **Início**, **Canais**, **Filmes**, **Séries** —
-   **centralizada**, com o item ativo em **pílula branca** (texto escuro)).
-   No alto da tela inicial fica a **logo “nox”**. Abaixo dela vêm as **faixas
-   horizontais** (que deslizam para o lado):
+   **centralizada**, com o item ativo em **pílula branca** (texto escuro) e a
+   **marca “nox” no canto direito**).
+   Na tela inicial vêm as **faixas horizontais** (que deslizam para o lado):
    - **Continue assistindo** — o que o usuário começou a assistir e não
      terminou (filmes e séries; a barra de progresso fica na capa). A faixa
      aparece assim que o item entra na lista de progresso do navegador (a
@@ -550,8 +550,8 @@ navegador ──> servidor Node local (http://127.0.0.1:4300)
   `seriesId` do provedor (a playlist repete o mesmo show em várias
   categorias, cada uma com o seu cartão). O `app.js` cuida do storage e da
   tela; este módulo só decide o que entra, o que sai e o que cada URL
-  retoma. A **tela inicial** (a **marca**, as **faixas horizontais** e a
-  **validade da playlist**) é montada pelo `app.js` (`renderHome`).
+  retoma. A **tela inicial** (as **faixas horizontais** e a **validade da
+  playlist**) é montada pelo `app.js` (`renderHome`).
 
 ### Índice em memória
 
@@ -854,14 +854,14 @@ profundo embaixo-direita (`#4A18EE`), passando por `#7D3EF2` e `#5C2CEE`. O
 nome **inteiro é branco suave** (`#F5F3FA`).
 
 **Composição:** a lua não substitui o "o" — o "o" continua inteiro, e a lua
-aparece no buraco da letra. A imagem fica **centralizada no alto da tela
-inicial**, com altura de `clamp(38px, 6vh, 58px)`, e escala sozinha
-(`width: auto`). A **barra do topo não tem mais a marca**: ela ficou só com o
-menu e a navegação.
+aparece no buraco da letra. A imagem fica no **canto superior direito da barra
+do topo** (`topbar-end` / `.brand`), com altura de `18px` e escala sozinha
+(`width: auto`).
 
-A **tela inicial carrega a marca**: a logo “nox” abre a coluna, acima dos
-avisos e da validade. A barra do topo é o cabeçalho de todas as telas e não
-repete o lockup.
+A **marca é o cabeçalho do app**: a barra do topo é o cabeçalho de todas as
+telas e a logo “nox” fica sempre no canto direito, ao lado do menu (canto
+esquerdo) e da navegação centralizada. A tela inicial **não repete** o lockup:
+ela abre com as faixas horizontais (e, sem playlist, com o aviso).
 
 O **símbolo do app** (`public/img/logo.svg`) é a **mesma lua crescente** do
 lockup, no mesmo gradiente — sem o triângulo de play antigo. O favicon
@@ -931,8 +931,9 @@ série.
 ## Notas técnicas
 
 - **A barra do topo é uma grade de três colunas** (`1fr auto 1fr`): a lupa +
-  navegação fica na coluna do meio, **exatamente centralizada** na barra. A
-  terceira coluna fica vazia (a marca está na tela inicial).
+  navegação fica na coluna do meio, **exatamente centralizada** na barra, e a
+  terceira coluna (à direita) carrega a **marca “nox”** (`topbar-end` /
+  `.brand`, 18 px de altura).
 - **O menu não se move entre telas**: o recuo lateral da barra é **o mesmo em
   todas elas** (`clamp(16px, 3vw, 40px)` dos dois lados — o mesmo recuo do
   catálogo da tela inicial), então o botão de menu fica parado quando o app
@@ -966,16 +967,18 @@ série.
   (`medirBarraBusca()`) e escreve duas variáveis no `.topbar-center`:
   `--busca-recuo` (quanto a lupa recua) e `--busca-largura` (a largura final
   do campo). O recuo é o **menor dos espaços livres** — o da esquerda (até o
-  botão de menu) e o da direita (até o recuo da barra) —, limitado a 120 px:
-  assim a barra cresce **proporcionalmente** em qualquer largura, sem nunca
-  invadir o menu. A barra também é remedida quando a janela muda de tamanho.
-- **A tela inicial tem faixas horizontais**: o alto da coluna é a **marca
-  “nox”**, depois vêm as **faixas** (*Continue assistindo*, *Recomendados*,
-  *Últimos adicionados*) e o rodapé fecha com a **validade da playlist**. A
-  coluna é `width: min(1080px, 100%)` centralizada; ela cresce com o conteúdo
-  e a **tela inicial rola na vertical** (`overflow-y: auto` — a janela do
-  navegador nunca cresce), enquanto **cada faixa desliza na horizontal** (o
-  mesmo trilho `.vod-grid` da página de busca, com cartões de largura fixa).
+  botão de menu) e o da direita (até a **marca**, quando ela está na mesma
+  linha do grupo do meio) —, limitado a 120 px: assim a barra cresce
+  **proporcionalmente** em qualquer largura, sem nunca invadir o menu nem a
+  logo. A barra também é remedida quando a janela muda de tamanho.
+- **A tela inicial tem faixas horizontais**: a coluna abre com as **faixas**
+  (*Continue assistindo*, *Recomendados*, *Últimos adicionados*) e o rodapé
+  fecha com a **validade da playlist** (a marca “nox” fica na barra do topo,
+  no canto direito, e não se repete aqui). A coluna é `width: min(1080px, 100%)`
+  centralizada; ela cresce com o conteúdo e a **tela inicial rola na vertical**
+  (`overflow-y: auto` — a janela do navegador nunca cresce), enquanto **cada
+  faixa desliza na horizontal** (o mesmo trilho `.vod-grid` da página de busca,
+  com cartões de largura fixa).
 - **Os “Recomendados” saem do histórico**: o app pega os títulos com progresso
   (o “Continue assistindo”), pergunta ao servidor a **categoria** de cada um e
   monta a faixa com o conteúdo dessas categorias (até 4 categorias, 16

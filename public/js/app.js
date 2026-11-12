@@ -2565,12 +2565,13 @@ function medirBarraBusca() {
     : els.topbarNav.getBoundingClientRect().right;
   const fimSeries = fimAba - centroBox.left;
   // O espaco livre de cada lado. A esquerda e' ate o botao de menu; a
-  // direita e' ate o recuo da barra (nao ha mais marca no canto: ela passou
-  // para a tela inicial).
-  const barra = els.topbar.getBoundingClientRect();
-  const estiloBarra = getComputedStyle(els.topbar);
-  const recuoDireito = Number.parseFloat(estiloBarra.paddingRight) || 0;
-  const limiteDireito = barra.right - recuoDireito - centroBox.left - 12;
+  // direita e' ate a marca — mas so quando a marca esta na mesma linha do
+  // grupo do meio (em telas estreitas ela sobe para a linha de cima e nao
+  // atrapalha a barra).
+  const marca = els.topbar.querySelector('.brand');
+  const marcaBox = marca ? marca.getBoundingClientRect() : null;
+  const mesmaLinha = !!marcaBox && marcaBox.top < centroBox.bottom && centroBox.top < marcaBox.bottom;
+  const limiteDireito = (mesmaLinha ? marcaBox.left : centroBox.right) - centroBox.left - 12;
   const menu = els.topbar.querySelector('.topbar-start');
   const limiteEsquerdo = centroBox.left - (menu ? menu.getBoundingClientRect().right : 0) - 8;
   const espacoDireito = Math.max(0, limiteDireito - fimSeries);

@@ -13,10 +13,10 @@
 </head>
 <body>
   <div class="app">
-    <!-- Cabecalho do app, no estilo Netflix: a lupa a esquerda e a navegacao
-         em texto (o item ativo em pilula branca). A marca fica na tela
-         inicial, no alto da coluna. E' o cabecalho do app, nao de uma tela so
-         — por isso mora aqui, fora do #main-ui.
+    <!-- Cabecalho do app, no estilo Netflix: a lupa a esquerda, a navegacao
+         em texto (o item ativo em pilula branca) e a marca no canto direito.
+         E' o cabecalho do app, nao de uma tela so — por isso mora aqui, fora
+         do #main-ui.
 
          O campo de busca mora na barra, mas recolhido: so a lupa aparece ate
          o usuario pedir a busca (clique na lupa ou atalho "/"). Assim a barra
@@ -80,18 +80,20 @@
           </div>
         </nav>
       </div>
-    </header>
 
-    <!-- A tela inicial NAO tem cartoes nem destaque: a logo "nox" abre a
-         coluna (ela saiu do canto da barra do topo), as faixas horizontais
-         listam o que o usuario pode assistir e a validade da playlist fica
-         no rodape. Sem playlist, o aviso ocupa o meio da coluna. -->
-    <main class="home" id="home" aria-label="Tela inicial">
-      <div class="home-coluna" id="home-coluna">
-        <!-- A marca: o lockup "nox" com a lua dentro do "o". -->
-        <div class="home-marca">
+      <div class="topbar-end">
+        <div class="brand">
           <img class="brand-logo" src="/img/nox.png" alt="nox" />
         </div>
+      </div>
+    </header>
+
+    <!-- A tela inicial NAO tem cartoes nem destaque: as faixas horizontais
+         listam o que o usuario pode assistir e a validade da playlist fica no
+         rodape. Sem playlist, o aviso ocupa o meio da coluna. A marca fica no
+         canto da barra do topo (ela nao se repete aqui). -->
+    <main class="home" id="home" aria-label="Tela inicial">
+      <div class="home-coluna" id="home-coluna">
         <!-- Os avisos de tela vazia (sem playlist / carregando). -->
         <div class="home-secoes" id="home-secoes"></div>
         <!-- As faixas com deslizamento horizontal (Continue assistindo,
