@@ -316,6 +316,24 @@ p { margin: 0; }
 #back-home { flex: none; }
 .btn.icon svg { width: 19px; height: 19px; display: block; }
 
+/* Estrela de favorito: o mesmo icone em todo o app (lista de canais, busca,
+ * catalogo, painel do canal e detalhes). Vazada no repouso; preenchida
+ * quando o botao esta marcado como favorito. O tamanho acompanha a fonte do
+ * botao (1em), entao cada contexto so ajusta o font-size. */
+.star-icon {
+  width: 1em;
+  height: 1em;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+.fav.on .star-icon,
+.vod-fav.on .star-icon,
+#fav-toggle[aria-pressed="true"] .star-icon,
+.vd-fav[aria-pressed="true"] .star-icon { fill: currentColor; }
+
 /* Busca no topo: o campo mora na barra, mas recolhido — o que aparece e' so
    a lupa. Quando o usuario clica nela, a barra abre dos dois lados: a lupa
    recua para a esquerda e o campo cresce para a direita, passando da aba
@@ -1468,16 +1486,8 @@ section.vod-detail[hidden] { display: none !important; }
 .vd-actions .vd-fav:hover { background: rgba(255, 255, 255, 0.16); }
 .vd-actions .vd-fav[aria-pressed="true"] { color: var(--nox-rating); }
 /* A estrela e um icone (nao o glifo de texto): vazada quando o titulo nao e
- * favorito, preenchida quando e. */
-.vd-actions .vd-fav svg {
-  width: 21px;
-  height: 21px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linejoin: round;
-}
-.vd-actions .vd-fav[aria-pressed="true"] svg { fill: currentColor; }
+ * favorito, preenchida quando e (a regra do `.star-icon` cuida do resto). */
+.vd-actions .vd-fav .star-icon { width: 21px; height: 21px; }
 
 /* Corpo: sinopse e, abaixo, os episodios. */
 .vd-body {
@@ -1900,8 +1910,11 @@ section.vod-detail [hidden] { display: none !important; }
   background: transparent;
   color: var(--nox-faint);
   cursor: pointer;
+  padding: 0;
   font-size: 15px;
   line-height: 1;
+  display: grid;
+  place-items: center;
 }
 
 .fav:hover { color: var(--warn); background: var(--nox-warn-soft); }

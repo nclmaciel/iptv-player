@@ -307,6 +307,25 @@ function applyFavoritesScope(url) {
   refreshFavoriteKinds();
 }
 
+/**
+ * Estrela de favorito: o mesmo icone SVG em todo o app (lista de canais,
+ * busca, catalogo, painel do canal e pagina de detalhes). Vazada no repouso,
+ * preenchida quando o item esta favoritado — quem decide e a classe/atributo
+ * do proprio botao (`.on`, `aria-pressed="true"`), no CSS.
+ */
+function starIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.classList.add('star-icon');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', 'M12 2.5l2.29 6.34 6.75.22-5.33 4.15 1.87 6.48L12 15.9l-5.58 3.79 1.87-6.48-5.33-4.15 6.75-.22z');
+  svg.appendChild(path);
+  return svg;
+}
+
 /** Repinta as estrelas dos itens visiveis e o contador de Configurações. */
 function refreshFavoriteStars() {
   for (const row of els.channels.children) {
@@ -314,11 +333,9 @@ function refreshFavoriteStars() {
     if (!fav) continue;
     const isFav = state.favorites.has(row.dataset.id);
     fav.classList.toggle('on', isFav);
-    fav.textContent = isFav ? '★' : '☆';
   }
   const currentIsFav = Boolean(state.currentId) && state.favorites.has(state.currentId);
   els.favToggle.setAttribute('aria-pressed', String(currentIsFav));
-  els.favToggle.textContent = currentIsFav ? '★' : '☆';
 }
 
 /**
@@ -2176,7 +2193,7 @@ function buildSearchChannelCard(channel) {
   fav.type = 'button';
   const favorito = state.favorites.has(channel.id);
   fav.className = favorito ? 'fav on' : 'fav';
-  fav.textContent = favorito ? '★' : '☆';
+  fav.appendChild(starIcon());
   fav.title = favorito ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
   fav.addEventListener('click', (event) => {
     event.stopPropagation();
@@ -3773,7 +3790,7 @@ function buildVodCard(channel) {
   const estrela = document.createElement('span');
   estrela.className = favorita ? 'vod-fav on' : 'vod-fav';
   estrela.dataset.id = channel.id;
-  estrela.textContent = favorita ? '★' : '☆';
+  estrela.appendChild(starIcon());
   estrela.title = favorita ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
   estrela.setAttribute('role', 'button');
   estrela.tabIndex = 0;
@@ -3903,7 +3920,7 @@ function buildChannelRow(channel) {
   const fav = document.createElement('button');
   fav.type = 'button';
   fav.className = state.favorites.has(channel.id) ? 'fav on' : 'fav';
-  fav.textContent = state.favorites.has(channel.id) ? '★' : '☆';
+  fav.appendChild(starIcon());
   fav.title = state.favorites.has(channel.id) ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
   fav.addEventListener('click', (event) => {
     event.stopPropagation();
@@ -3947,14 +3964,12 @@ function toggleFavorite(id, type) {
   }
   writeStored(favoritesKey(favoritesScope), [...state.favorites]);
   els.favToggle.setAttribute('aria-pressed', String(state.favorites.has(state.currentId)));
-  els.favToggle.textContent = state.favorites.has(state.currentId) ? '★' : '☆';
 
   for (const row of els.channels.children) {
     if (row.dataset.id === id) {
       const fav = row.querySelector('.fav');
       const isFav = state.favorites.has(id);
       fav.classList.toggle('on', isFav);
-      fav.textContent = isFav ? '★' : '☆';
     }
   }
   // A pagina de pesquisa tambem mostra os canais encontrados: a estrela de
@@ -3965,7 +3980,6 @@ function toggleFavorite(id, type) {
     if (!fav) continue;
     const isFav = state.favorites.has(id);
     fav.classList.toggle('on', isFav);
-    fav.textContent = isFav ? '★' : '☆';
     fav.title = isFav ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
   }
   // Catalogo de VOD: a estrela do canto da capa (e o state dela) mudam.
@@ -3976,7 +3990,6 @@ function toggleFavorite(id, type) {
     const estrela = card.querySelector('.vod-fav');
     if (!estrela) continue;
     estrela.classList.toggle('on', isFav);
-    estrela.textContent = isFav ? '★' : '☆';
     estrela.title = isFav ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
     estrela.setAttribute('aria-pressed', String(isFav));
   }
@@ -4021,7 +4034,6 @@ function selectChannel(channel) {
 
   const isFav = state.favorites.has(channel.id);
   els.favToggle.setAttribute('aria-pressed', String(isFav));
-  els.favToggle.textContent = isFav ? '★' : '☆';
 
   updateRowSelection();
   const row = els.channels.querySelector(`[data-id="${channel.id}"]`);

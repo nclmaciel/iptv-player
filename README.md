@@ -169,7 +169,7 @@ playlist** → cole a URL nova → **Usar**.
    Assistindo** (só nas abas Filmes e Séries: os filmes e séries que você
    começou e não terminou, com a barra de progresso sobre o cartão e o episódio
    parado marcado; o player retoma de onde parou), **Favoritos** (só os
-   itens marcados com ★; no catálogo a estrela aparece no canto da capa) e
+   itens marcados com a estrela; no catálogo a estrela aparece no canto da capa) e
    **Visto Recentemente** (só na aba Canais: os canais que você assistiu, do
    mais recente para o mais antigo) — seguidos pelas **categorias do
    provedor**, organizadas pela
