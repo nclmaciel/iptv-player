@@ -22,9 +22,7 @@
          o usuario pedir a busca (clique na lupa ou atalho "/"). Assim a barra
          fica igual em todas as telas, como na referencia. -->
     <header class="topbar compact" id="app-topbar">
-      <!-- Canto superior esquerdo: o menu do app. A tela inicial era um
-           launcher de botoes (Canais, Filmes, Series, Playlists,
-           Configuracoes) e virou um catalogo que rola; o que nao e catalogo
+      <!-- Canto superior esquerdo: o menu do app. O que nao e catalogo
            (playlists e configuracoes) mora aqui, atras de um botao. -->
       <div class="topbar-start">
         <button type="button" class="topbar-menu" id="topbar-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="topbar-menu-painel" title="Menu">
@@ -73,8 +71,6 @@
                quando a seção muda (e nao salta de um lugar para outro). -->
           <span class="nav-pilula" id="nav-pilula" aria-hidden="true"></span>
 
-          <button type="button" class="nav-item" id="back-home" data-nav="home" title="Tela inicial">Início</button>
-
           <div class="library-tabs" id="library-tabs" role="tablist" aria-label="Tipo de conteúdo">
             <button type="button" class="lib-tab nav-item" role="tab" data-kind="live" aria-selected="true" title="TV ao vivo">Canais</button>
             <button type="button" class="lib-tab nav-item" role="tab" data-kind="movie" aria-selected="false" title="VOD de filmes">Filmes</button>
@@ -89,22 +85,6 @@
         </div>
       </div>
     </header>
-
-    <!-- A tela inicial NAO tem cartoes: ela mostra o DESTAQUE (o ultimo
-         filme/serie assistido) em texto puro — o rotulo da secao, o nome do
-         item (clicavel), onde parou e a barra de progresso. A validade da
-         playlist fica no rodape da coluna. -->
-    <main class="home" id="home" aria-label="Tela inicial">
-      <div class="home-coluna" id="home-coluna">
-        <!-- O destaque: o rotulo + o texto do ultimo item. Montado pelo app.js. -->
-        <div class="home-destaque" id="home-destaque"></div>
-        <!-- Os avisos de tela vazia (sem playlist / carregando). -->
-        <div class="home-secoes" id="home-secoes"></div>
-        <!-- A validade da playlist fica no rodape da coluna (o que era o
-             rodape do launcher), centralizada. -->
-        <p class="home-conta" id="home-conta" role="status" hidden></p>
-      </div>
-    </main>
 
     <div id="main-ui" hidden>
       <main class="layout" id="main-layout">
@@ -309,6 +289,8 @@
             <div>
               <h2>Playlists</h2>
               <p class="muted">Provedores M3U guardados neste navegador.</p>
+              <!-- Validade da playlist em uso (o app pergunta ao provedor). -->
+              <p class="pl-conta" id="conta-playlist" role="status" hidden></p>
             </div>
             <div class="settings-head-actions">
               <button type="button" class="btn primary" id="playlists-add">Adicionar playlist</button>

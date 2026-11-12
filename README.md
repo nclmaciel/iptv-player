@@ -44,28 +44,21 @@ playlist** → cole a URL nova → **Usar**.
 
 ## Como usar
 
-1. Abra `http://127.0.0.1:4300` — a **tela inicial** abre primeiro, com a
-   **barra do topo do app** no lugar (ela é o cabeçalho de todas as telas, no
-   **estilo Netflix**: o **menu** no **canto superior esquerdo**, a **lupa**, a
-   **navegação em texto** — **Início**, **Canais**, **Filmes**, **Séries** —
-   **centralizada**, com o item ativo em **pílula branca** (texto escuro) e a
-   marca no canto direito).
-   Abaixo dela vem o **destaque**: o **último filme/série assistido** (o mais
-   recente do histórico) em **texto puro** — a tela inicial **não tem
-   cartões**. Ela mostra o **rótulo da seção** (**Continue Assistindo**,
-   **Visto Recentemente** ou o nome do grupo), o **nome do item** (grande e
-   clicável), **onde parou** e a **barra com o percentual**. Clicar no nome
-   abre o item: **filme/série abre a página de detalhes** (a aba do item entra
-   em cena) e **canal ao vivo toca na hora** (a aba Canais entra em cena). Sem
-   histórico de VOD, o destaque é o **canal visto por último**; sem nenhum
-   histórico, é o **primeiro item do grupo que a API devolve**. A tela inicial
-   **não rola**: o destaque fica no meio da coluna e a validade fecha o rodapé.
-   Para ver qualquer coisa a tela precisa da playlist: a URL guardada no
-   navegador é carregada automaticamente (o servidor já a tem em cache).
-   A **validade da playlist** fica no **rodapé da coluna, centralizada** (o app
-   pergunta ao provedor — `user_info` do Xtream — e some com a linha quando não
-   há dados).
-   Sem playlist carregada o catálogo fica vazio e o aviso aponta o menu.
+1. Abra `http://127.0.0.1:4300` — o app abre direto na **biblioteca**, na aba
+   **Canais**, com a **barra do topo do app** no lugar (ela é o cabeçalho de
+   todas as telas, no **estilo Netflix**: o **menu** no **canto superior
+   esquerdo**, a **lupa**, a **navegação em texto** — **Canais**, **Filmes**,
+   **Séries** — **centralizada**, com o item ativo em **pílula branca** (texto
+   escuro) e a marca no canto direito).
+   A aba Canais abre no **"Visto Recentemente"** quando existe histórico; sem
+   ele, abre na **primeira categoria do provedor** e o primeiro canal dessa
+   categoria já começa a tocar. A URL guardada no navegador é carregada
+   automaticamente (o servidor já a tem em cache).
+   A **validade da playlist** fica na página **Playlists**, abaixo do título (o
+   app pergunta ao provedor — `user_info` do Xtream — e some com a linha quando
+   não há dados).
+   Na primeira abertura, sem playlist salva, o app abre a página **Playlists**
+   para adicionar a primeira.
    - O **menu do canto superior esquerdo** guarda o que não é catálogo:
      **Configuração de playlists** (os provedores M3U salvos neste navegador) e
      **Configurações** (playlist, EPG, filtro adulto e controle dos pais). O
@@ -73,16 +66,14 @@ playlist** → cole a URL nova → **Usar**.
 2. **Canais/Filmes/Séries** (na barra do topo): entram na biblioteca
    correspondente (carregando no ato a playlist salva, se houver).
    **Configuração de playlists** e **Configurações** moram no **menu do canto
-   superior esquerdo**. O botão **Início** (topo) volta ao catálogo da tela
-   inicial.
+   superior esquerdo**.
 3. A playlist M3U (`get.php?...&type=m3u_plus`) é a que **você** adicionou em
    **Playlists → Adicionar playlist** — de **qualquer servidor**. Para trocar
    de provedor, é só adicionar a URL nova e usar.
 4. Use as abas de biblioteca na barra do topo (**Canais / Filmes / Séries**) — a
-   mesma barra é o cabeçalho do app: ela aparece na tela inicial, na biblioteca
-   e na página de busca. Na tela inicial, a aba escolhida leva para a
-   biblioteca correspondente. Cada aba
-   tem categorias próprias. A **busca é global**: ao abrir a barra de busca
+   mesma barra é o cabeçalho do app: ela aparece na biblioteca e na página de
+   busca. Cada aba tem categorias próprias. A **busca é global**: ao abrir a
+   barra de busca
    (a lupa ou a tecla `/`) em **qualquer aba** — e em qualquer tela — o app
    abre a **página de pesquisa**, onde o resultado aparece: **canais**,
    **filmes** e **séries** do catálogo inteiro (a aba em cena não filtra a
@@ -107,7 +98,7 @@ playlist** → cole a URL nova → **Usar**.
      dessa categoria já começa a tocar — a lista nunca fica vazia esperando uma
      escolha. Clicar de novo na aba **Canais** volta para esse mesmo ponto de
      partida (sem reiniciar a stream que já está tocando); sair para
-     Filmes/Séries (ou para a tela inicial) **encerra a
+     Filmes/Séries (ou para Configurações, Playlists ou a busca) **encerra a
      transmissão**, devolvendo a conexão ao provedor. Enquanto nenhum item está
      selecionado, a coluna do player fica **vazia** (sem vídeo, sem aviso e sem o
      painel de Programação).
@@ -207,8 +198,8 @@ playlist** → cole a URL nova → **Usar**.
 | Cancelar a edição de uma playlist | `Esc` (com a edição aberta) |
 
 `Espaço` pausa/retoma em qualquer lugar (inclusive com uma linha da lista focada);
-`Enter` é o que abre o item focado. Sair da biblioteca (voltar à tela inicial
-ou abrir Configurações) **encerra o playback** e devolve a conexão ao provedor.
+`Enter` é o que abre o item focado. Sair da biblioteca (abrir Configurações,
+Playlists ou a busca) **encerra o playback** e devolve a conexão ao provedor.
 
 ## Página de pesquisa (canais, filmes e séries)
 
@@ -337,8 +328,8 @@ da fonte, não do player.
 
 ## Página de Configurações
 
-Acessível pelo **menu do canto superior esquerdo** (tela inicial ou
-biblioteca) — item **Configurações**. No topo, a barra do interruptor
+Acessível pelo **menu do canto superior esquerdo** (na biblioteca ou em
+qualquer tela) — item **Configurações**. No topo, a barra do interruptor
 **Ocultar conteúdo adulto** (filtro parental): esconde canais, filmes e
 séries de categorias adultas (`XXX`, `Adult`, `Erótico`…). Ligar o filtro é
 livre; **desligar** exige o **PIN** do controle dos pais. Abaixo, os cards
@@ -379,8 +370,8 @@ tem um botão para cada tipo: **Limpar canais** apaga o **Visto Recentemente**;
 correspondente, mantendo o outro. Como as listas são por playlist (cada uma tem
 a sua chave no `localStorage`), os botões apagam o histórico de **todas as
 playlists** deste navegador. Os **favoritos** não são apagados. Depois do
-clique, a memória da aba é limpa junto: contadores, listas e o destaque da tela
-inicial somem na hora, e o app avisa no rodapé. Cada botão só fica habilitado
+clique, a memória da aba é limpa junto: contadores e listas somem na hora, e o
+app avisa no rodapé. Cada botão só fica habilitado
 quando há algo do seu tipo para apagar.
 
 **Filtro parental.** A preferência fica no navegador
@@ -434,13 +425,12 @@ Tudo o mais saiu da tela: o EPG (XMLTV) carrega sozinho a partir do
 `config.json` do servidor, e volume, favoritos, histórico e atalhos ficam
 resolvidos no player e no `localStorage`.
 
-`Esc` (ou o botão **Início** na barra do topo) volta para a tela de onde a
-página foi aberta.
+`Esc` volta para a tela de onde a página foi aberta.
 
 ## Página de Playlists
 
-Acessível pelo **menu do canto superior esquerdo** (tela inicial ou
-biblioteca) — item **Configuração de playlists**. A página cuida
+Acessível pelo **menu do canto superior esquerdo** (na biblioteca ou em
+qualquer tela) — item **Configuração de playlists**. A página cuida
 de **vários provedores M3U** no mesmo navegador:
 
 | Card | O que faz |
@@ -482,8 +472,7 @@ nada.
   das Configurações (720 px, sem ocupar a tela inteira) e cada linha é
   compacta (nome, endereço e ações numa faixa só).
 
-`Esc` (ou o botão **Início** na barra do topo) volta para a tela de onde a
-página foi aberta.
+`Esc` volta para a tela de onde a página foi aberta.
 
 ## Arquitetura
 
@@ -574,9 +563,7 @@ navegador ──> servidor Node local (http://127.0.0.1:4300)
   entrada em vez de duplicar o cartão da série; a identidade da série é o
   `seriesId` do provedor (a playlist repete o mesmo show em várias
   categorias, cada uma com o seu cartão). O `app.js` cuida do storage e da
-  tela; este módulo só decide o que entra, o que sai e o que cada URL
-  retoma. A **tela inicial** (o **destaque** — o último filme/série assistido,
-  em texto puro, sem cartão) é montada pelo `app.js` (`renderHome`).
+  tela; este módulo só decide o que entra, o que sai e o que cada URL retoma.
 
 ### Índice em memória
 
@@ -882,9 +869,9 @@ fica **0,06em** abaixo do centro da linha — e a lua desce esse tanto
 (`translateY(0.06em)`). O nome fica opticamente no meio da lua, com o descendente
 do "y" pendurado abaixo, como na arte.
 
-A **tela inicial não tem mais marca própria**: o lockup grande (com a lua atrás
-do nome) era do launcher, que virou catálogo de coluna — quem carrega a marca
-agora é só a barra do topo.
+A **marca vive só na barra do topo**: o lockup grande (com a lua atrás do
+nome) era do launcher, que saiu do app — quem carrega a marca agora é só a
+barra.
 
 **Proporção:** o wordmark usa peso **800** e `letter-spacing: -0.015em`, o mais
 próximo da fonte geométrica da arte. Na barra do topo a lua ocupa o lugar do
@@ -964,7 +951,7 @@ série.
   marca fica no canto direito.
 - **O menu e a marca não se movem entre telas**: o recuo lateral da barra é
   **o mesmo em todas elas** (`clamp(16px, 3vw, 40px)` dos dois lados — o mesmo
-  recuo do catálogo da tela inicial), então o botão de menu e a marca ficam
+  recuo da biblioteca), então o botão de menu e a marca ficam
   parados quando o app muda de página, com margens iguais à esquerda e à
   direita. Os itens da navegação são **só texto** (14,5 px,
   peso 600); o item da seção em cena vira a **pílula branca** (fundo `#fff`,
@@ -999,16 +986,9 @@ série.
   barra cresce **proporcionalmente** em qualquer largura, sem nunca invadir
   o menu ou a marca. A barra também é remedida quando a janela muda de
   tamanho.
-- **A tela inicial não rola e não tem cartões**: ela é um painel que cabe na
-  janela (`overflow: hidden` na própria tela; a janela do navegador nunca
-  cresce) e o conteúdo é **um só item** — o **destaque** (o último
-  filme/série assistido), em **texto puro**: o **rótulo da seção**, o **nome**
-  (grande, `clamp(30px, 4.4vw, 54px)`), **onde parou** e a **barra de
-  progresso**. O nome é um `<button>` **sem moldura** (sem borda, sem fundo,
-  sem capa): é ele que abre o item (detalhes de filme/série ou o canal ao
-  vivo). O bloco fica no meio da coluna (`justify-content: center`) e o texto
-  tem `max-width: 620px`, para a barra não esticar pela tela toda. A coluna
-  é `width: min(1080px, 100%)` centralizada.
+- **Não há tela inicial**: o app abre direto na biblioteca (aba Canais) e a
+  navegação da barra tem só **Canais / Filmes / Séries**. Sem playlist salva,
+  a primeira abertura leva à página **Playlists**, para adicionar a primeira.
 - **A capa que falha vira iniciais** (no catálogo da biblioteca): se a imagem
   do provedor não carrega (link morto, 403 de hotlink), o cartão mostra as
   iniciais do titulo no lugar — a coluna não desmonta.
@@ -1017,14 +997,6 @@ série.
   (`--panel-2`, sobre o conteudo), ancorado no botao, e fecha com `Esc`, com
   clique fora ou ao escolher um item; ao abrir, o foco vai para o primeiro
   item.
-- **A tela inicial nao tem luz ambiente**: o fundo e o preto profundo
-  (`--nox-bg`), sem gradiente nem halo — quem tem a luz ambiente e o **palco
-  do player** (duas manchas violeta que derivam pelo fundo, ciclos de **18 s**
-  e **24 s**, em `transform` apenas), como o "ambiente" do YouTube.
-- **A tela inicial e um landmark `main`** (a biblioteca tambem e, mas fica
-  escondida enquanto ela esta visivel): o leitor de tela sempre tem um unico
-  ponto de entrada. O destaque e um `<button>` de texto (o nome abre o
-  item) e a tela vazia explica em texto o que falta.
 - **A rolagem é interna**: a janela do navegador nunca cresce com o conteúdo.
   Lista de canais, catálogo de filmes/séries, categorias e página de
   Configurações rolam dentro dos seus próprios painéis (`#main-ui` é um flex
