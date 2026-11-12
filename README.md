@@ -795,7 +795,7 @@ virar um filete branco.
 |---|---|
 | Lua da marca (`public/img/moon.svg`) | `#A452F4` → `#7D3EF2` → `#5C2CEE` → `#4A18EE` (eixo ~151°, medido na arte) |
 | Símbolo do app (`logo.svg`) | `#A452F4` → `#7D3EF2` → `#5C2CEE` → `#4A18EE` (a mesma lua da marca) |
-| Favicon (`favicon.png`) | `#A452F4` → `#7D3EF2` → `#5C2CEE` → `#4A18EE` (a lua dentro do “o”) |
+| Favicon (`favicon.png`) | `#A452F4` → `#7D3EF2` → `#5C2CEE` → `#4A18EE` (a lua dentro do “o” da logo) |
 | Halo do lançador | `--nox-halo` (`rgba(124,58,237,.14)`) radial no topo → transparente |
 | Degradê do herói | `rgba(9,9,13,.92 → .12 → .5)` horizontal + vertical até `--nox-bg` |
 
@@ -842,8 +842,8 @@ barra.
 
 O **símbolo do app** (`public/img/logo.svg`) é a **mesma lua crescente** do
 lockup, no mesmo gradiente — sem o triângulo de play antigo. O favicon
-(`public/img/favicon.png`) é o **“o” da logo com a lua dentro**, recortado da
-arte e centralizado sobre a caixa preta profunda (`#09090D`) com cantos
+(`public/img/favicon.png`) é a **logo “nox” completa**, com a lua dentro do
+“o”, centralizada sobre a caixa preta profunda (`#09090D`) com cantos
 arredondados, para continuar legível em aba clara.
 
 ## Testes
