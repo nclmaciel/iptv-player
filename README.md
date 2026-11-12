@@ -122,11 +122,9 @@ playlist** → cole a URL nova → **Usar**.
      **nome do item fica sobre a imagem**, no rodapé, sobre um degradê
      escuro — **sem contorno**: a capa é o cartão, de ponta a ponta (o foco
      de teclado continua visível por um anel violeta externo). O nome usa a
-     largura toda do cartão e quebra em até **duas linhas**: ele não é
-     cortado no meio ("Adolescente..." virava "Adolescente"); só nomes
-     realmente longos (poucos) ganham reticências, e o nome inteiro segue
-     na dica (tooltip) do cartão. O **percentual do progresso** ("42%") só
-     reserva espaço à direita nos cartões que o mostram. As capas são pedidas
+     largura toda do cartão e fica em **uma linha só**: nomes longos ganham
+     reticências no fim, e o nome inteiro segue na dica (tooltip) do cartão.
+     O **percentual do progresso** ("42%") só reserva espaço à direita nos cartões que o mostram. As capas são pedidas
      no **tamanho `w300` do TMDB** (`w300_and_h450_bestv2`, ~30 kB em vez de
      ~120 kB do cartaz grande) e chegam com `decoding="async"`: a grade fica
      bem mais rápida. A rolagem infinita continua
@@ -1084,3 +1082,4 @@ série.
 - Somente local por design: bind em `127.0.0.1:4300`. Para rede interna, mexa em
   `HOST`/`PORT` no topo do `server.js` (aí o proxy passa a ser acessível por
   quem estiver na rede — avalie as implicações de credenciais).
+undefined # Nox Player (web, local)

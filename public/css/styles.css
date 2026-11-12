@@ -1320,10 +1320,12 @@ video {
   flex: 0 1 max(180px, calc((100% - (var(--vod-cols, 10) - 1) * 14px) / var(--vod-cols, 10)));
   min-width: 0;
 }
-/* No catalogo o titulo ocupa ate duas linhas: e o que cabe na capa sem
-   cortar o nome no meio. Nomes realmente longos (poucos) ainda ganham
-   reticencias no fim da segunda linha. */
-.catalog .vod-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* No catalogo o titulo fica em uma linha so: nomes longos ganham reticencias
+   no fim. O degrade do rodape tambem encurta, ja que nao ha segunda linha. */
+.catalog .vod-title {
+  white-space: nowrap;
+  padding-top: 20px;
+}
 
 /* ---------------- pagina de detalhes (filme / serie) ---------------- */
 
