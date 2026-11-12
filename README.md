@@ -49,13 +49,23 @@ playlist** → cole a URL nova → **Usar**.
    **estilo Netflix**: o **menu** no **canto superior esquerdo**, a **lupa**, a
    **navegação em texto** — **Início**, **Canais**, **Filmes**, **Séries** —
    **centralizada**, com o item ativo em **pílula branca** (texto escuro)).
-   No alto da tela inicial fica a **logo “nox”**. A tela inicial **não tem
-   destaque nem cartões**: ela é a marca, o aviso (quando não há playlist) e a
-   **validade da playlist** no **rodapé da coluna, centralizada** (o app
-   pergunta ao provedor — `user_info` do Xtream — e some com a linha quando não
-   há dados); a página **Playlists** mostra o mesmo dado abaixo do título.
-   A tela **não rola**.
-   Para ver o catálogo a tela precisa da playlist: a URL guardada no navegador
+   No alto da tela inicial fica a **logo “nox”**. Abaixo dela vêm as **faixas
+   horizontais** (que deslizam para o lado):
+   - **Continue assistindo** — o que o usuário começou a assistir e não
+     terminou (filmes e séries; a barra de progresso fica na capa). A faixa
+     aparece assim que o item entra na lista de progresso do navegador (a
+     mesma da biblioteca).
+   - **Recomendados** — o que combina com o **histórico assistido**: as
+     categorias dos títulos já vistos (do mais recente para o mais antigo) e,
+     dentro delas, títulos que o usuário ainda não assistiu.
+   - **Últimos adicionados** — o **fim do catálogo** do provedor (a playlist
+     vem na ordem em que os títulos entraram): os últimos filmes e séries.
+   O clique num cartão abre a **página de detalhes** do título (o playback
+   começa no “▶ Assista agora”). No rodapé da coluna fica a **validade da
+   playlist, centralizada** (o app pergunta ao provedor — `user_info` do
+   Xtream — e some com a linha quando não há dados); a página **Playlists**
+   mostra o mesmo dado abaixo do título.
+   Para ver as faixas a tela precisa da playlist: a URL guardada no navegador
    é carregada automaticamente (o servidor já a tem em cache).
    Sem playlist carregada o aviso aponta o menu.
    - O **menu do canto superior esquerdo** guarda o que não é catálogo:
@@ -540,8 +550,8 @@ navegador ──> servidor Node local (http://127.0.0.1:4300)
   `seriesId` do provedor (a playlist repete o mesmo show em várias
   categorias, cada uma com o seu cartão). O `app.js` cuida do storage e da
   tela; este módulo só decide o que entra, o que sai e o que cada URL
-  retoma. A **tela inicial** (a **marca**, os **avisos** e a **validade da
-  playlist**) é montada pelo `app.js` (`renderHome`).
+  retoma. A **tela inicial** (a **marca**, as **faixas horizontais** e a
+  **validade da playlist**) é montada pelo `app.js` (`renderHome`).
 
 ### Índice em memória
 
@@ -959,11 +969,20 @@ série.
   botão de menu) e o da direita (até o recuo da barra) —, limitado a 120 px:
   assim a barra cresce **proporcionalmente** em qualquer largura, sem nunca
   invadir o menu. A barra também é remedida quando a janela muda de tamanho.
-- **A tela inicial não rola e não tem cartões nem destaque**: ela é um painel
-  que cabe na janela (`overflow: hidden` na própria tela; a janela do navegador
-  nunca cresce). O alto da coluna é a **marca “nox”**, o meio recebe os
-  **avisos** (sem playlist / carregando) e o rodapé fecha com a **validade da
-  playlist**. A coluna é `width: min(1080px, 100%)` centralizada.
+- **A tela inicial tem faixas horizontais**: o alto da coluna é a **marca
+  “nox”**, depois vêm as **faixas** (*Continue assistindo*, *Recomendados*,
+  *Últimos adicionados*) e o rodapé fecha com a **validade da playlist**. A
+  coluna é `width: min(1080px, 100%)` centralizada; ela cresce com o conteúdo
+  e a **tela inicial rola na vertical** (`overflow-y: auto` — a janela do
+  navegador nunca cresce), enquanto **cada faixa desliza na horizontal** (o
+  mesmo trilho `.vod-grid` da página de busca, com cartões de largura fixa).
+- **Os “Recomendados” saem do histórico**: o app pega os títulos com progresso
+  (o “Continue assistindo”), pergunta ao servidor a **categoria** de cada um e
+  monta a faixa com o conteúdo dessas categorias (até 4 categorias, 16
+  cartões), fora os títulos já assistidos. Os **“Últimos adicionados”** são a
+  **janela final** do catálogo do provedor (o servidor pagina os filmes e as
+  séries e o app intercala os dois). Os dois conjuntos são guardados por
+  playlist: a tela não refaz os pedidos a cada visita.
 - **A capa que falha vira iniciais** (no catálogo da biblioteca): se a imagem
   do provedor não carrega (link morto, 403 de hotlink), o cartão mostra as
   iniciais do titulo no lugar — a coluna não desmonta.

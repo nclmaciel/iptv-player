@@ -1738,13 +1738,12 @@ section.vod-detail [hidden] { display: none !important; }
    bolinha a esquerda do logo ocupava espaco e poluia a leitura da lista. A
    biblioteca continua identificada pelo texto (categoria + badge). */
 
-/* ---------------- tela inicial (destaque, sem cartoes) ---------------- */
+/* ---------------- tela inicial (marca + faixas) ---------------- */
 
 .home[hidden] { display: none !important; }
 
-/* A tela inicial e um painel que CABE na janela: ela nunca rola. Nao ha
-   cartoes nem destaque aqui — a marca abre a coluna, os avisos (sem playlist
-   / carregando) ocupam o meio e a validade fecha o rodape. Canais/Filmes/
+/* A tela inicial e um painel: a marca abre a coluna, as faixas horizontais
+   listam o que da para assistir e a validade fecha o rodape. Canais/Filmes/
    Series estao na barra do topo e playlists/configuracoes no menu do canto
    superior esquerdo. */
 .home {
@@ -1759,18 +1758,22 @@ section.vod-detail [hidden] { display: none !important; }
   border-radius: var(--radius);
   border: 0;
   box-shadow: none;
-  /* Sem barra de rolagem: a tela inicial e um painel que cabe na janela. */
-  overflow: hidden;
+  /* As faixas rolam na vertical quando nao cabem na janela (a rolagem
+     horizontal e' de cada faixa, nao da tela). */
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: 20px clamp(16px, 3vw, 40px);
 }
 
 /* A coluna: larga, mas com limite. Ela ocupa a altura toda da tela: a marca
-   fica no alto, os avisos no meio e a linha de validade fecha a coluna. */
+   fica no alto, as faixas no meio e a linha de validade fecha a coluna. */
 .home-coluna {
   display: flex;
   flex-direction: column;
   gap: clamp(12px, 2vh, 26px);
-  flex: 1;
+  /* A coluna cresce com o conteudo (as faixas): e' ela que rola dentro da
+     tela inicial, sem esticar a janela do navegador. */
+  flex: 1 0 auto;
   min-height: 0;
   width: min(1080px, 100%);
   margin: 0 auto;
@@ -1788,6 +1791,42 @@ section.vod-detail [hidden] { display: none !important; }
 .home-marca .brand-logo {
   width: auto;
   height: clamp(38px, 6vh, 58px);
+}
+
+/* As faixas da tela inicial: o titulo e o trilho de cartoes que desliza na
+   horizontal (o mesmo trilho da pagina de busca). */
+.home-faixas {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(18px, 3vh, 30px);
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.home-faixa {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.home-faixa-titulo {
+  margin: 0;
+  color: var(--nox-text);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+/* O trilho: cartoes com largura fixa (o poster e' 2:3), entao a faixa cresce
+   para a direita conforme os itens chegam. */
+.home-faixa-trilho {
+  padding-bottom: 8px;
+}
+.home-faixa-trilho .vod-card {
+  flex: 0 0 150px;
+  min-width: 0;
+  scroll-snap-align: start;
 }
 
 /* Validade da playlist (o que era o rodape do launcher): uma linha discreta
@@ -1841,6 +1880,8 @@ section.vod-detail [hidden] { display: none !important; }
   flex: 1 1 auto;
   min-height: 0;
 }
+/* Com a playlist carregada o aviso some: quem ocupa o meio sao as faixas. */
+.home-secoes:empty { display: none; }
 .home-vazia-total {
   display: flex;
   flex-direction: column;

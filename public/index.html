@@ -83,8 +83,9 @@
     </header>
 
     <!-- A tela inicial NAO tem cartoes nem destaque: a logo "nox" abre a
-         coluna (ela saiu do canto da barra do topo) e a validade da playlist
-         fica no rodape. Sem playlist, o aviso ocupa o meio da coluna. -->
+         coluna (ela saiu do canto da barra do topo), as faixas horizontais
+         listam o que o usuario pode assistir e a validade da playlist fica
+         no rodape. Sem playlist, o aviso ocupa o meio da coluna. -->
     <main class="home" id="home" aria-label="Tela inicial">
       <div class="home-coluna" id="home-coluna">
         <!-- A marca: o lockup "nox" com a lua dentro do "o". -->
@@ -93,6 +94,9 @@
         </div>
         <!-- Os avisos de tela vazia (sem playlist / carregando). -->
         <div class="home-secoes" id="home-secoes"></div>
+        <!-- As faixas com deslizamento horizontal (Continue assistindo,
+             Recomendados, Ultimos adicionados). Montadas pelo app.js. -->
+        <div class="home-faixas" id="home-faixas"></div>
         <!-- A validade da playlist fica no rodape da coluna (o que era o
              rodape do launcher), centralizada. -->
         <p class="home-conta" id="home-conta" role="status" hidden></p>

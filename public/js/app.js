@@ -130,6 +130,7 @@ const els = {
   homeColuna: $('#home-coluna'),
   homeConta: $('#home-conta'),
   homeSecoes: $('#home-secoes'),
+  homeFaixas: $('#home-faixas'),
   mainUi: $('#main-ui'),
   // cabecalho do app (presente na tela inicial, na biblioteca e na busca)
   topbar: $('#app-topbar'),
@@ -243,6 +244,10 @@ const state = {
   categoriesSource: { live: 'playlist', movie: 'playlist', series: 'playlist' },
   total: 0,
   typeCounts: { live: 0, movie: 0, series: 0 },
+  // Quantas SERIES existem (um cartao por show, nao por episodio): e' o
+  // tamanho do catalogo de Series (a contagem de `typeCounts.series` e' de
+  // episodios).
+  seriesTotal: 0,
   kind: 'live', // biblioteca ativa: canais ao vivo, filmes ou séries
   group: null, // categoria escolhida (null = nenhuma: a aba abre vazia)
   query: '',
@@ -609,6 +614,15 @@ function rememberProgress(entry) {
   // Entrada nova (ou episodio novo como o retomado): a categoria "Continue
   // Assistindo" (se estiver aberta) precisa mostrar o cartao certo.
   if (repintar) refreshContinueList();
+  // As faixas da tela inicial: um titulo novo muda o "Continue assistindo" e
+  // as Recomendados (que sao calculadas pelo historico).
+  if (repintar) {
+    homeFaixas.prontas = false;
+    if (els.home && !els.home.hidden) {
+      refrescarFaixasHome();
+      carregarFaixasHome().catch(() => {});
+    }
+  }
 }
 
 /** Esquece o progresso de um stream (terminou ou recomecou do zero). */
@@ -624,6 +638,12 @@ function forgetProgress(url) {
   saveProgress();
   refreshContinueCount();
   refreshContinueList();
+  // O titulo saiu do "Continue assistindo": as faixas da tela inicial mudam.
+  homeFaixas.prontas = false;
+  if (els.home && !els.home.hidden) {
+    refrescarFaixasHome();
+    carregarFaixasHome().catch(() => {});
+  }
 }
 
 /** Repinta a lista "Continue Assistindo" (o conjunto de itens mudou). */
@@ -943,6 +963,7 @@ async function loadPlaylist(url, refresh = false) {
     state.categoriesSource = data.categoriesSource || state.categoriesSource;
     state.total = data.total;
     state.typeCounts = data.typeCounts || state.typeCounts;
+    state.seriesTotal = data.seriesTotal || 0;
     writeStored(STORE.playlist, url);
     // Os favoritos pertencem a uma playlist: trocar de provedor troca a lista.
     applyFavoritesScope(url);
@@ -1569,6 +1590,12 @@ function renderHome() {
 
   if (state.groups.length) {
     els.homeSecoes.replaceChildren();
+    // As faixas (Continue assistindo, Recomendados, Ultimos adicionados).
+    // O carregamento vem primeiro: ele limpa o cache da playlist anterior
+    // antes do desenho, entao a tela nao mostra um instante as faixas do
+    // provedor que ficou para tras.
+    carregarFaixasHome();
+    renderFaixasHome();
     return;
   }
 
@@ -1577,6 +1604,7 @@ function renderHome() {
   const stored = readStored(STORE.playlist, '');
   if (!stored) {
     els.homeSecoes.replaceChildren(vaziaHome());
+    els.homeFaixas.replaceChildren();
     return;
   }
   els.homeSecoes.replaceChildren(carregandoHome());
@@ -1587,6 +1615,219 @@ function renderHome() {
     if (ok) return; // a propria carga chama renderHome() no fim
     els.homeSecoes.replaceChildren(vaziaHome('Não foi possível carregar a playlist. Tente de novo pelo menu.'));
   }).catch(() => { homePediuPlaylist = false; });
+}
+
+/* ------------------------------------------------------------------ */
+/* tela inicial: as faixas horizontais                                  */
+/* ------------------------------------------------------------------ */
+//
+// A tela inicial tem tres faixas com deslizamento horizontal:
+//
+//   Continue assistindo — o que o usuario comecou a assistir (o progresso
+//                         guardado no navegador);
+//   Recomendados         — o que combina com o que ele ja assistiu;
+//   Ultimos adicionados  — o que o provedor colou por ultimo na playlist.
+//
+// Os cartoes sao os mesmos do catalogo de Filmes/Series (capa + nome): o
+// clique abre a pagina de detalhes do titulo.
+
+/** Quantos cartoes cada faixa mostra. */
+const HOME_FAIXA_ITENS = 16;
+
+/**
+ * O que as faixas precisam do servidor (guardado por playlist).
+ *
+ * As Recomendados dependem do historico e os Ultimos adicionados do fim do
+ * catalogo: os dois ficam guardados para a tela nao pedir tudo de novo a
+ * cada visita.
+ */
+let homeFaixas = { url: '', carregando: false, prontas: false, recomendados: [], recentes: [] };
+
+/** Geracao do carregamento: uma resposta antiga nao escreve por cima da nova. */
+let homeFaixasGeracao = 0;
+
+/** Item do "Continue assistindo" no mesmo formato dos cartoes do catalogo. */
+function itemContinuarHome(item) {
+  return {
+    id: item.id,
+    name: item.name,
+    logo: item.logo,
+    url: item.url,
+    kind: 'direct',
+    type: item.type,
+    groupLabel: 'Continue Assistindo',
+    epLabel: item.epLabel,
+    epTemporada: item.epTemporada,
+    epNum: item.epNum,
+    progresso: { position: item.position, duration: item.duration },
+  };
+}
+
+/**
+ * Recomendados: o que combina com o que o usuario ja assistiu.
+ *
+ * O historico VOD (o progresso guardado no navegador) diz o que ele
+ * assistiu; o servidor devolve a categoria de cada item. A faixa vem das
+ * categorias do historico (das mais recentes para as mais antigas) e os
+ * titulos ja assistidos ficam de fora.
+ *
+ * @returns {Promise<Array>} os itens recomendados
+ */
+async function itensRecomendados() {
+  const ids = state.progress.map((item) => item.id).filter(Boolean);
+  if (!ids.length) return [];
+  const resposta = await api.channelsByIds(ids).catch(() => null);
+  if (!resposta) return [];
+  const vistos = new Set(state.progress.map((item) => (cleanVodTitle(item.name) || item.name).toLowerCase()));
+  // As categorias do historico, na ordem em que ele assistiu.
+  const categorias = [];
+  const vistas = new Set();
+  for (const item of resposta.items || []) {
+    if (item.type === 'live' || !item.group) continue;
+    const chave = `${item.type}|${item.group}`;
+    if (vistas.has(chave)) continue;
+    vistas.add(chave);
+    categorias.push({ type: item.type, group: item.group });
+  }
+  const itens = [];
+  for (const categoria of categorias.slice(0, 4)) {
+    if (itens.length >= HOME_FAIXA_ITENS) break;
+    const pagina = await api.channels({
+      group: categoria.group,
+      type: categoria.type,
+      offset: 0,
+      limit: 24,
+    }).catch(() => null);
+    if (!pagina) continue;
+    for (const item of pagina.items || []) {
+      if (itens.length >= HOME_FAIXA_ITENS) break;
+      const titulo = (cleanVodTitle(item.name) || item.name).toLowerCase();
+      if (vistos.has(titulo)) continue;
+      vistos.add(titulo);
+      itens.push(item);
+    }
+  }
+  return itens;
+}
+
+/**
+ * Ultimos adicionados: o fim do catalogo do provedor.
+ *
+ * A playlist do provedor vem na ordem em que os titulos entraram: o ultimo
+ * bloco e' o que foi adicionado por ultimo. O servidor pagina o catalogo,
+ * entao a faixa pede a janela final de cada tipo (filmes e series) e
+ * intercala os dois.
+ *
+ * @returns {Promise<Array>} os itens do fim do catalogo
+ */
+async function itensRecentes() {
+  const tipos = ['movie', 'series'];
+  const caudas = await Promise.all(tipos.map(async (type) => {
+    // O total exato vem do servidor (o filtro de conteudo adulto muda a
+    // contagem): uma pagina minima entrega o numero.
+    const primeira = await api.channels({ group: '__all__', type, offset: 0, limit: 1 }).catch(() => null);
+    if (!primeira || !primeira.total) return [];
+    const quantos = Math.min(10, primeira.total);
+    const inicio = Math.max(0, primeira.total - quantos);
+    const pagina = await api.channels({ group: '__all__', type, offset: inicio, limit: quantos }).catch(() => null);
+    return (pagina && pagina.items) || [];
+  }));
+  const [filmes, series] = caudas;
+  // Intercala: a faixa mostra os dois tipos.
+  const itens = [];
+  for (let i = 0; i < Math.max(filmes.length, series.length); i += 1) {
+    if (filmes[i]) itens.push(filmes[i]);
+    if (series[i]) itens.push(series[i]);
+  }
+  return itens;
+}
+
+/**
+ * Busca (uma vez por playlist) o que as faixas precisam do servidor.
+ */
+async function carregarFaixasHome() {
+  const url = readStored(STORE.playlist, '');
+  if (!url || !state.groups.length) {
+    homeFaixas = { url: '', carregando: false, prontas: false, recomendados: [], recentes: [] };
+    return;
+  }
+  if (homeFaixas.url === url && (homeFaixas.prontas || homeFaixas.carregando)) return;
+  const geracao = ++homeFaixasGeracao;
+  homeFaixas = { url, carregando: true, prontas: false, recomendados: [], recentes: [] };
+  const [recomendados, recentes] = await Promise.all([
+    itensRecomendados(),
+    itensRecentes(),
+  ]);
+  if (geracao !== homeFaixasGeracao) return;
+  homeFaixas.carregando = false;
+  homeFaixas.prontas = true;
+  homeFaixas.recomendados = recomendados;
+  homeFaixas.recentes = recentes;
+  if (!els.home.hidden) renderFaixasHome();
+}
+
+/**
+ * Uma faixa horizontal: o titulo e o trilho de cartoes.
+ *
+ * @param {string} titulo nome da faixa
+ * @param {Array} itens itens do catalogo
+ * @returns {HTMLElement} a secao da faixa
+ */
+function faixaHome(titulo, itens) {
+  const secao = document.createElement('section');
+  secao.className = 'home-faixa';
+  const nome = document.createElement('h2');
+  nome.className = 'home-faixa-titulo';
+  nome.textContent = titulo;
+  const trilho = document.createElement('div');
+  trilho.className = 'home-faixa-trilho vod-grid';
+  for (const item of itens) {
+    trilho.appendChild(buildVodCard(item, abrirDaHome));
+  }
+  secao.append(nome, trilho);
+  return secao;
+}
+
+/** Desenha as faixas da tela inicial (com o que ja esta em cache). */
+function renderFaixasHome() {
+  if (!els.homeFaixas) return;
+  const fragment = document.createDocumentFragment();
+  const continuando = state.progress
+    .filter((item) => item.type === 'movie' || item.type === 'series')
+    .map(itemContinuarHome);
+  if (continuando.length) {
+    fragment.appendChild(faixaHome('Continue assistindo', continuando));
+  }
+  if (homeFaixas.recomendados.length) {
+    fragment.appendChild(faixaHome('Recomendados', homeFaixas.recomendados));
+  }
+  if (homeFaixas.recentes.length) {
+    fragment.appendChild(faixaHome('Últimos adicionados', homeFaixas.recentes));
+  }
+  els.homeFaixas.replaceChildren(fragment);
+  // As capas das series vem do provedor (o logo da playlist repete cartazes
+  // errados entre series diferentes).
+  applySeriesCovers(els.homeFaixas);
+}
+
+/** Repinta as faixas (o "Continue assistindo" mudou). */
+function refrescarFaixasHome() {
+  if (!els.home || els.home.hidden) return;
+  renderFaixasHome();
+}
+
+/**
+ * Abre o item de uma faixa da tela inicial.
+ *
+ * O clique leva para a pagina de detalhes do titulo (como no catalogo): a
+ * tela inicial e' a porta de entrada; o playback comeca no "Assista agora".
+ */
+function abrirDaHome(channel) {
+  const tipo = channel.type === 'series' ? 'series' : 'movie';
+  showView('main');
+  if (state.kind !== tipo) setKind(tipo);
+  else loadChannels({ reset: true });
+  openVodDetail(channel);
 }
 
 /** Aviso de tela vazia (sem playlist): o caminho e o menu do canto esquerdo. */
@@ -3760,7 +4001,15 @@ function posterUrl(url) {
   return text.replace(/\/w\d+_and_h\d+_bestv2\//, '/w300_and_h450_bestv2/');
 }
 
-function buildVodCard(channel) {
+/**
+ * Desenha um cartao de VOD (capa + nome).
+ *
+ * @param {object} channel item do catalogo
+ * @param {Function} [aoClicar] o que acontece no clique (por padrao, abre a
+ *   pagina de detalhes do titulo)
+ * @returns {HTMLElement} o cartao
+ */
+function buildVodCard(channel, aoClicar = null) {
   const title = cleanVodTitle(channel.name) || channel.name;
   const card = document.createElement('button');
   card.type = 'button';
@@ -3868,7 +4117,7 @@ function buildVodCard(channel) {
   card.append(poster, label, ...progresso);
   // Clique no cartao abre a pagina de detalhes; o playback fica para o
   // botao "▶ Assista agora" (e para os episodios, na pagina).
-  card.addEventListener('click', () => openVodDetail(channel));
+  card.addEventListener('click', () => (aoClicar ? aoClicar(channel) : openVodDetail(channel)));
   return card;
 }
 
