@@ -4557,7 +4557,6 @@ function renderVdEpisodes(dados) {
     meta.className = 'vd-ep-meta';
     const etiquetas = [];
     if (ep.duracao) etiquetas.push(ep.duracao);
-    if (ep.lancamento) etiquetas.push(ep.lancamento);
     if (ep.legendas && ep.legendas.length) etiquetas.push(`${ep.legendas.length} legenda(s)`);
     if (ep.direto) etiquetas.push('Direto');
     if (ep.tempoExibicao && ep.tempoExibicao !== ep.duracao) etiquetas.push(ep.tempoExibicao);

@@ -286,8 +286,8 @@ minutos:
   da grade, e os episódios
   formam uma **grade vertical** — cada episódio ocupa a **largura toda**, com a
   **capa 16/9 à esquerda** e, à direita, o **número** (`T1 · E2`), o **título**,
-  a **sinopse** e as etiquetas do que a API diz dele (**duração** e **data de
-  estreia** — o formato do arquivo e o bitrate não são etiquetas).
+  a **sinopse** e as etiquetas do que a API diz dele (**duração** — o formato
+  do arquivo e o bitrate não são etiquetas).
   Clicar num episódio toca
   aquela gravação; o que tem progresso guardado fica marcado, com a barra sobre
   a capa e o percentual. A página **abre na primeira temporada** ("Temporada 1",
