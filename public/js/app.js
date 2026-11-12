@@ -3012,7 +3012,10 @@ function renderPlaylists() {
     editar.setAttribute('aria-label', `Editar ${playlistName(entrada)}`);
     editar.dataset.action = 'edit';
     editar.dataset.id = entrada.id;
-    editar.appendChild(icone('M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z', 'M14.5 5.5l3 3'));
+    editar.appendChild(icone(
+      'M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z',
+      'm15 5 4 4',
+    ));
     // Remover: apaga a entrada da lista do navegador.
     const remover = document.createElement('button');
     remover.type = 'button';

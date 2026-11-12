@@ -426,7 +426,8 @@ de **vários provedores M3U** no mesmo navegador:
 |---|---|
 | **Salvas** | A lista: as playlists que o **usuário** adicionou neste navegador (de qualquer servidor) |
 
-O botão **Adicionar playlist** (no topo da página) abre um formulário curtinho
+O botão **Adicionar playlist** (no topo da página, alinhado à esquerda, abaixo
+do título) abre um formulário curtinho
 — nome (opcional) + URL — no topo do card: **Adicionar** salva a playlist na
 lista e passa a usá-la; **Cancelar** (ou `Esc`) fecha o formulário sem mudar
 nada.

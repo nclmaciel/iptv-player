@@ -758,6 +758,13 @@ a.btn {
   flex: none;
 }
 
+/* Na pagina de playlists o botao fica a esquerda, abaixo do titulo — e nao
+   na ponta direita do cabecalho. */
+#page-playlists .settings-head {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 /* Formulario de adicionar playlist: nome + URL, no topo do card "Salvas". */
 .pl-add {
   display: flex;
@@ -865,6 +872,9 @@ a.btn {
   color: var(--nox-muted);
 }
 .pl-actions .ico-btn svg { width: 15px; height: 15px; }
+/* A lixeira e um pouco maior: o desenho dela tem detalhes finos e fica
+   apagado no tamanho dos outros icones. */
+.pl-actions .ico-btn[data-action="remove"] svg { width: 20px; height: 20px; }
 .pl-actions .ico-btn:hover {
   color: var(--nox-text);
   background: var(--nox-glass-2);
