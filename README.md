@@ -266,9 +266,10 @@ sinopse/elenco/nota, então o servidor busca sob demanda e faz cache por alguns
 minutos:
 
 - **Herói no estilo Netflix**: o *backdrop* do título ocupa a largura toda e o
-  texto fica **sobre** a imagem — tipo, **título**, **nota em estrelas** (a nota
-  do provedor, 0-10, preenche até 5 estrelas pela metade), **duração** e
-  **classificação** e o **elenco** em pílulas. O degradê escurece a esquerda e a
+  texto fica **sobre** a imagem — **título** primeiro e, logo abaixo, a linha
+  de **tipo** (filme/série) com **duração** e **classificação**, a **nota em
+  estrelas** (a nota do provedor, 0-10, preenche até 5 estrelas pela metade) e
+  o **elenco** em pílulas. O degradê escurece a esquerda e a
   base, para o texto ficar legível sobre qualquer imagem. A **página de
   detalhes é um painel com os cantos arredondados** (o raio vem do mesmo
   `--radius` do app, e o `overflow` corta o herói e o corpo nesses cantos) e o
