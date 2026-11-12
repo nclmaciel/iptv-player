@@ -1788,8 +1788,11 @@ section.vod-detail [hidden] { display: none !important; }
      ajustam a ela, e nao a elas. */
   flex: 1 1 auto;
   min-height: 0;
-  width: min(1080px, 100%);
-  margin: 0 auto;
+  /* A coluna usa a largura toda da tela (como as faixas da Netflix): o
+     recuo lateral e' o padding da propria tela inicial, entao nao sobra
+     margem vazia nas laterais. */
+  width: 100%;
+  margin: 0;
 }
 
 /* As faixas da tela inicial: o titulo e o trilho de cartoes que desliza na

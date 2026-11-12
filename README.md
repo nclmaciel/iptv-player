@@ -976,9 +976,11 @@ série.
 - **A tela inicial tem faixas horizontais**: a coluna abre com as **faixas**
   (*Continue assistindo*, *Recomendados*, *Últimos adicionados*) e o rodapé
   fecha com a **validade da playlist** (a marca “nox” fica na barra do topo,
-  no canto direito, e não se repete aqui). A coluna é `width: min(1080px, 100%)`
-  centralizada e a **tela inicial não rola** (`overflow: hidden`): ela é um
-  painel que cabe na janela. Quem desliza é **cada faixa, na horizontal** (o
+  no canto direito, e não se repete aqui). A coluna usa a **largura toda** da
+  tela (o recuo lateral é o mesmo padding da tela inicial, `clamp(16px, 3vw,
+  40px)`): não sobra margem vazia nas laterais, e cada faixa mostra mais
+  cartões de uma vez. A **tela inicial não rola** (`overflow: hidden`): ela é
+  um painel que cabe na janela. Quem desliza é **cada faixa, na horizontal** (o
   mesmo trilho `.vod-grid` da página de busca).
 - **Os cartões encolhem para as faixas caberem**: como a tela inicial não
   rola, o JS mede o espaço que sobra para as faixas (após o título de cada uma,
