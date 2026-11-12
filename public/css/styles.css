@@ -1374,12 +1374,9 @@ section.vod-detail[hidden] { display: none !important; }
   place-items: center;
   font-size: 18px;
   line-height: 1;
-  background: rgba(var(--nox-bg-rgb), 0.68);
-  backdrop-filter: blur(4px);
+  background: none;
 }
-.vd-hero .vd-back:hover {
-  background: rgba(var(--nox-bg-rgb), 0.86);
-}
+.vd-hero .vd-back:hover { color: var(--nox-text); }
 /* Anel de foco de teclado (o botao nao tem contorno, mas o foco continua
    marcado). */
 .vd-hero .vd-back:focus-visible {
@@ -1448,11 +1445,7 @@ section.vod-detail[hidden] { display: none !important; }
 
 .cast-pill {
   display: inline-block;
-  margin: 0 6px 4px 0;
-  padding: 3px 11px;
-  border-radius: 999px;
-  background: var(--nox-glass-2);
-  border: 1px solid var(--nox-line-1);
+  margin: 0 10px 4px 0;
   font-size: 12.5px;
   color: var(--text);
 }
@@ -1466,9 +1459,20 @@ section.vod-detail[hidden] { display: none !important; }
 }
 
 .vd-actions .vd-watch { border-radius: 999px; padding: 11px 28px; font-size: 14.5px; font-weight: 700; }
-.vd-actions .vd-trailer { border-radius: 999px; padding: 10px 20px; font-size: 13.5px; background: var(--nox-glass-2); backdrop-filter: blur(4px); }
-.vd-actions .vd-fav { border-radius: 999px; width: 42px; height: 42px; font-size: 19px; background: var(--nox-glass-2); color: var(--text); }
+.vd-actions .vd-trailer { border-radius: 999px; padding: 10px 20px; font-size: 13.5px; background: var(--nox-surface-2); }
+.vd-actions .vd-fav { border-radius: 999px; width: 42px; height: 42px; font-size: 19px; background: var(--nox-surface-2); color: var(--text); }
 .vd-actions .vd-fav[aria-pressed="true"] { color: var(--nox-rating); border-color: var(--nox-warn-line); }
+/* A estrela e um icone (nao o glifo de texto): vazada quando o titulo nao e
+ * favorito, preenchida quando e. */
+.vd-actions .vd-fav svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+.vd-actions .vd-fav[aria-pressed="true"] svg { fill: currentColor; }
 
 /* Corpo: sinopse e, abaixo, os episodios. */
 .vd-body {

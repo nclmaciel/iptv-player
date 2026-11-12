@@ -269,17 +269,17 @@ minutos:
   texto fica **sobre** a imagem — **título** primeiro e, logo abaixo, a linha
   de **tipo** (filme/série) com **duração** e **classificação**, a **nota em
   estrelas** (a nota do provedor, 0-10, preenche até 5 estrelas pela metade) e
-  o **elenco** em pílulas. O degradê escurece a esquerda e a
+  o **elenco** (nomes soltos, sem pílula). O degradê escurece a esquerda e a
   base, para o texto ficar legível sobre qualquer imagem. A **página de
   detalhes é um painel com os cantos arredondados** (o raio vem do mesmo
   `--radius` do app, e o `overflow` corta o herói e o corpo nesses cantos) e o
   botão de voltar é um **botão redondo** (40 px de lado, raio 50%, sem
-  contorno — só o glifo `↩` sobre o véu escuro; o anel de foco violeta
+  contorno nem fundo — só o glifo `↩`; o anel de foco violeta
   continua marcando o foco de teclado);
 - **▶ Assista agora** (toca o título escolhido; vira **▶ Continuar · T1E2**
   quando há progresso guardado), **Trailer** (abre o trailer do YouTube em nova
-  aba — só aparece quando o provedor tem o link) e **★** para favoritar (a
-  estrela vira o mesmo favorito do cartão do catálogo);
+  aba — só aparece quando o provedor tem o link) e a **estrela** para favoritar
+  (um ícone, vazado ou preenchido; é o mesmo favorito do cartão do catálogo);
 - **Corpo enxuto**: só a **sinopse** (texto completo, uma vez só) e a grade de
   episódios — sem ficha técnica, sem poster lateral e sem painel de JSON;
 - **Séries**: as temporadas viram um **select** ("Temporada 1") sozinho acima

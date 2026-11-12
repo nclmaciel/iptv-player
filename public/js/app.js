@@ -4400,7 +4400,6 @@ function renderVodDetail() {
 
   const ehFav = state.favorites.has(detalhe.id);
   els.vdFav.setAttribute('aria-pressed', String(ehFav));
-  els.vdFav.textContent = ehFav ? '★' : '☆';
   els.vdFav.title = ehFav ? 'Remover dos favoritos' : 'Favoritar';
 
   els.vdTrailer.hidden = !(dados && dados.trailer);
@@ -4663,7 +4662,6 @@ els.vdFav.addEventListener('click', () => {
   toggleFavorite(detalhe.id, detalhe.canal && detalhe.canal.type);
   const ehFav = state.favorites.has(detalhe.id);
   els.vdFav.setAttribute('aria-pressed', String(ehFav));
-  els.vdFav.textContent = ehFav ? '★' : '☆';
   els.vdFav.title = ehFav ? 'Remover dos favoritos' : 'Favoritar';
   refreshFavoriteStars();
 });
