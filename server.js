@@ -9,13 +9,13 @@
  *
  * Rotas:
  *   GET  /api/health
- *   GET  /api/playlist?url=&refresh=1&safe=1  -> carrega/indexa a playlist
+ *   GET  /api/playlist?url=&refresh=1    -> carrega/indexa a playlist
  *   GET  /api/status?url=                 -> progresso do carregamento
  *   GET  /api/probe?url=                  -> tipo real da fonte (mpegts/hls/direct)
- *   GET  /api/channels?group=&q=&offset=&limit=&safe=1
- *   POST /api/channels/favorites          -> { ids: [...], safe: true }
- *   POST /api/channels/ids                -> { ids: [...], safe: true } (canais por id)
- *   GET  /api/vod/info?id=<idCanal>&safe=1 -> detalhes de filme/serie (Xtream)
+ *   GET  /api/channels?group=&q=&offset=&limit=
+ *   POST /api/channels/favorites          -> { ids: [...] }
+ *   POST /api/channels/ids                -> { ids: [...] } (canais por id)
+ *   GET  /api/vod/info?id=<idCanal>       -> detalhes de filme/serie (Xtream)
  *   GET  /api/vod/covers?ids=a,b,c        -> capas das series (lote)
  *   GET  /api/account?url=                -> validade da playlist (conta)
  *   GET  /api/parental                    -> estado do controle dos pais (PIN)
@@ -627,36 +627,28 @@ async function loadPlaylist(rawUrl, refresh = false) {
   }
 }
 
-function playlistSummary(data, stats, safe = false, unlocked = false) {
-  // O detector roda sempre: com o filtro ligado (safe) as categorias adultas
-  // somem; sem ele, elas aparecem marcadas como bloqueadas (locked) e so
-  // abrem com o PIN do controle dos pais.
+function playlistSummary(data, stats, unlocked = false) {
+  // O detector roda sempre: as categorias adultas aparecem marcadas como
+  // bloqueadas (locked) e so abrem com o PIN do controle dos pais.
   const adult = data.adult || analyzeAdultContent(data);
-  const esconder = safe;
   return {
     ok: true,
-    total: data.total - (esconder ? adult.adultIndexes.size : 0),
-    liveCount: data.liveIndex.length - (esconder ? adult.adultCountByType.live : 0),
+    total: data.total,
+    liveCount: data.liveIndex.length,
     // Quantas series existem de verdade (um cartao por show, nao por
     // episodio): a aba "Series" lista estas, nao os 282 mil episodios.
-    seriesTotal: data.seriesAll.length - (esconder ? adult.adultSeriesCards : 0),
+    seriesTotal: data.seriesAll.length,
     typeCounts: {
-      live: data.typeCounts.live - (esconder ? adult.adultCountByType.live : 0),
-      movie: data.typeCounts.movie - (esconder ? adult.adultCountByType.movie : 0),
-      series: data.typeCounts.series - (esconder ? adult.adultCountByType.series : 0),
+      live: data.typeCounts.live,
+      movie: data.typeCounts.movie,
+      series: data.typeCounts.series,
     },
     // Categorias organizadas pela API do provedor (Xtream), uma lista por
     // tipo de conteudo: e' o que a navegacao usa para filtrar.
     categories: {
-      live: esconder
-        ? safeCategories(data.categories.live, adult)
-        : (data.categories.live || []).map((cat) => publicCategory(cat, adult)),
-      movie: esconder
-        ? safeCategories(data.categories.movie, adult)
-        : (data.categories.movie || []).map((cat) => publicCategory(cat, adult)),
-      series: esconder
-        ? safeCategories(data.categories.series, adult)
-        : (data.categories.series || []).map((cat) => publicCategory(cat, adult)),
+      live: (data.categories.live || []).map((cat) => publicCategory(cat, adult)),
+      movie: (data.categories.movie || []).map((cat) => publicCategory(cat, adult)),
+      series: (data.categories.series || []).map((cat) => publicCategory(cat, adult)),
     },
     // Controle dos pais: as categorias adultas ficam trancadas ate o usuario
     // digitar o PIN (ver /api/parental).
@@ -668,9 +660,8 @@ function playlistSummary(data, stats, safe = false, unlocked = false) {
     // De onde veio cada lista: 'xtream' (API do provedor), 'playlist'
     // (grupos da M3U) ou 'mixed' (os dois).
     categoriesSource: data.categoriesSource || { live: 'playlist', movie: 'playlist', series: 'playlist' },
-    groups: (esconder ? safeGroups(data.groups, adult) : data.groups).map((group) => {
+    groups: data.groups.map((group) => {
       const cartasSerie = (data.seriesByGroup.get(group.key) || []).length;
-      const seriesOcultas = esconder ? (adult.adultSeriesCardsByGroup.get(group.key) || 0) : 0;
       return {
         key: group.key,
         label: group.label,
@@ -684,7 +675,7 @@ function playlistSummary(data, stats, safe = false, unlocked = false) {
           movie: group.types.movie,
           // Series: um cartao por show (o provedor entrega o mesmo cartaz de
           // varias series e a playlist lista cada episodio em separado).
-          series: Math.max(0, cartasSerie - seriesOcultas),
+          series: cartasSerie,
         },
       };
     }),
@@ -715,49 +706,6 @@ function publicCategory(category, adult = null) {
     source: category.source,
     locked: Boolean(adult && adult.adultCategoryKeys.has(category.key)),
   };
-}
-
-/**
- * Categorias sem o conteudo adulto (filtro ligado).
- *
- * A categoria adulta sai da lista; as outras perdem apenas os itens
- * bloqueados (um titulo adulto dentro de uma categoria normal).
- */
-function safeCategories(list, adult) {
-  return (list || [])
-    .filter((cat) => !adult.adultCategoryKeys.has(cat.key))
-    .map((cat) => {
-      const hidden = adult.adultCountByCategory.get(cat.key) || 0;
-      return hidden ? { ...cat, count: Math.max(0, cat.count - hidden) } : cat;
-    })
-    .filter((cat) => cat.count > 0)
-    // O `adult` precisa ir explicito: `map(publicCategory)` passaria o indice
-    // do array como segundo argumento e o `adult` viraria um numero.
-    .map((cat) => publicCategory(cat, adult));
-}
-
-/**
- * Grupos da M3U sem o conteudo adulto (filtro ligado).
- *
- * O grupo adulto some; os outros perdem os itens bloqueados na contagem.
- */
-function safeGroups(groups, adult) {
-  return (groups || [])
-    .filter((group) => !adult.adultGroups.has(group.key))
-    .map((group) => {
-      const hidden = adult.adultCountByGroup.get(group.key) || { count: 0, live: 0, movie: 0, series: 0 };
-      return {
-        ...group,
-        count: Math.max(0, group.count - hidden.count),
-        live: group.live && hidden.live === 0,
-        types: {
-          live: Math.max(0, group.types.live - hidden.live),
-          movie: Math.max(0, group.types.movie - hidden.movie),
-          series: Math.max(0, group.types.series - hidden.series),
-        },
-      };
-    })
-    .filter((group) => group.count > 0);
 }
 
 function publicChannel(channel) {
@@ -952,12 +900,10 @@ async function handleProbeApi(req, res, query) {
 async function handlePlaylistApi(req, res, query) {
   const url = query.get('url');
   if (!url) return sendJson(res, 400, { ok: false, error: 'Informe ?url=<playlist>.' });
-  // safe=1 esconde o conteudo adulto (categorias e itens).
-  const safe = query.get('safe') === '1';
   try {
     const { data, stats } = await loadPlaylist(url, query.get('refresh') === '1');
     currentPlaylist = data;
-    return sendJson(res, 200, playlistSummary(data, stats, safe, pinDoRequest(req)));
+    return sendJson(res, 200, playlistSummary(data, stats, pinDoRequest(req)));
   } catch (err) {
     return sendJson(res, 502, { ok: false, error: describeError(err) });
   }
@@ -977,32 +923,21 @@ function handleChannelsApi(req, res, query) {
   const kindParam = query.get('type') || '';
   // Filtro de conteudo: 'live' (canais), 'movie' (filmes), 'series' (cartoes).
   const kind = CONTENT_TYPES.includes(kindParam) ? kindParam : null;
-  // safe=1 esconde o conteudo adulto (o navegador liga o filtro na
-  // configuracao "Bloquear conteudo adulto").
-  const safe = query.get('safe') === '1';
   // O PIN do controle dos pais: sem ele, as categorias adultas ficam
   // trancadas (403) e os itens adultos nao aparecem nas listagens.
   const unlocked = pinDoRequest(req);
   const adult = currentPlaylist.adult || analyzeAdultContent(currentPlaylist);
   const categoriaAdulta = adult.adultCategoryKeys.has(group) || adult.adultGroups.has(group);
-  if (categoriaAdulta) {
-    // O filtro "Bloquear conteudo adulto" e' absoluto: nem o PIN abre a
-    // categoria.
-    if (safe) {
-      return sendJson(res, 403, { ok: false, error: 'Conteudo bloqueado pelo filtro de conteudo adulto.' });
-    }
+  if (categoriaAdulta && !unlocked) {
     // Sem o PIN do controle dos pais, a categoria adulta fica trancada.
-    if (!unlocked) {
-      return sendJson(res, 403, {
-        ok: false,
-        error: 'PIN necessario para acessar esta categoria.',
-        requiresPin: true,
-      });
-    }
+    return sendJson(res, 403, {
+      ok: false,
+      error: 'PIN necessario para acessar esta categoria.',
+      requiresPin: true,
+    });
   }
-  // Itens adultos ficam de fora enquanto o PIN nao foi informado (ou quando o
-  // filtro "Bloquear conteudo adulto" esta ligado).
-  const skip = (safe || !unlocked) ? adult.adultIndexes : null;
+  // Itens adultos ficam de fora enquanto o PIN nao foi informado.
+  const skip = !unlocked ? adult.adultIndexes : null;
   // Sem esta protecao, "?offset=abc" virava NaN e o slice devolvia uma lista
   // vazia (o usuario via "nenhum canal encontrado" sem motivo).
   const offset = toInt(query.get('offset'), 0, 0, Number.MAX_SAFE_INTEGER);
@@ -1084,22 +1019,18 @@ async function handleChannelsByIdsApi(req, res) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
   let ids = [];
-  let safe = false;
   try {
     const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
     ids = Array.isArray(parsed.ids) ? parsed.ids.slice(0, 5000) : [];
-    safe = parsed.safe === true;
   } catch {
     return sendJson(res, 400, { ok: false, error: 'Corpo JSON invalido.' });
   }
   // O indice guarda id -> canal: antes este handler reconstruia um Map com
   // 316 mil entradas a cada chamada (o filtro de favoritos dispara uma por
   // pagina rolada).
-  // Itens adultos so aparecem com o PIN correto (ou nunca, com o filtro
-  // "Bloquear conteudo adulto" ligado).
-  const safeFiltro = safe;
+  // Itens adultos so aparecem com o PIN correto do controle dos pais.
   const unlocked = pinDoRequest(req);
-  const adult = (safeFiltro || !unlocked)
+  const adult = !unlocked
     ? (currentPlaylist.adult || analyzeAdultContent(currentPlaylist))
     : null;
   const items = ids
@@ -1302,11 +1233,6 @@ async function handleVodInfoApi(req, res, query) {
   const channel = currentPlaylist.byId.get(id);  if (!channel) return sendJson(res, 404, { ok: false, error: 'Canal nao encontrado.' });
   const adult = currentPlaylist.adult || analyzeAdultContent(currentPlaylist);
   if (adult.adultIds.has(channel.id)) {
-    // Com o filtro de conteudo adulto ligado, o detalhe tambem some: nao basta
-    // esconder da lista, o link direto precisa ser barrado.
-    if (query.get('safe') === '1') {
-      return sendJson(res, 403, { ok: false, error: 'Conteudo bloqueado pelo filtro de conteudo adulto.' });
-    }
     // Sem o PIN do controle dos pais, o item adulto nao abre.
     if (!pinDoRequest(req)) {
       return sendJson(res, 403, {
@@ -1389,9 +1315,8 @@ async function handleVodCoversApi(req, res, query) {
   const raw = (query.get('ids') || '').trim();
   const ids = raw ? raw.split(',').map((id) => id.trim()).filter(Boolean).slice(0, 200) : [];
   if (!ids.length) return sendJson(res, 200, { ok: true, covers: {} });
-  // Capa de serie adulta so sai com o PIN (ou nunca, com o filtro ligado).
-  const safe = query.get('safe') === '1';
-  const adult = (safe || !pinDoRequest(req))
+  // Capa de serie adulta so sai com o PIN do controle dos pais.
+  const adult = !pinDoRequest(req)
     ? (currentPlaylist.adult || analyzeAdultContent(currentPlaylist))
     : null;
   const pedidos = adult ? ids.filter((id) => !adult.adultIds.has(id)) : ids;

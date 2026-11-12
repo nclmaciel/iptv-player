@@ -45,23 +45,20 @@ function post(url, body) {
 }
 
 export const api = {
-  // safe: esconde o conteudo adulto (categorias e itens) quando o filtro
-  // "Ocultar conteudo adulto" esta ligado nas configuracoes.
-  playlist: (url, refresh = false, safe = false) =>
-    get(`/api/playlist?url=${encodeURIComponent(url)}${refresh ? '&refresh=1' : ''}${safe ? '&safe=1' : ''}`),
+  playlist: (url, refresh = false) =>
+    get(`/api/playlist?url=${encodeURIComponent(url)}${refresh ? '&refresh=1' : ''}`),
   status: (url) => get(`/api/status?url=${encodeURIComponent(url)}`),
   health: () => get('/api/health'),
-  channels: ({ group = '__all__', type = '', q = '', offset = 0, limit = 200, id = '', safe = false }) => {
+  channels: ({ group = '__all__', type = '', q = '', offset = 0, limit = 200, id = '' }) => {
     const params = new URLSearchParams({ group, type, q, offset: String(offset), limit: String(limit) });
     if (id) params.set('id', id);
-    if (safe) params.set('safe', '1');
     return get(`/api/channels?${params.toString()}`);
   },
-  favorites: (ids, safe = false) => post('/api/channels/favorites', { ids, safe }),
+  favorites: (ids) => post('/api/channels/favorites', { ids }),
   // Canais por id: alimenta o grupo "Visto Recentemente" (o historico fica
   // no navegador; o servidor devolve os canais a partir dos ids).
-  channelsByIds: (ids, safe = false) => post('/api/channels/ids', { ids, safe }),
-  vodInfo: (id, safe = false) => get(`/api/vod/info?id=${encodeURIComponent(id)}${safe ? '&safe=1' : ''}`),
+  channelsByIds: (ids) => post('/api/channels/ids', { ids }),
+  vodInfo: (id) => get(`/api/vod/info?id=${encodeURIComponent(id)}`),
   vodCovers: (ids) => get(`/api/vod/covers?ids=${encodeURIComponent(ids.join(','))}`),
   account: (url) => get(`/api/account${url ? `?url=${encodeURIComponent(url)}` : ''}`),
   epg: (url, refresh = false) => get(`/api/epg?url=${encodeURIComponent(url)}${refresh ? '&refresh=1' : ''}`),

@@ -83,8 +83,6 @@ const STORE = {
   volume: 'iptv:volume',
   muted: 'iptv:muted',
   restore: 'iptv:restoreBehavior',
-  // Filtro de conteudo adulto ligado (a pagina de Configuracoes).
-  adultBlock: 'iptv:adultBlock',
   // Ordem das categorias da aba Canais ("padrao", "az" ou "za").
   channelSort: 'iptv:channelSort',
 };
@@ -150,8 +148,6 @@ const els = {
   playlistsCancel: $('#playlists-cancel'),
   // validade da playlist em uso (pagina Playlists)
   contaPlaylist: $('#conta-playlist'),
-  // filtro de conteudo adulto (configuracoes)
-  adultBlock: $('#adult-block'),
   // listas do app (configuracoes): "Visto Recentemente" e "Continue Assistindo"
   listasInfo: $('#listas-info'),
   limparCanais: $('#limpar-canais'),
@@ -298,17 +294,6 @@ function removeStored(key) {
 }
 
 /**
- * O filtro de conteudo adulto esta ligado?
- *
- * A preferencia e' do navegador (cada aba tem a sua): quando o filtro esta
- * ligado, as chamadas ao servidor levam "safe=1" e o servidor esconde as
- * categorias e os itens adultos.
- */
-function adultBlockOn() {
-  return readStored(STORE.adultBlock, false) === true;
-}
-
-/**
  * Categorias ocultas nas Configuracoes, por biblioteca.
  *
  * O storage guarda `{ live: [chaves], movie: [...], series: [...] }` no
@@ -452,7 +437,7 @@ async function refreshFavoriteKinds() {
   state.favoriteKinds.clear();
   if (ids.length) {
     try {
-      const response = await api.favorites(ids, adultBlockOn());
+      const response = await api.favorites(ids);
       for (const item of response.items) state.favoriteKinds.set(item.id, item.type);
     } catch { /* sem playlist no servidor: os contadores ficam em zero */ }
   }
@@ -468,7 +453,7 @@ async function refreshFavoriteKinds() {
 async function favoritosDoKind(kind) {
   const ids = [...state.favorites];
   if (!ids.length) return [];
-  const response = await api.favorites(ids, adultBlockOn());
+  const response = await api.favorites(ids);
   return (response.items || []).filter((item) => item.type === kind);
 }
 
@@ -943,7 +928,7 @@ async function loadPlaylist(url, refresh = false) {
   }, 700);
 
   try {
-    const data = await api.playlist(url, refresh, adultBlockOn());
+    const data = await api.playlist(url, refresh);
     stopPlaylistPoller();
     playlistLoading = false;
     state.groups = data.groups || [];
@@ -1031,7 +1016,7 @@ async function restoreLastChannel() {
   const lastId = readStored(STORE.lastChannel, null);
   if (!lastId) return;
   try {
-    const data = await api.channels({ id: lastId, safe: adultBlockOn() });
+    const data = await api.channels({ id: lastId });
     if (data.items && data.items.length) {
       const channel = data.items[0];
       // Garante que o contexto (aba + categorias) corresponda ao item.
@@ -1268,7 +1253,7 @@ async function startLivePlayback() {
   if (!row) return;
   let channel = null;
   try {
-    const data = await api.channels({ id: row.dataset.id, safe: adultBlockOn() });
+    const data = await api.channels({ id: row.dataset.id });
     channel = (data.items && data.items[0]) || null;
   } catch { /* lista indisponivel */ }
   // O usuario pode ter trocado de aba durante a consulta.
@@ -2092,7 +2077,6 @@ async function carregarBusca(chave, tipo, generation) {
         q: buscaVodTerm,
         offset: st.offset,
         limit: st.limite || BUSCA_LIMITE,
-        safe: adultBlockOn(),
       });
       // Uma resposta antiga (busca anterior, mais lenta) nao pode pintar a tela.
       if (generation !== vodSearchGeneration) return;
@@ -2379,14 +2363,12 @@ function abrirBuscaTopo() {
 /* pagina de configuracoes                                              */
 /* ------------------------------------------------------------------ */
 
-/** Preenche a pagina de configuracoes (volume salvo e filtro parental). */
+/** Preenche a pagina de configuracoes (volume salvo e controles). */
 function renderSettings() {
   const stored = readStored(STORE.volume, 1);
   const volume = typeof stored === 'number' ? stored : 1;
   // O <video> pode ter sido trocado desde o ultimo save: re-aplica o volume.
   els.video.volume = volume;
-  // O interruptor do filtro de conteudo adulto.
-  els.adultBlock.checked = adultBlockOn();
   // A classificacao das categorias de Canais e o resumo das ocultas.
   els.ordemCanais.value = channelSortOrder();
   atualizaInfoParental();
@@ -2665,42 +2647,6 @@ function aplicarCategoriasOcultas(kind) {
 
 /* --- controles da pagina de configuracoes --- */
 
-/**
- * Liga/desliga o filtro de conteudo adulto.
- *
- * O servidor ja tem o indice da playlist em cache: recarregar a playlist
- * aqui e' barato (nao baixa os 76 MB de novo) e repinta categorias,
- * contadores e listas com o filtro valendo.
- */
-async function alternarFiltroAdulto(ligado) {
-  writeStored(STORE.adultBlock, ligado);
-  toast(ligado ? 'Conteúdo adulto ocultado.' : 'Conteúdo adulto liberado.');
-  const url = readStored(STORE.playlist, '');
-  if (!url) {
-    renderGroups();
-    await loadChannels({ reset: true });
-    return;
-  }
-  await loadPlaylist(url);
-}
-
-els.adultBlock.addEventListener('change', async () => {
-  // Desligar o filtro revela o conteudo adulto: isso exige o PIN do
-  // controle dos pais. Ligar o filtro e' sempre liberado.
-  if (!els.adultBlock.checked) {
-    // O interruptor volta para "ligado" enquanto o PIN nao vem: so quem
-    // acerta a chave consegue deixar o filtro desligado.
-    els.adultBlock.checked = true;
-    const liberado = await pedirPin(PIN_TEXTO_FILTRO);
-    if (!liberado) {
-      toast('Filtro de conteúdo adulto continua ligado.', 'error');
-      return;
-    }
-    els.adultBlock.checked = false;
-  }
-  await alternarFiltroAdulto(els.adultBlock.checked);
-});
-
 // Apaga o historico de cada tipo (canais, filmes ou series).
 els.limparCanais.addEventListener('click', () => { apagarHistorico('live'); });
 els.limparFilmes.addEventListener('click', () => { apagarHistorico('movie'); });
@@ -2759,25 +2705,12 @@ els.ordemCanais.addEventListener('change', () => {
 
 let pinDialog = null; // { promise, resolver }
 
-/* Textos do dialogo do PIN. O padrao e' o do acesso a uma categoria adulta;
-   o filtro de conteudo adulto usa o seu proprio texto. */
+/* Textos do dialogo do PIN: o acesso a uma categoria adulta. */
 const PIN_TEXTO_PADRAO = {
   titulo: 'Conteúdo restrito',
   mensagem: 'Esta categoria tem conteúdo adulto. Digite o PIN para acessar.',
   botao: 'Acessar',
   aviso: 'Conteúdo adulto liberado.',
-  // Guardar o PIN na aba: a categoria adulta liberada fica acessivel sem
-  // pedir a chave de novo.
-  guardar: true,
-};
-const PIN_TEXTO_FILTRO = {
-  titulo: 'Desativar filtro de conteúdo adulto',
-  mensagem: 'Desligar o filtro torna as categorias adultas visíveis. Digite o PIN para confirmar.',
-  botao: 'Desativar',
-  aviso: '', // quem avisa do resultado e' a propria alternancia do filtro
-  // Aqui o PIN so confirma a troca: ele NAO fica guardado na aba, porque o
-  // filtro desligado ainda mantem as categorias adultas trancadas.
-  guardar: false,
 };
 
 /**
@@ -2828,11 +2761,10 @@ async function confirmarPin() {
     return;
   }
   // O PIN fica so na memoria desta aba: recarregar a pagina tranca tudo.
-  // No caso do filtro o PIN nao e' guardado: ele so confirma a troca.
-  const texto = pinDialog ? pinDialog.texto : PIN_TEXTO_PADRAO;
-  if (texto.guardar !== false) api.setParentalPin(pin);
+  api.setParentalPin(pin);
+  const aviso = pinDialog ? pinDialog.texto.aviso : PIN_TEXTO_PADRAO.aviso;
   fecharDialogoPin(true);
-  if (texto.aviso) toast(texto.aviso);
+  if (aviso) toast(aviso);
 }
 
 els.pinConfirm.addEventListener('click', () => { confirmarPin(); });
@@ -3237,7 +3169,7 @@ async function recarregarPlaylist(url, botao) {
     } else {
       // As outras: so o cache do servidor e' renovado (o app nao troca de
       // playlist por causa de um recarregamento).
-      await api.playlist(url, true, adultBlockOn());
+      await api.playlist(url, true);
       ok = true;
     }
   } catch {
@@ -3638,7 +3570,7 @@ async function loadChannels({ reset = false } = {}) {
       const ids = state.recent.slice(0, RECENT_MAX);
       data = { total: 0, items: [] };
       if (ids.length) {
-        const response = await api.channelsByIds(ids, adultBlockOn());
+        const response = await api.channelsByIds(ids);
         const porId = new Map(response.items.map((item) => [item.id, item]));
         data.items = ids.map((id) => porId.get(id)).filter(Boolean);
         data.total = data.items.length;
@@ -3660,7 +3592,6 @@ async function loadChannels({ reset = false } = {}) {
         q: state.query,
         offset: state.offset,
         limit: PAGE_SIZE,
-        safe: adultBlockOn(),
       }));
     }
     if (generation !== loadGeneration) return; // resposta de outra era: descarta
@@ -4237,7 +4168,7 @@ function openVodDetail(channel) {
   renderVodDetail();
   // Item adulto sem o PIN do controle dos pais: o servidor pede a chave e o
   // app repete o pedido depois que ela e' informada.
-  comPin(() => api.vodInfo(channel.id, adultBlockOn())).then((res) => {
+  comPin(() => api.vodInfo(channel.id)).then((res) => {
     // O usuario pode ter aberto outro titulo enquanto este carregava.
     if (!state.vodDetail.aberto || state.vodDetail.id !== channel.id) return;
     state.vodDetail.dados = res.detail;
@@ -5109,9 +5040,6 @@ window.iptv = {
   usarPlaylist,
   salvarPlaylist,
   removerPlaylist,
-  // Filtro de conteudo adulto.
-  adultBlockOn,
-  alternarFiltroAdulto,
   // Controle dos pais.
   pedirPin,
   // Progresso do VOD ("Continue Assistindo").

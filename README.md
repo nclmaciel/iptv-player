@@ -61,7 +61,7 @@ playlist** → cole a URL nova → **Usar**.
    para adicionar a primeira.
    - O **menu do canto superior esquerdo** guarda o que não é catálogo:
      **Configuração de playlists** (os provedores M3U salvos neste navegador) e
-     **Configurações** (playlist, EPG, filtro adulto e controle dos pais). O
+     **Configurações** (playlist, EPG e controle dos pais). O
      painel fecha com `Esc`, com clique fora ou ao escolher um item.
 2. **Canais/Filmes/Séries** (na barra do topo): entram na biblioteca
    correspondente (carregando no ato a playlist salva, se houver).
@@ -329,14 +329,11 @@ da fonte, não do player.
 ## Página de Configurações
 
 Acessível pelo **menu do canto superior esquerdo** (na biblioteca ou em
-qualquer tela) — item **Configurações**. No topo, a barra do interruptor
-**Ocultar conteúdo adulto** (filtro parental): esconde canais, filmes e
-séries de categorias adultas (`XXX`, `Adult`, `Erótico`…). Ligar o filtro é
-livre; **desligar** exige o **PIN** do controle dos pais. Abaixo, os cards
-**Ocultar categorias** (Canais, Filmes e Séries), **Classificação** (ordem das
-categorias de Canais), **Controle dos pais**, com a troca do **PIN** que abre
-as categorias adultas (atual, novo e confirmação), e **Limpar histórico**, com
-um botão para cada tipo de lista.
+qualquer tela) — item **Configurações**. Os cards são **Ocultar categorias**
+(Canais, Filmes e Séries), **Classificação** (ordem das categorias de Canais),
+**Controle dos pais**, com a troca do **PIN** que abre as categorias adultas
+(atual, novo e confirmação), e **Limpar histórico**, com um botão para cada
+tipo de lista.
 
 A URL da playlist não fica mais na tela: o app carrega a última URL salva neste
 navegador (a que o usuário adicionou em **Playlists**). Trocar ou gerenciar
@@ -374,20 +371,6 @@ clique, a memória da aba é limpa junto: contadores e listas somem na hora, e o
 app avisa no rodapé. Cada botão só fica habilitado
 quando há algo do seu tipo para apagar.
 
-**Filtro parental.** A preferência fica no navegador
-(`localStorage: iptv:adultBlock`, padrão desligado) e vale por navegador, não
-por conta: em outro computador o filtro começa desligado. O interruptor é
-**grafite** (sem o violeta do destaque): ligado, ele fica com o trilho escuro e
-a bola clara. Categorias com rótulo
-adulto do provedor (`XXX`, `Adult`, `Erotico`, `Sexy`, `Playboy`…) somem
-inteiras; títulos só são bloqueados quando carregam uma marca explícita
-(`pornô`, `hentai`, `brazzers`, `onlyfans`) — palavras ambíguas como
-*playboy*, *milf* e *xxx* ficam de fora, para não derrubar obras normais como
-*Um Playboy em Apuros*, *American Playboy*, *Mansão das MILFs*, *xXx: Reativado*
-ou o canal *Essex*. Com o filtro ligado, o servidor devolve as
-listas, as contagens e os detalhes de VOD já sem o conteúdo adulto (`safe=1`),
-inclusive atalhos por id (favoritos, último canal).
-
 **Controle dos pais (PIN).** Toda categoria com conteúdo adulto fica
 **trancada**: ela continua visível na navegação (com um cadeado ao lado do
 nome), mas clicking nela abre um diálogo que pede o **PIN**. O PIN padrão é
@@ -409,14 +392,6 @@ nome), mas clicking nela abre um diálogo que pede o **PIN**. O PIN padrão é
 - Enquanto o PIN não é informado, os **itens adultos ficam fora** das
   listagens gerais (busca, "todos", favoritos, "visto recentemente"): só a
   categoria trancada os devolve, depois do PIN.
-- O filtro **Ocultar conteúdo adulto** é absoluto: ligado, ele esconde a
-  categoria e o servidor recusa o acesso **mesmo com o PIN correto**.
-- **Desligar** o filtro exige o **PIN** do controle dos pais: o app abre o
-  diálogo do PIN e só desliga o interruptor se a chave for a certa (o PIN
-  errado ou o cancelamento deixam o filtro ligado). Ligar o filtro é
-  sempre liberado. Nesse caso o PIN **não** fica guardado na aba: ele só
-  confirma a troca — as categorias adultas continuam trancadas e pedem o
-  PIN de novo quando são abertas.
 - O PIN nunca sai do servidor pela API: `/api/parental` devolve só o estado
   (`required`, `padrao`) — se o PIN ainda é o padrão `0000` ou já foi
   personalizado.
@@ -490,10 +465,7 @@ navegador ──> servidor Node local (http://127.0.0.1:4300)
   `/api/parental`, `/api/parental/check`, `/api/parental/pin`,
   `/api/epg*`, `/api/status`, `/api/health`, `/api/probe`, `/api/proxy`) e
   arquivos estáticos.
-  As rotas de conteúdo aceitam `safe=1` (ou `{ "safe": true }` nos POSTs):
-  com o filtro parental ligado, categorias, itens e contagens adultas são
-  omitidos; `/api/vod/info` de um item bloqueado responde `403`.
-  As rotas de conteúdo também aceitam o header **`X-Parental-Pin`**: com o PIN
+  As rotas de conteúdo aceitam o header **`X-Parental-Pin`**: com o PIN
   certo, as categorias adultas abrem; sem ele, respondem `403` com
   `requiresPin`. O PIN é conferido no servidor (`config.json` → `parentalPin`),
   vale para todos os navegadores e só existe na memória da aba do browser.
@@ -534,13 +506,12 @@ navegador ──> servidor Node local (http://127.0.0.1:4300)
   - sem marcação no caminho: arquivo de VOD (MP4/MKV…) vira filme, ou série se
     o nome casa com padrão de episódio (`S01E143`); streams `.ts`/`.m3u8`
     contidos no caminho comum são canais ao vivo.
-- `lib/adult.js` — filtro parental: marca, uma única vez por carga, as
-  categorias adultas (rótulo do provedor, ou o grupo da M3U sem API) e os itens
-  com marca explícita no título. Produz os conjuntos que o servidor consulta
-  por pedido (`adultIndexes` por posição, `adultIds` por id), além das
-  contagens por categoria/grupo usadas para corrigir os totais quando o filtro
-  está ligado — e o conjunto `adultCategoryKeys`, que marca no resumo quais
-  categorias ficam trancadas atrás do PIN do controle dos pais.
+- `lib/adult.js` — detecção de conteúdo adulto: marca, uma única vez por carga,
+  as categorias adultas (rótulo do provedor, ou o grupo da M3U sem API) e os
+  itens com marca explícita no título. Produz os conjuntos que o servidor
+  consulta por pedido (`adultIndexes` por posição, `adultIds` por id) — e o
+  conjunto `adultCategoryKeys`, que marca no resumo quais categorias ficam
+  trancadas atrás do PIN do controle dos pais.
 - `lib/epg.js` — parser XMLTV streaming (sem DOM), janelas de programação.
 - `lib/vod.js` — normaliza o que a API Xtream devolve para a página de
   detalhes: `get_vod_info` (filme) e `get_series_info` (série + temporadas).
@@ -897,9 +868,9 @@ filtro de SSRF, organização de categorias (casamento grupo → categoria ofici
 separação por tipo, hierarquia e o caminho sem API), detecção de conteúdo
 adulto (categoria × título, sem falso positivo em "Essex"/"Sex Education"),
 **controle dos pais** (categoria adulta trancada no resumo, `403` com
-`requiresPin` sem PIN, PIN errado, categoria abrindo com o PIN certo, filtro
-adulto bloqueando mesmo com PIN, conferência do PIN e troca gravando no
-`config.json`) e testes de integração da API — inclusive a regressão da porta
+`requiresPin` sem PIN, PIN errado, categoria abrindo com o PIN certo,
+conferência do PIN e troca gravando no `config.json`) e testes de integração
+da API — inclusive a regressão da porta
 ocupada (a segunda instância precisa sair com código 1, não ficar viva sem
 escutar) e as da
 robustez com o provedor (download repetido após 502, erro 4xx não repetido,

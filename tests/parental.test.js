@@ -34,8 +34,8 @@ const M3U = [
 ].join('\n');
 
 // Segunda playlist: DUAS categorias normais de filmes (mais uma adulta) e
-// duas linhas na mesma categoria normal. E' o cenario que quebrava o resumo
-// com o filtro ligado (safe=1) e que revela o "limit" padrao quebrado.
+// duas linhas na mesma categoria normal. E' o cenario que revela o "limit"
+// padrao quebrado.
 const M3U_MULTI = [
   '#EXTM3U',
   '#EXTINF:-1 group-title="Filmes | Lancamentos",Filme Normal 1',
@@ -166,16 +166,6 @@ test('com o PIN certo a categoria adulta abre', async () => {
   assert.equal(data.items[0].name, 'Canal Adulto');
 });
 
-test('o filtro "Bloquear conteudo adulto" bloqueia mesmo com PIN', async () => {
-  const key = await chaveCategoriaAdulta();
-  const res = await fetch(`${BASE}/api/channels?group=${encodeURIComponent(key)}&type=live&safe=1`, {
-    headers: { 'X-Parental-Pin': '0000' },
-  });
-  const data = await res.json();
-  assert.equal(res.status, 403);
-  assert.equal(data.requiresPin, undefined);
-});
-
 test('/api/parental/check confere o PIN', async () => {
   const ok = await fetch(`${BASE}/api/parental/check`, {
     method: 'POST',
@@ -239,25 +229,6 @@ test('trocar o PIN exige o atual, grava no config e libera o novo', async () => 
 /* regressoes                                                         */
 /* ------------------------------------------------------------------ */
 
-test('o filtro ligado nao quebra o resumo com varias categorias normais', async () => {
-  // A playlist tem duas categorias normais de filmes (mais a adulta). Com o
-  // filtro ligado, as duas normais sobrevivem: o resumo precisa responder
-  // 200 e listar as duas.
-  const res = await fetch(`${BASE}/api/playlist?url=${encodeURIComponent(PLAYLIST_MULTI)}&safe=1`);
-  const data = await res.json();
-  assert.equal(res.status, 200);
-  assert.equal(data.ok, true);
-
-  const movie = data.categories.movie || [];
-  assert.equal(movie.length, 2);
-  // A categoria adulta saiu; as duas normais ficaram.
-  assert.equal(movie.some((cat) => cat.locked), false);
-  assert.deepEqual(movie.map((cat) => cat.label).sort(), ['Comedia', 'Lancamentos']);
-  // O contador da categoria com dois filmes continua 2.
-  const lancamentos = movie.find((cat) => cat.label === 'Lancamentos');
-  assert.equal(lancamentos.count, 2);
-});
-
 test('sem "limit" o servidor usa a janela padrao (nao devolve 1 item)', async () => {
   await fetch(`${BASE}/api/playlist?url=${encodeURIComponent(PLAYLIST_MULTI)}`);
   const key = 'movie:m3u:Filmes | Lancamentos';
@@ -268,10 +239,4 @@ test('sem "limit" o servidor usa a janela padrao (nao devolve 1 item)', async ()
   assert.equal(semLimitData.limit, 200);
   assert.equal(semLimitData.items.length, 2);
   assert.equal(semLimitData.total, 2);
-
-  // Com o filtro ligado, a categoria normal continua valendo.
-  const comSafe = await fetch(`${BASE}/api/channels?group=${encodeURIComponent(key)}&type=movie&safe=1`);
-  const comSafeData = await comSafe.json();
-  assert.equal(comSafe.status, 200);
-  assert.equal(comSafeData.items.length, 2);
 });
