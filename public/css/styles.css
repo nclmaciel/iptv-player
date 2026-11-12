@@ -850,6 +850,7 @@ a.btn {
   background: transparent;
   color: var(--nox-muted);
   font: inherit;
+  padding: 0;
   cursor: pointer;
   display: grid;
   place-items: center;
