@@ -1743,10 +1743,9 @@ section.vod-detail [hidden] { display: none !important; }
 .home[hidden] { display: none !important; }
 
 /* A tela inicial e um painel que CABE na janela: ela nunca rola. Nao ha
-   cartoes aqui — a tela e' o DESTAQUE (o ultimo filme/serie assistido) em
-   texto puro: o rotulo da secao, o nome do item (clicavel), onde parou e a
-   barra de progresso. Nao ha mais botoes de entrada: Canais/Filmes/Series
-   estao na barra do topo e playlists/configuracoes no menu do canto
+   cartoes nem destaque aqui — a marca abre a coluna, os avisos (sem playlist
+   / carregando) ocupam o meio e a validade fecha o rodape. Canais/Filmes/
+   Series estao na barra do topo e playlists/configuracoes no menu do canto
    superior esquerdo. */
 .home {
   --home-line: var(--nox-line-1);
@@ -1765,8 +1764,8 @@ section.vod-detail [hidden] { display: none !important; }
   padding: 20px clamp(16px, 3vw, 40px);
 }
 
-/* A coluna: larga, mas com limite. Ela ocupa a altura toda da tela: o
-   destaque fica no meio e a linha de validade fecha a coluna no fim. */
+/* A coluna: larga, mas com limite. Ela ocupa a altura toda da tela: a marca
+   fica no alto, os avisos no meio e a linha de validade fecha a coluna. */
 .home-coluna {
   display: flex;
   flex-direction: column;
@@ -1833,105 +1832,13 @@ section.vod-detail [hidden] { display: none !important; }
   font-size: 12px;
 }
 
-/* O DESTAQUE: sem cartao. E' o rotulo da secao + o texto do ultimo item
-   assistido (o nome abre o item). O bloco fica no meio da coluna. */
-.home-destaque {
+/* Os avisos de tela vazia (sem playlist / carregando): ocupam o meio da
+   coluna, entre a marca e a validade. */
+.home-secoes {
   display: flex;
   flex-direction: column;
   justify-content: center;
   flex: 1 1 auto;
-  min-height: 0;
-}
-.home-destaque:empty { display: none; }
-
-.home-destaque-bloco {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-/* O rotulo da secao ("Continue Assistindo", "Visto Recentemente" ou o nome
-   do grupo do provedor). */
-.home-secao-titulo {
-  flex: none;
-  margin: 0;
-  color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
-
-/* O texto do destaque: um botao SEM moldura (sem cartao, sem borda, sem
-   fundo) — e' so texto clicavel: o nome abre o item. */
-.home-destaque-acao {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  width: 100%;
-  max-width: 620px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--nox-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.home-destaque-acao:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 6px;
-}
-
-.home-destaque-nome {
-  font-size: clamp(30px, 4.4vw, 54px);
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -0.015em;
-  transition: color 0.16s ease;
-}
-.home-destaque-acao:hover .home-destaque-nome,
-.home-destaque-acao:focus-visible .home-destaque-nome { color: var(--accent); }
-
-.home-destaque-info {
-  color: var(--muted);
-  font-size: 15px;
-  line-height: 1.45;
-}
-
-/* A barra de progresso: a mesma da Biblioteca, so que maior. */
-.home-destaque-barra {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  margin-top: 2px;
-}
-.home-destaque-progresso {
-  position: relative;
-  flex: 1;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--nox-line-2);
-  overflow: hidden;
-}
-.home-destaque-progresso-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: 999px;
-  background: var(--nox-gradient);
-}
-.home-destaque-pct {
-  color: var(--nox-text);
-  font-size: 14px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Os avisos de tela vazia (sem playlist / carregando). */
-.home-secoes {
-  flex: 0 1 auto;
   min-height: 0;
 }
 .home-vazia-total {
@@ -2373,12 +2280,8 @@ section.vod-detail [hidden] { display: none !important; }
 
 /* ---------------- tela inicial: telas estreitas ---------------- */
 
-/* Sem cartoes, o destaque e' so texto: nas telas estreitas o nome encolhe e
-   a barra de progresso acompanha a largura da coluna. */
 @media (max-width: 720px) {
   .home { padding-top: 16px; }
-  .home-destaque-nome { font-size: clamp(26px, 8vw, 40px); }
-  .home-destaque-acao { max-width: 100%; }
 }
 
 /* ---------------- luz ambiente no fundo ---------------- */
@@ -2429,11 +2332,10 @@ body::before {
 
 /* ---------------- movimento reduzido ---------------- */
 
-/* O cartao da tela inicial (e o menu da barra) usam movimento leve como
-   parte do feedback de foco. Quem pede menos movimento recebe o mesmo estado
-   sem animacao — o anel de foco continua marcando onde o cursor esta. */
+/* O menu da barra usa movimento leve como parte do feedback de foco. Quem
+   pede menos movimento recebe o mesmo estado sem animacao — o anel de foco
+   continua marcando onde o cursor esta. */
 @media (prefers-reduced-motion: reduce) {
-  .home-destaque-nome,
   .menu-item,
   .vod-fav { transition: none; }
   .vod-fav:hover { transform: none; }

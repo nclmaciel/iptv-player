@@ -49,23 +49,15 @@ playlist** → cole a URL nova → **Usar**.
    **estilo Netflix**: o **menu** no **canto superior esquerdo**, a **lupa**, a
    **navegação em texto** — **Início**, **Canais**, **Filmes**, **Séries** —
    **centralizada**, com o item ativo em **pílula branca** (texto escuro)).
-   No alto da tela inicial fica a **logo “nox”**.
-   Abaixo dela vem o **destaque**: o **último filme/série assistido** (o mais
-   recente do histórico) em **texto puro** — a tela inicial **não tem
-   cartões**. Ela mostra o **rótulo da seção** (**Continue Assistindo**,
-   **Visto Recentemente** ou o nome do grupo), o **nome do item** (grande e
-   clicável), **onde parou** e a **barra com o percentual**. Clicar no nome
-   abre o item: **filme/série abre a página de detalhes** (a aba do item entra
-   em cena) e **canal ao vivo toca na hora** (a aba Canais entra em cena). Sem
-   histórico de VOD, o destaque é o **canal visto por último**; sem nenhum
-   histórico, é o **primeiro item do grupo que a API devolve**. A tela inicial
-   **não rola**: o destaque fica no meio da coluna e a validade fecha o rodapé.
-   Para ver qualquer coisa a tela precisa da playlist: a URL guardada no
-   navegador é carregada automaticamente (o servidor já a tem em cache).
-   A **validade da playlist** fica no **rodapé da coluna, centralizada** (o app
+   No alto da tela inicial fica a **logo “nox”**. A tela inicial **não tem
+   destaque nem cartões**: ela é a marca, o aviso (quando não há playlist) e a
+   **validade da playlist** no **rodapé da coluna, centralizada** (o app
    pergunta ao provedor — `user_info` do Xtream — e some com a linha quando não
    há dados); a página **Playlists** mostra o mesmo dado abaixo do título.
-   Sem playlist carregada o catálogo fica vazio e o aviso aponta o menu.
+   A tela **não rola**.
+   Para ver o catálogo a tela precisa da playlist: a URL guardada no navegador
+   é carregada automaticamente (o servidor já a tem em cache).
+   Sem playlist carregada o aviso aponta o menu.
    - O **menu do canto superior esquerdo** guarda o que não é catálogo:
      **Playlists** (os provedores M3U salvos neste navegador) e
      **Configurações** (playlist, EPG e controle dos pais). O
@@ -376,9 +368,9 @@ tem um botão para cada tipo: **Limpar canais** apaga o **Visto Recentemente**;
 correspondente, mantendo o outro. Como as listas são por playlist (cada uma tem
 a sua chave no `localStorage`), os botões apagam o histórico de **todas as
 playlists** deste navegador. Os **favoritos** não são apagados. Depois do
-clique, a memória da aba é limpa junto: contadores, listas e o destaque da tela
-inicial somem na hora, e o app avisa no rodapé. Cada botão só fica habilitado
-quando há algo do seu tipo para apagar.
+clique, a memória da aba é limpa junto: contadores e listas somem na hora, e
+o app avisa no rodapé. Cada botão só fica habilitado quando há algo do seu
+tipo para apagar.
 
 **Controle dos pais (PIN).** Toda categoria com conteúdo adulto fica
 **trancada**: ela continua visível na navegação (com um cadeado ao lado do
@@ -548,8 +540,8 @@ navegador ──> servidor Node local (http://127.0.0.1:4300)
   `seriesId` do provedor (a playlist repete o mesmo show em várias
   categorias, cada uma com o seu cartão). O `app.js` cuida do storage e da
   tela; este módulo só decide o que entra, o que sai e o que cada URL
-  retoma. A **tela inicial** (o **destaque** — o último filme/série assistido,
-  em texto puro, sem cartão) é montada pelo `app.js` (`renderHome`).
+  retoma. A **tela inicial** (a **marca**, os **avisos** e a **validade da
+  playlist**) é montada pelo `app.js` (`renderHome`).
 
 ### Índice em memória
 
@@ -857,9 +849,9 @@ inicial**, com altura de `clamp(38px, 6vh, 58px)`, e escala sozinha
 (`width: auto`). A **barra do topo não tem mais a marca**: ela ficou só com o
 menu e a navegação.
 
-A **tela inicial carrega a marca**: a logo “nox” abre a coluna, acima do
-destaque. A barra do topo é o cabeçalho de todas as telas e não repete o
-lockup.
+A **tela inicial carrega a marca**: a logo “nox” abre a coluna, acima dos
+avisos e da validade. A barra do topo é o cabeçalho de todas as telas e não
+repete o lockup.
 
 O **símbolo do app** (`public/img/logo.svg`) é a **mesma lua crescente** do
 lockup, no mesmo gradiente — sem o triângulo de play antigo. O favicon
@@ -967,16 +959,11 @@ série.
   botão de menu) e o da direita (até o recuo da barra) —, limitado a 120 px:
   assim a barra cresce **proporcionalmente** em qualquer largura, sem nunca
   invadir o menu. A barra também é remedida quando a janela muda de tamanho.
-- **A tela inicial não rola e não tem cartões**: ela é um painel que cabe na
-  janela (`overflow: hidden` na própria tela; a janela do navegador nunca
-  cresce) e o conteúdo é **um só item** — o **destaque** (o último
-  filme/série assistido), em **texto puro**: o **rótulo da seção**, o **nome**
-  (grande, `clamp(30px, 4.4vw, 54px)`), **onde parou** e a **barra de
-  progresso**. O nome é um `<button>` **sem moldura** (sem borda, sem fundo,
-  sem capa): é ele que abre o item (detalhes de filme/série ou o canal ao
-  vivo). O bloco fica no meio da coluna (`justify-content: center`) e o texto
-  tem `max-width: 620px`, para a barra não esticar pela tela toda. A coluna
-  é `width: min(1080px, 100%)` centralizada.
+- **A tela inicial não rola e não tem cartões nem destaque**: ela é um painel
+  que cabe na janela (`overflow: hidden` na própria tela; a janela do navegador
+  nunca cresce). O alto da coluna é a **marca “nox”**, o meio recebe os
+  **avisos** (sem playlist / carregando) e o rodapé fecha com a **validade da
+  playlist**. A coluna é `width: min(1080px, 100%)` centralizada.
 - **A capa que falha vira iniciais** (no catálogo da biblioteca): se a imagem
   do provedor não carrega (link morto, 403 de hotlink), o cartão mostra as
   iniciais do titulo no lugar — a coluna não desmonta.
@@ -991,8 +978,7 @@ série.
   e **24 s**, em `transform` apenas), como o "ambiente" do YouTube.
 - **A tela inicial e um landmark `main`** (a biblioteca tambem e, mas fica
   escondida enquanto ela esta visivel): o leitor de tela sempre tem um unico
-  ponto de entrada. O destaque e um `<button>` de texto (o nome abre o
-  item) e a tela vazia explica em texto o que falta.
+  ponto de entrada, e a tela vazia explica em texto o que falta.
 - **A rolagem é interna**: a janela do navegador nunca cresce com o conteúdo.
   Lista de canais, catálogo de filmes/séries, categorias e página de
   Configurações rolam dentro dos seus próprios painéis (`#main-ui` é um flex

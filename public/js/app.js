@@ -124,12 +124,11 @@ const els = {
   favToggle: $('#fav-toggle'),
   epgNow: $('#epg-now'),
   epgList: $('#epg-list'),
-  // tela inicial (o destaque: o ultimo filme/serie assistido, em tamanho
-  // grande, e a validade da playlist no rodape da coluna)
+  // tela inicial (a marca no alto da coluna e a validade da playlist no
+  // rodape)
   home: $('#home'),
   homeColuna: $('#home-coluna'),
   homeConta: $('#home-conta'),
-  homeDestaque: $('#home-destaque'),
   homeSecoes: $('#home-secoes'),
   mainUi: $('#main-ui'),
   // cabecalho do app (presente na tela inicial, na biblioteca e na busca)
@@ -1546,146 +1545,48 @@ function currentView() {
 }
 
 /* ------------------------------------------------------------------ */
-/* tela inicial: catalogo de coluna                                    */
+/* tela inicial: marca + validade                                       */
 /* ------------------------------------------------------------------ */
 //
-// A tela inicial nao e mais um launcher de botoes: e um catalogo de coluna
-// unica que ROLA para baixo. Cada item e um cartao na HORIZONTAL (capa a
-// esquerda, informacoes a direita) e as secoes sao:
-//
-//   Continue Assistindo  — o que o usuario comecou e nao terminou (local);
-//   Visto Recentemente   — os canais ao vivo assistidos (vem do servidor).
-//
-// A ordem segue a MESMA regra das abas da biblioteca: a tela abre no
-// historico do usuario quando ele existe (Continue Assistindo, depois Visto
-// Recentemente) e, sem historico, no primeiro grupo que a API devolve.
-//
-// As duas listas ja existiam no app (categorias da Biblioteca); aqui elas sao
-// a porta de entrada. O que nao e catalogo — playlists e configuracoes — mora
-// no menu do canto superior esquerdo da barra.
-
-/* A tela inicial NAO tem cartoes: ela mostra UM item — o DESTAQUE (o ultimo
-   filme/serie assistido) em texto puro (rotulo, nome, onde parou e a barra
-   de progresso). A tela cabe na janela sem rolar. */
+// A tela inicial nao tem destaque nem cartoes: a logo "nox" abre a coluna e,
+// no rodape, fica a validade da playlist. Sem playlist carregada, a tela
+// mostra o aviso com o caminho para o menu. O que nao e catalogo (playlists e
+// configuracoes) mora no menu do canto superior esquerdo da barra.
 
 /** A tela inicial ja pediu a playlist (evita dois downloads). */
 let homePediuPlaylist = false;
 
 /**
- * Geracao da montagem da tela inicial.
+ * Prepara a tela inicial.
  *
- * A montagem e assincrona (busca os canais vistos e o grupo do
- * provedor): duas chamadas podem se cruzar e a mais antiga escreveria
- * as secoes por cima das novas. Cada montagem guarda a geracao e so escreve
- * se ela ainda for a ultima.
+ * A URL guardada no navegador ja e a escolha do usuario: a tela pede a
+ * playlist ao servidor (que ja a tem em cache) em vez de exigir mais um
+ * clique. A propria carga chama renderHome() no fim.
  */
-let homeGeracao = 0;
-
-/**
- * O primeiro item que a API devolve, com o nome do grupo.
- *
- * E' o ponto de partida da tela inicial quando o usuario nao tem historico:
- * o mesmo grupo que a aba ativa abriria.
- *
- * @returns {Promise<{titulo: string, item: object}|null>} null sem grupo
- */
-async function primeiroItemDaApi() {
-  const kind = KINDS[state.kind] ? state.kind : 'live';
-  const categoria = primeiraCategoria(kind);
-  if (!categoria) return null;
-  const data = await api.channels({
-    group: categoria.key,
-    type: kind,
-    offset: 0,
-    limit: 1,
-    safe: adultBlockOn(),
-  }).catch(() => null);
-  if (!data || !data.items || !data.items.length) return null;
-  return { titulo: categoria.label, item: data.items[0] };
-}
-
-/**
- * Monta a tela inicial.
- *
- * O ponto de partida e o mesmo das abas: o historico do usuario quando
- * existe (Continue Assistindo, depois Visto Recentemente) e, sem historico,
- * o primeiro grupo que a API devolve. O item escolhido vira o destaque (com
- * o rotulo da secao).
- *
- * O Continue Assistindo vem da memoria (o progresso esta no navegador); os
- * canais vistos e o grupo do provedor vem do servidor, que precisa de uma
- * playlist carregada.
- */
-async function renderHome() {
-  const geracao = ++homeGeracao;
+function renderHome() {
   if (els.home.hidden) return;
   renderAccountInfo();
 
-  // Sem playlist em memoria a tela inicial nao tem catalogo. A URL guardada
-  // no navegador ja e a escolha do usuario: ele nao precisa repetir a
-  // decisao num clique so para ver a tela inicial. A carga e pedida aqui (o
-  // servidor ja a tem em cache) e a propria carga remonta a tela.
-  if (!state.groups.length) {
-    const stored = readStored(STORE.playlist, '');
-    if (!stored) {
-      if (geracao === homeGeracao) {
-        els.homeDestaque.replaceChildren();
-        els.homeSecoes.replaceChildren(vaziaHome());
-      }
-      return;
-    }
-    if (geracao === homeGeracao) {
-      els.homeDestaque.replaceChildren();
-      els.homeSecoes.replaceChildren(carregandoHome());
-    }
-    if (!homePediuPlaylist) {
-      homePediuPlaylist = true;
-      loadPlaylist(stored).then((ok) => {
-        homePediuPlaylist = false;
-        if (ok) return; // a propria carga chama renderHome() no fim
-        els.homeDestaque.replaceChildren();
-        els.homeSecoes.replaceChildren(vaziaHome('Não foi possível carregar a playlist. Tente de novo pelo menu.'));
-      }).catch(() => { homePediuPlaylist = false; });
-    }
+  if (state.groups.length) {
+    els.homeSecoes.replaceChildren();
     return;
   }
 
-  // A tela inicial mostra UM item: o DESTAQUE (o ultimo filme/serie
-  // assistido), sem cartao. A ordem de escolha: historico do usuario
-  // (Continue Assistindo), canais vistos (Visto Recentemente) e, sem nenhum
-  // dos dois, o primeiro item do grupo da API.
-  const progresso = state.progress.slice(0, 1);
-
-  // Sem historico de VOD, o destaque pode ser o canal visto por ultimo — a
-  // lista dos canais vistos vem do servidor.
-  let recentes = [];
-  if (!progresso.length && state.recent.length) {
-    const respostaRecentes = await api.channelsByIds(state.recent.slice(0, 1), adultBlockOn()).catch(() => null);
-    if (respostaRecentes) recentes = respostaRecentes.items || [];
+  // Sem playlist em memoria a tela mostra o aviso (ou o carregamento) — a
+  // marca e a validade continuam no lugar.
+  const stored = readStored(STORE.playlist, '');
+  if (!stored) {
+    els.homeSecoes.replaceChildren(vaziaHome());
+    return;
   }
-
-  let destaque = null;
-  let titulo = '';
-
-  if (progresso.length) {
-    destaque = homeDeProgresso(progresso[0]);
-    titulo = 'Continue Assistindo';
-  } else if (recentes.length) {
-    destaque = homeDeItem(recentes[0]);
-    titulo = 'Visto Recentemente';
-  } else {
-    const grupo = await primeiroItemDaApi();
-    if (grupo) {
-      destaque = homeDeItem(grupo.item);
-      titulo = grupo.titulo;
-    }
-  }
-
-  // Outra montagem comecou enquanto esta buscava as listas: a mais nova
-  // escreve por cima — esta nao escreve nada (evita telas duplicadas).
-  if (geracao !== homeGeracao) return;
-  els.homeDestaque.replaceChildren(...(destaque ? [destaqueHome(destaque, titulo)] : []));
-  els.homeSecoes.replaceChildren();
+  els.homeSecoes.replaceChildren(carregandoHome());
+  if (homePediuPlaylist) return;
+  homePediuPlaylist = true;
+  loadPlaylist(stored).then((ok) => {
+    homePediuPlaylist = false;
+    if (ok) return; // a propria carga chama renderHome() no fim
+    els.homeSecoes.replaceChildren(vaziaHome('Não foi possível carregar a playlist. Tente de novo pelo menu.'));
+  }).catch(() => { homePediuPlaylist = false; });
 }
 
 /** Aviso de tela vazia (sem playlist): o caminho e o menu do canto esquerdo. */
@@ -1707,116 +1608,6 @@ function carregandoHome() {
   const texto = document.createElement('span');
   texto.textContent = 'Carregando a playlist…';
   bloco.appendChild(texto);
-  return bloco;
-}
-
-/** Item da tela inicial a partir de um item do catalogo (favorito/canal). */
-function homeDeItem(item) {
-  return {
-    id: item.id,
-    nome: item.name,
-    tipo: item.type,
-    url: item.url,
-    info: [item.groupLabel, KINDS[item.type] ? KINDS[item.type].badge : ''].filter(Boolean).join(' · '),
-    pct: 0,
-    item,
-  };
-}
-
-/** Item da tela inicial a partir de um registro do Continue Assistindo. */
-function homeDeProgresso(entry) {
-  const pct = progressPercent(entry.position, entry.duration);
-  return {
-    id: entry.id,
-    nome: entry.name,
-    tipo: entry.type,
-    url: entry.url,
-    info: [
-      entry.epLabel ? `Parou em ${entry.epLabel} · ${formatClock(entry.position)}` : `Parou em ${formatClock(entry.position)}`,
-      KINDS[entry.type] ? KINDS[entry.type].badge : '',
-    ].filter(Boolean).join(' · '),
-    pct,
-    item: {
-      id: entry.id,
-      name: entry.name,
-      logo: entry.logo || '',
-      type: entry.type,
-      url: entry.url,
-    },
-  };
-}
-
-/**
- * Abre o item do destaque.
- *
- * Filmes e series abrem a pagina de detalhes; canais ao vivo tocam direto.
- *
- * @param {object} dados item no formato da home
- */
-function abrirItemHome(dados) {
-  showView('main');
-  if (dados.tipo === 'live') {
-    if (state.kind !== 'live') setKind('live');
-    playChannel(dados.item);
-    return;
-  }
-  if (state.kind !== dados.tipo) setKind(dados.tipo);
-  openVodDetail(dados.item);
-}
-
-/**
- * O destaque da tela inicial: o ultimo item assistido, SEM cartao.
- *
- * A home nao usa cartoes: e' o rotulo da secao + o texto do item (o nome,
- * onde parou e a barra de progresso). O nome e' clicavel e abre o item.
- *
- * @param {object} dados  item ja no formato da home
- * @param {string} titulo rotulo da secao ("Continue Assistindo", ...)
- * @returns {HTMLElement} o bloco do destaque
- */
-function destaqueHome(dados, titulo) {
-  const bloco = document.createElement('div');
-  bloco.className = 'home-destaque-bloco';
-
-  const rotulo = document.createElement('h2');
-  rotulo.className = 'home-secao-titulo';
-  rotulo.textContent = titulo;
-
-  const acao = document.createElement('button');
-  acao.type = 'button';
-  acao.className = 'home-destaque-acao';
-  acao.dataset.id = dados.id;
-  acao.dataset.tipo = dados.tipo;
-
-  const nome = document.createElement('span');
-  nome.className = 'home-destaque-nome';
-  nome.textContent = dados.nome;
-  acao.appendChild(nome);
-
-  if (dados.info) {
-    const info = document.createElement('span');
-    info.className = 'home-destaque-info';
-    info.textContent = dados.info;
-    acao.appendChild(info);
-  }
-  if (dados.pct > 0) {
-    const linha = document.createElement('span');
-    linha.className = 'home-destaque-progresso';
-    const fill = document.createElement('span');
-    fill.className = 'home-destaque-progresso-fill';
-    fill.style.width = `${Math.min(100, dados.pct).toFixed(1)}%`;
-    linha.appendChild(fill);
-    const pct = document.createElement('span');
-    pct.className = 'home-destaque-pct';
-    pct.textContent = `${Math.round(dados.pct)}%`;
-    const barra = document.createElement('span');
-    barra.className = 'home-destaque-barra';
-    barra.append(linha, pct);
-    acao.appendChild(barra);
-  }
-
-  acao.addEventListener('click', () => abrirItemHome(dados));
-  bloco.append(rotulo, acao);
   return bloco;
 }
 

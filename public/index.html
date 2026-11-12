@@ -82,19 +82,15 @@
       </div>
     </header>
 
-    <!-- A tela inicial NAO tem cartoes: ela mostra o DESTAQUE (o ultimo
-         filme/serie assistido) em texto puro — o rotulo da secao, o nome do
-         item (clicavel), onde parou e a barra de progresso. A logo "nox" abre
-         a coluna (ela saiu do canto da barra do topo) e a validade da playlist
-         fica no rodape da coluna. -->
+    <!-- A tela inicial NAO tem cartoes nem destaque: a logo "nox" abre a
+         coluna (ela saiu do canto da barra do topo) e a validade da playlist
+         fica no rodape. Sem playlist, o aviso ocupa o meio da coluna. -->
     <main class="home" id="home" aria-label="Tela inicial">
       <div class="home-coluna" id="home-coluna">
         <!-- A marca: o lockup "nox" com a lua dentro do "o". -->
         <div class="home-marca">
           <img class="brand-logo" src="/img/nox.png" alt="nox" />
         </div>
-        <!-- O destaque: o rotulo + o texto do ultimo item. Montado pelo app.js. -->
-        <div class="home-destaque" id="home-destaque"></div>
         <!-- Os avisos de tela vazia (sem playlist / carregando). -->
         <div class="home-secoes" id="home-secoes"></div>
         <!-- A validade da playlist fica no rodape da coluna (o que era o
