@@ -717,6 +717,11 @@ function publicChannel(channel) {
   const labels = currentPlaylist && currentPlaylist.categoryLabels
     ? currentPlaylist.categoryLabels[channel.type]
     : null;
+  // O item adulto e' marcado para a interface poder esconde-lo: o controle
+  // dos pais tranca a categoria, mas a tela inicial nunca mostra conteudo
+  // adulto (nem quando o PIN ja' foi informado).
+  const adulto = Boolean(currentPlaylist && currentPlaylist.adult
+    && currentPlaylist.adult.adultIds.has(channel.id));
   return {
     id: channel.id,
     name: channel.name,
@@ -728,6 +733,8 @@ function publicChannel(channel) {
     url: channel.url,
     kind: channel.kind,
     type: channel.type,
+    // So' o item adulto leva a marca (o resto nao pesa no payload).
+    ...(adulto ? { adult: true } : {}),
   };
 }
 

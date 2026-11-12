@@ -166,6 +166,42 @@ test('com o PIN certo a categoria adulta abre', async () => {
   assert.equal(data.items[0].name, 'Canal Adulto');
 });
 
+test('o item adulto vem marcado (a tela inicial nunca o mostra)', async () => {
+  const key = await chaveCategoriaAdulta();
+  const res = await fetch(`${BASE}/api/channels?group=${encodeURIComponent(key)}&type=live`, {
+    headers: { 'X-Parental-Pin': '0000' },
+  });
+  const data = await res.json();
+  // Com o PIN a categoria abre, mas o item continua marcado como adulto: a
+  // interface usa a marca para esconder o conteudo adulto onde ele nao deve
+  // aparecer (a tela inicial).
+  assert.equal(data.items[0].adult, true);
+
+  // O item normal nao leva a marca (o payload nao pesa).
+  const normais = await (await fetch(`${BASE}/api/channels?type=movie`)).json();
+  assert.ok(normais.items.length > 0);
+  for (const item of normais.items) {
+    assert.equal('adult' in item, false, item.name);
+  }
+});
+
+test('o filtro por id tambem devolve a marca do item adulto', async () => {
+  const key = await chaveCategoriaAdulta();
+  const lista = await (await fetch(`${BASE}/api/channels?group=${encodeURIComponent(key)}&type=live`, {
+    headers: { 'X-Parental-Pin': '0000' },
+  })).json();
+  const id = lista.items[0].id;
+
+  const res = await fetch(`${BASE}/api/channels/ids`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Parental-Pin': '0000' },
+    body: JSON.stringify({ ids: [id] }),
+  });
+  const data = await res.json();
+  assert.equal(data.items.length, 1);
+  assert.equal(data.items[0].adult, true);
+});
+
 test('/api/parental/check confere o PIN', async () => {
   const ok = await fetch(`${BASE}/api/parental/check`, {
     method: 'POST',

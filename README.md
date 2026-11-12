@@ -67,6 +67,8 @@ playlist** → cole a URL nova → **Usar**.
    mostra o mesmo dado abaixo do título.
    A tela inicial **não rola**: ela cabe na janela, e são os cartões que
    encolhem para as três faixas caberem.
+   As faixas **nunca mostram conteúdo adulto** (nem quando o PIN do controle
+   dos pais já foi informado).
    Para ver as faixas a tela precisa da playlist: a URL guardada no navegador
    é carregada automaticamente (o servidor já a tem em cache).
    Sem playlist carregada o aviso aponta o menu.
@@ -405,6 +407,13 @@ nome), mas clicking nela abre um diálogo que pede o **PIN**. O PIN padrão é
 - Enquanto o PIN não é informado, os **itens adultos ficam fora** das
   listagens gerais (busca, "todos", favoritos, "visto recentemente"): só a
   categoria trancada os devolve, depois do PIN.
+- A **tela inicial nunca mostra conteúdo adulto** — nem com o PIN já
+  informado. Para isso o servidor marca cada item adulto (`adult: true` no
+  item devolvido pela API) e o app filtra as três faixas da tela inicial
+  (*Continue assistindo*, *Recomendados*, *Últimos adicionados*). O
+  "Continue assistindo" vem do navegador (`localStorage`), então o app
+  pergunta ao servidor quais ids podem aparecer: um item que o servidor não
+  confirma fica de fora.
 - O PIN nunca sai do servidor pela API: `/api/parental` devolve só o estado
   (`required`, `padrao`) — se o PIN ainda é o padrão `0000` ou já foi
   personalizado.
@@ -528,7 +537,9 @@ navegador ──> servidor Node local (http://127.0.0.1:4300)
   itens com marca explícita no título. Produz os conjuntos que o servidor
   consulta por pedido (`adultIndexes` por posição, `adultIds` por id) — e o
   conjunto `adultCategoryKeys`, que marca no resumo quais categorias ficam
-  trancadas atrás do PIN do controle dos pais.
+  trancadas atrás do PIN do controle dos pais. O `adultIds` também vira a
+  marca `adult: true` no item devolvido pela API: é ela que permite à tela
+  inicial esconder o conteúdo adulto.
 - `lib/epg.js` — parser XMLTV streaming (sem DOM), janelas de programação.
 - `lib/vod.js` — normaliza o que a API Xtream devolve para a página de
   detalhes: `get_vod_info` (filme) e `get_series_info` (série + temporadas).
@@ -996,6 +1007,12 @@ série.
   **janela final** do catálogo do provedor (o servidor pagina os filmes e as
   séries e o app intercala os dois). Os dois conjuntos são guardados por
   playlist: a tela não refaz os pedidos a cada visita.
+- **A tela inicial não mostra conteúdo adulto**: o servidor marca cada item
+  adulto (`adult: true` no item da API) e o app descarta os marcados nas três
+  faixas. Como o “Continue assistindo” vem do `localStorage` (o navegador
+  não sabe o que é adulto), o app pergunta ao servidor quais ids podem
+  aparecer (`/api/channels/ids`) e só mostra os confirmados — assim a tela
+  inicial fica limpa mesmo com o PIN do controle dos pais já informado.
 - **A capa que falha vira iniciais** (no catálogo da biblioteca): se a imagem
   do provedor não carrega (link morto, 403 de hotlink), o cartão mostra as
   iniciais do titulo no lugar — a coluna não desmonta.

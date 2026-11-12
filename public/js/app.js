@@ -1643,8 +1643,19 @@ const HOME_FAIXA_ITENS = 16;
  * As Recomendados dependem do historico e os Ultimos adicionados do fim do
  * catalogo: os dois ficam guardados para a tela nao pedir tudo de novo a
  * cada visita.
+ *
+ * `permitidos` e' o que o servidor confirmou que pode aparecer na tela
+ * inicial (o "Continue assistindo" vem do navegador, entao o app pergunta ao
+ * servidor antes de mostrar).
  */
-let homeFaixas = { url: '', carregando: false, prontas: false, recomendados: [], recentes: [] };
+let homeFaixas = {
+  url: '',
+  carregando: false,
+  prontas: false,
+  recomendados: [],
+  recentes: [],
+  permitidos: new Set(),
+};
 
 /** Geracao do carregamento: uma resposta antiga nao escreve por cima da nova. */
 let homeFaixasGeracao = 0;
@@ -1664,6 +1675,29 @@ function itemContinuarHome(item) {
     epNum: item.epNum,
     progresso: { position: item.position, duration: item.duration },
   };
+}
+
+/**
+ * Os ids do progresso que a tela inicial pode mostrar.
+ *
+ * O "Continue assistindo" vem do navegador (localStorage), entao o app nao
+ * sabe sozinho o que e' conteudo adulto: ele pergunta ao servidor, que
+ * marca os itens adultos. Um item que o servidor nao confirma fica de fora
+ * (a tela inicial nunca mostra conteudo adulto).
+ *
+ * @returns {Promise<Set<string>} os ids que podem aparecer
+ */
+async function idsPermitidosProgresso() {
+  const ids = state.progress.map((item) => item.id).filter(Boolean);
+  const permitidos = new Set();
+  if (!ids.length) return permitidos;
+  const resposta = await api.channelsByIds(ids).catch(() => null);
+  if (!resposta) return permitidos;
+  for (const item of resposta.items || []) {
+    if (item.adult) continue;
+    permitidos.add(item.id);
+  }
+  return permitidos;
 }
 
 /**
@@ -1687,6 +1721,9 @@ async function itensRecomendados() {
   const vistas = new Set();
   for (const item of resposta.items || []) {
     if (item.type === 'live' || !item.group) continue;
+    // Conteudo adulto nunca entra na tela inicial (nem quando o PIN do
+    // controle dos pais ja' foi informado).
+    if (item.adult) continue;
     const chave = `${item.type}|${item.group}`;
     if (vistas.has(chave)) continue;
     vistas.add(chave);
@@ -1704,6 +1741,7 @@ async function itensRecomendados() {
     if (!pagina) continue;
     for (const item of pagina.items || []) {
       if (itens.length >= HOME_FAIXA_ITENS) break;
+      if (item.adult) continue;
       const titulo = (cleanVodTitle(item.name) || item.name).toLowerCase();
       if (vistos.has(titulo)) continue;
       vistos.add(titulo);
@@ -1739,8 +1777,8 @@ async function itensRecentes() {
   // Intercala: a faixa mostra os dois tipos.
   const itens = [];
   for (let i = 0; i < Math.max(filmes.length, series.length); i += 1) {
-    if (filmes[i]) itens.push(filmes[i]);
-    if (series[i]) itens.push(series[i]);
+    if (filmes[i] && !filmes[i].adult) itens.push(filmes[i]);
+    if (series[i] && !series[i].adult) itens.push(series[i]);
   }
   return itens;
 }
@@ -1751,21 +1789,37 @@ async function itensRecentes() {
 async function carregarFaixasHome() {
   const url = readStored(STORE.playlist, '');
   if (!url || !state.groups.length) {
-    homeFaixas = { url: '', carregando: false, prontas: false, recomendados: [], recentes: [] };
+    homeFaixas = {
+      url: '',
+      carregando: false,
+      prontas: false,
+      recomendados: [],
+      recentes: [],
+      permitidos: new Set(),
+    };
     return;
   }
   if (homeFaixas.url === url && (homeFaixas.prontas || homeFaixas.carregando)) return;
   const geracao = ++homeFaixasGeracao;
-  homeFaixas = { url, carregando: true, prontas: false, recomendados: [], recentes: [] };
-  const [recomendados, recentes] = await Promise.all([
+  homeFaixas = {
+    url,
+    carregando: true,
+    prontas: false,
+    recomendados: [],
+    recentes: [],
+    permitidos: new Set(),
+  };
+  const [recomendados, recentes, permitidos] = await Promise.all([
     itensRecomendados(),
     itensRecentes(),
+    idsPermitidosProgresso(),
   ]);
   if (geracao !== homeFaixasGeracao) return;
   homeFaixas.carregando = false;
   homeFaixas.prontas = true;
   homeFaixas.recomendados = recomendados;
   homeFaixas.recentes = recentes;
+  homeFaixas.permitidos = permitidos;
   if (!els.home.hidden) renderFaixasHome();
 }
 
@@ -1822,8 +1876,11 @@ function tamanhoCartaoHome(quantas) {
 function renderFaixasHome() {
   if (!els.homeFaixas) return;
   const fragment = document.createDocumentFragment();
+  // O "Continue assistindo" so' mostra o que o servidor confirmou que nao e'
+  // conteudo adulto (a tela inicial nunca mostra conteudo adulto).
   const continuando = state.progress
     .filter((item) => item.type === 'movie' || item.type === 'series')
+    .filter((item) => homeFaixas.permitidos.has(item.id))
     .map(itemContinuarHome);
   if (continuando.length) {
     fragment.appendChild(faixaHome('Continue assistindo', continuando));
