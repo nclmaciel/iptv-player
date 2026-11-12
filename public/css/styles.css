@@ -1289,9 +1289,6 @@ video {
   place-items: center;
   border: 0;
   border-radius: 50%;
-  /* Fundo escuro por cima da capa: a estrela precisa de contraste sobre
-     qualquer poster (inclusive os claros). */
-  background: rgba(var(--nox-bg-rgb), 0.72);
   color: var(--nox-text);
   font-size: 15px;
   line-height: 1;
