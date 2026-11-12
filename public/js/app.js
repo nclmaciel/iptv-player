@@ -190,7 +190,6 @@ const els = {
   vdEpisodesSection: $('#vd-episodes-section'),
   vdSeasonPicker: $('#vd-season-picker'),
   vdSeasons: $('#vd-seasons'),
-  vdSeasonNote: $('#vd-season-note'),
   vdEpisodes: $('#vd-episodes'),
   vdError: $('#vd-error'),
 };
@@ -4340,8 +4339,6 @@ function renderVodDetail() {
     els.vdDuration.textContent = '';
     els.vdPlot.textContent = '';
     els.vdCast.textContent = '';
-    els.vdSeasonNote.textContent = '';
-    els.vdSeasonNote.hidden = true;
     els.vdWatch.disabled = true;
     els.vdTrailer.hidden = true;
     els.vdSeasonPicker.hidden = true;
@@ -4465,16 +4462,6 @@ function renderVdEpisodes(dados) {
 
   const ativa = temporadas.find((t) => String(t.temporada) === String(state.vodDetail.temporada)) || temporadas[0];
 
-  // Ficha da temporada ativa (vem do bloco `seasons` do provedor).
-  const infoAtiva = infoDe(ativa.temporada);
-  const partes = [];
-  if (infoAtiva && infoAtiva.nome) partes.push(infoAtiva.nome);
-  if (infoAtiva && infoAtiva.estreia) partes.push(`estreia ${infoAtiva.estreia}`);
-  if (infoAtiva && infoAtiva.total) partes.push(`${infoAtiva.total} episódios`);
-  if (infoAtiva && infoAtiva.nota) partes.push(`nota ${String(infoAtiva.nota.toFixed(1)).replace('.', ',')}/10`);
-  if (infoAtiva && infoAtiva.resumo) partes.push(infoAtiva.resumo);
-  els.vdSeasonNote.textContent = partes.join(' · ');
-  els.vdSeasonNote.hidden = !partes.length;
   // "Continue Assistindo": o episodio guardado fica marcado na lista (cada
   // episodio comecado tem a sua posicao; o que a lista retoma e o mais
   // recente).

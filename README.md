@@ -310,7 +310,7 @@ payload da API, caso o cliente queira usar.
 | Origem na API | O que o player extrai |
 |---|---|
 | `get_series_info` → `info` | nome, título original, ano, capa, sinopse, elenco, direção, gênero, `release_date`/`releaseDate`, `last_modified`, `rating`, `rating_5based`, `backdrop_path`, `youtube_trailer`, `episode_run_time`, `category_id`, `category_ids` |
-| `get_series_info` → `seasons` | uma ficha por temporada: **nome**, **capa**, **data de estreia**, **total de episódios**, **nota** e **resumo** (vão para o select de temporada e para a linha de ficha abaixo dele) |
+| `get_series_info` → `seasons` | uma ficha por temporada: **nome**, **capa**, **data de estreia**, **total de episódios**, **nota** e **resumo** (data de estreia, total e nota aparecem na dica de cada opção do select de temporada) |
 | `get_series_info` → `episodes` | por episódio: **capa**, **sinopse**, **duração** (`HH:MM:SS` e em segundos), **data de estreia**, **nota**, **bitrate**, **formato**, **TMDB**, **tempo de exibição**, **faixas de legenda**, **`direct_source`**, **`custom_sid`** e **data de adição** |
 | `get_vod_info` → `info` | nome, `o_name`, sinopse (`plot`/`description`), elenco (`cast`/`actors`), direção, país, classificação (`age`/`mpaa_rating`), gênero, capa, backdrops, trailer, `release_date`/`releasedate`, duração, `duration_secs`, `bitrate`, `rating`/`rating_5based`, `tmdb_id`, `kinopoisk_url`, `rating_count_kinopoisk`, `episode_run_time`, legendas |
 | `get_vod_info` → `movie_data` | `stream_id`, nome, título, ano, `added`, `category_id`/`category_ids`, `container_extension`, `custom_sid`, `direct_source` |

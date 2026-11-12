@@ -1651,10 +1651,6 @@ section.vod-detail[hidden] { display: none !important; }
 
 .vd-ep-pct { font-size: 11px; color: var(--nox-muted); font-variant-numeric: tabular-nums; }
 
-/* Ficha da temporada ativa: o bloco `seasons` da API traz data de estreia,
- * total de episodios e nota da temporada. */
-.vd-season-note { font-size: 12.5px; color: var(--nox-muted); margin: -4px 0 0; }
-
 .vd-error { color: var(--err); }
 
 /* O atributo hidden dos blocos do detalhe precisa vencer o display deles
