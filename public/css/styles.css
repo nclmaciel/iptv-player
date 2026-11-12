@@ -1460,9 +1460,11 @@ section.vod-detail[hidden] { display: none !important; }
 }
 
 .vd-actions .vd-watch { border-radius: 999px; padding: 11px 28px; font-size: 14.5px; font-weight: 700; }
-.vd-actions .vd-trailer { border-radius: 999px; padding: 10px 20px; font-size: 13.5px; background: var(--nox-surface-2); }
-.vd-actions .vd-fav { border-radius: 999px; width: 42px; height: 42px; font-size: 19px; background: var(--nox-surface-2); color: var(--text); }
-.vd-actions .vd-fav[aria-pressed="true"] { color: var(--nox-rating); border-color: var(--nox-warn-line); }
+/* Trailer e favoritar: sem contorno e com o mesmo veu cinza claro do hover do
+ * botao de voltar. */
+.vd-actions .vd-trailer { border: 0; border-radius: 999px; padding: 10px 20px; font-size: 13.5px; background: rgba(255, 255, 255, 0.16); }
+.vd-actions .vd-fav { border: 0; border-radius: 999px; width: 42px; height: 42px; font-size: 19px; background: rgba(255, 255, 255, 0.16); color: var(--text); }
+.vd-actions .vd-fav[aria-pressed="true"] { color: var(--nox-rating); }
 /* A estrela e um icone (nao o glifo de texto): vazada quando o titulo nao e
  * favorito, preenchida quando e. */
 .vd-actions .vd-fav svg {
