@@ -1478,14 +1478,6 @@ section.vod-detail[hidden] { display: none !important; }
   gap: 30px;
 }
 
-.vd-section-title {
-  font-size: 12px;
-  letter-spacing: var(--nox-track-wide);
-  text-transform: uppercase;
-  color: var(--nox-muted);
-  margin-bottom: 10px;
-}
-
 .vd-score { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; }
 
 .stars-wrap {
@@ -1516,19 +1508,10 @@ section.vod-detail[hidden] { display: none !important; }
 
 .vd-episodes-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 
-.vd-episodes-head .vd-section-title { margin-bottom: 0; }
-
 /* Temporada: um SELECT. Uma serie pode ter dezenas de temporadas — as
  * pilulas ocupavam a linha inteira e empurravam a grade de episodios para
- * baixo. O select fica ao lado do titulo "Episodios" e troca a lista. */
-.vd-season-picker { display: flex; align-items: center; gap: 10px; }
-
-.vd-season-label {
-  font-size: 12px;
-  letter-spacing: var(--nox-track-wide);
-  text-transform: uppercase;
-  color: var(--nox-muted);
-}
+ * baixo. O select fica sozinho acima da grade e troca a lista. */
+.vd-season-picker { display: flex; align-items: center; }
 
 .vd-seasons {
   /* O `select` global ocupa a largura toda: aqui ele se ajusta ao texto. */

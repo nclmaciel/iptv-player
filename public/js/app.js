@@ -4356,10 +4356,9 @@ function renderVodDetail() {
 
   els.vdTitle.textContent = (dados && dados.titulo) || detalhe.canal.name;
 
-  // Linha de tipo: "Serie · 2018 · Comedia, Familia" (o que a API devolve).
+  // Linha de tipo: "Serie · Comedia, Familia" (o que a API devolve).
   const kicker = [];
   if (dados) kicker.push(dados.tipo === 'series' ? 'Série' : 'Filme');
-  if (dados && dados.ano) kicker.push(dados.ano);
   if (dados && dados.generos && dados.generos.length) kicker.push(dados.generos.join(', '));
   els.vdKicker.textContent = kicker.join(' · ');
 
@@ -4559,8 +4558,6 @@ function renderVdEpisodes(dados) {
     const etiquetas = [];
     if (ep.duracao) etiquetas.push(ep.duracao);
     if (ep.lancamento) etiquetas.push(ep.lancamento);
-    // Nota 0 e "sem nota" no provedor: nao vale uma etiqueta.
-    if (ep.nota) etiquetas.push(`Nota ${String(ep.nota.toFixed(1)).replace('.', ',')}`);
     if (ep.legendas && ep.legendas.length) etiquetas.push(`${ep.legendas.length} legenda(s)`);
     if (ep.direto) etiquetas.push('Direto');
     if (ep.tempoExibicao && ep.tempoExibicao !== ep.duracao) etiquetas.push(ep.tempoExibicao);
