@@ -1880,7 +1880,9 @@ function faixaHome(titulo, itens) {
  * Atualiza o botao e o degradê de UMA faixa.
  *
  * O botao fica visivel somente quando o trilho tem cartoes fora da tela e
- * e' desativado no fim. O degradê acompanha esse mesmo estado.
+ * e' desativado no fim. O degradê da borda direita acompanha a altura exata
+ * das capas: com uma posicao fixa ele comecava abaixo do topo dos cartoes e
+ * passava da base deles (o cartao ficava cortado sem escurecer).
  *
  * @param {HTMLElement} secao a faixa da tela inicial
  */
@@ -1894,6 +1896,14 @@ function atualizarNavegacaoFaixa(secao) {
   avancar.disabled = noFim;
   secao.classList.toggle('tem-mais', temOverflow);
   secao.classList.toggle('no-fim', noFim);
+  // Onde comeca e onde termina a capa dentro da faixa: o degrade usa esses
+  // dois numeros para cobrir a altura toda do cartao.
+  const cartao = trilho.querySelector('.vod-card');
+  if (!cartao) return;
+  const faixa = secao.getBoundingClientRect();
+  const capa = cartao.getBoundingClientRect();
+  secao.style.setProperty('--faixa-topo', `${Math.round(capa.top - faixa.top)}px`);
+  secao.style.setProperty('--faixa-fundo', `${Math.max(0, Math.round(faixa.bottom - capa.bottom))}px`);
 }
 
 /** Atualiza os controles de todas as faixas (redimensionamento da janela). */
