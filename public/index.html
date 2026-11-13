@@ -344,17 +344,26 @@
         <p class="search-hint" id="vod-hint">Digite o nome de um canal, filme ou série para buscar na playlist.</p>
 
         <section class="vod-section" id="vod-channels-section" hidden>
-          <h2>Canais</h2>
+          <div class="vod-section-head">
+            <h2>Canais <span class="vod-count" id="vod-channels-count"></span></h2>
+            <button type="button" class="vod-more" id="vod-channels-more" hidden>Ver todos</button>
+          </div>
           <ul class="chan-grid" id="vod-channels"></ul>
         </section>
 
         <section class="vod-section" id="vod-movies-section" hidden>
-          <h2>Filmes</h2>
+          <div class="vod-section-head">
+            <h2>Filmes <span class="vod-count" id="vod-movies-count"></span></h2>
+            <button type="button" class="vod-more" id="vod-movies-more" hidden>Ver todos</button>
+          </div>
           <div class="vod-grid" id="vod-movies"></div>
         </section>
 
         <section class="vod-section" id="vod-series-section" hidden>
-          <h2>Séries</h2>
+          <div class="vod-section-head">
+            <h2>Séries <span class="vod-count" id="vod-series-count"></span></h2>
+            <button type="button" class="vod-more" id="vod-series-more" hidden>Ver todos</button>
+          </div>
           <div class="vod-grid" id="vod-series"></div>
         </section>
 

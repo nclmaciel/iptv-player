@@ -1744,10 +1744,21 @@ section.vod-detail [hidden] { display: none !important; }
   background: var(--panel-2);
 }
 
+/* O nome do canal manda na linha: ele ocupa toda a largura que sobra do logo
+ * e da estrela, e o programa/categoria vira a segunda linha.
+ *
+ * Antes o "agora" (EPG) ficava ao lado do nome, sem limite: ele tomava ~135 px
+ * e sobravam ~88 px para o nome — 9 de cada 10 canais apareciam cortados
+ * ("Globo Inter..."). Com o programa na segunda linha o nome ganha ~2,5x mais
+ * espaco e continua numa linha so, com "..." quando ainda nao couber. */
 .channel .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .channel .name { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .channel .sub { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .channel .prog-now { font-size: 11.5px; color: var(--accent-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Com EPG, a segunda linha mostra o programa (mais util que a categoria, que
+ * ja' e' a da lista); sem programa, a categoria volta a aparecer. */
+.channel.com-epg .sub { display: none; }
 
 /* O ponto de cor que indicava a biblioteca de cada item saiu da lista: a
    bolinha a esquerda do logo ocupava espaco e poluia a leitura da lista. A
@@ -2073,6 +2084,41 @@ section.vod-detail [hidden] { display: none !important; }
 .vod-section { display: flex; flex-direction: column; gap: 10px; }
 .vod-section[hidden] { display: none !important; }
 
+/* Cabecalho da secao: o titulo (com o total de resultados) a esquerda e o
+ * "Ver todos" a direita. */
+.vod-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* O total de resultados ao lado do titulo: "Canais · 1.556". */
+.vod-count {
+  color: var(--nox-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* "Ver todos"/"Carregar mais": um link discreto no cabecalho da secao. A
+ * busca abre com poucos cartoes por tipo e o resto entra em lotes por aqui. */
+.vod-more {
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-text);
+  cursor: pointer;
+  border-radius: 6px;
+}
+.vod-more:hover { text-decoration: underline; }
+.vod-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.vod-more[hidden] { display: none !important; }
+
 /* Os canais da pagina de busca: a MESMA linha da lista de canais (logo +
  * nome + categoria), mas em uma FAIXA horizontal — uma linha so, com barra de
  * deslizamento horizontal (o resultado completo da busca, lado a lado). */
@@ -2389,6 +2435,13 @@ section.vod-detail [hidden] { display: none !important; }
 @keyframes slide { from { transform: translateY(8px); opacity: 0; } }
 
 /* ---------------- responsivo ---------------- */
+
+/* Telas grandes: a coluna do meio (lista de canais) ganha largura. A lista era
+   fixa em 350 px mesmo em 1920 px — o dobro de espaco existia, mas o nome do
+   canal continuava espremido. */
+@media (min-width: 1600px) {
+  .layout { grid-template-columns: 300px 400px minmax(0, 1fr); }
+}
 
 @media (max-width: 1180px) {
   .layout { grid-template-columns: 250px 300px minmax(0, 1fr); }

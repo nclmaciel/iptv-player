@@ -203,6 +203,12 @@ const els = {
   vodChannels: $('#vod-channels'),
   vodMovies: $('#vod-movies'),
   vodSeries: $('#vod-series'),
+  vodChannelsCount: $('#vod-channels-count'),
+  vodMoviesCount: $('#vod-movies-count'),
+  vodSeriesCount: $('#vod-series-count'),
+  vodChannelsMore: $('#vod-channels-more'),
+  vodMoviesMore: $('#vod-movies-more'),
+  vodSeriesMore: $('#vod-series-more'),
   // pagina de detalhes de VOD (filme/serie)
   vodDetail: $('#vod-detail'),
   vdBack: $('#vd-back'),
@@ -2217,14 +2223,34 @@ els.topbarLupa.addEventListener('click', () => {
 /* ------------------------------------------------------------------ */
 
 /**
- * Quantos itens a busca pede por vez.
+ * Quantos resultados a busca desenha de cada tipo antes do "Ver todos".
  *
- * O servidor aceita no maximo 500 por pedido: e' o tamanho da "pagina" da
- * busca. Com um termo digitado a pagina de pesquisa mostra TODOS os
- * resultados — as paginas seguintes vao entrando sozinhas, ate o servidor
- * acabar.
+ * A busca antiga desenhava TUDO: um termo de uma letra ("a") virava ~25 mil
+ * cartoes, 130 mil nos do DOM e uma faixa de ~2,9 milhoes de pixels. Agora
+ * cada tipo abre com um punhado de cartoes (o bastante para reconhecer o
+ * resultado) e o resto fica atras do botao "Ver todos", que carrega em lotes.
  */
-const BUSCA_LIMITE = 500;
+const BUSCA_MAX = { channels: 30, movies: 40, series: 40 };
+/**
+ * Quantos itens cada clique em "Ver todos"/"Carregar mais" acrescenta.
+ *
+ * O lote e' pequeno de proposito: a faixa continua deslizavel na horizontal,
+ * mas o DOM e a memoria nao estouram com milhares de cartoes de uma vez.
+ */
+const BUSCA_LOTE = 100;
+/** Maior pagina aceita pela API numa requisicao da busca. */
+const BUSCA_PAGINA = 100;
+/**
+ * Menor termo aceito na busca.
+ *
+ * Uma letra so casa com meio catalogo (milhares de resultados) e nao ajuda a
+ * escolher nada: com duas letras a lista ja' fica util.
+ */
+const BUSCA_MIN = 2;
+/** Dica padrao do campo de busca (sem termo). */
+const BUSCA_DICA = 'Digite o nome de um canal, filme ou série para buscar na playlist.';
+/** Dica quando o termo ainda e' curto demais para buscar. */
+const BUSCA_DICA_CURTA = 'Digite pelo menos 2 letras para buscar na playlist.';
 /**
  * Quantos itens cada tipo mostra quando o campo de busca esta vazio.
  *
@@ -2415,15 +2441,17 @@ let buscaVodTerm = '';
 /**
  * Estado da busca da pagina de pesquisa.
  *
- * A busca mostra TODOS os resultados: cada tipo (canais, filmes, series) e
- * uma "paginacao" propria — o app pede a pagina seguinte e vai desenhando
- * ate o servidor acabar. `vistos` guarda os titulos ja desenhados (o mesmo
- * filme/serie aparece varias vezes na playlist).
+ * Cada tipo (canais, filmes, series) tem a sua "paginacao" propria: o app
+ * pede uma pagina por vez e desenha ate chegar ao alvo (`alvo`). O alvo
+ * comeca no punhado de `BUSCA_MAX` e cresce de `BUSCA_LOTE` em `BUSCA_LOTE`
+ * quando o usuario pede "Ver todos". `vistos` guarda os titulos ja desenhados
+ * (o mesmo filme/serie aparece varias vezes na playlist) e `total` e' o que o
+ * servidor diz existir.
  */
 const buscaEstado = {
-  channels: { offset: 0, total: 0, done: false, loading: false, previa: false, limite: 0, itens: null, exibir: 0, vistos: new Set() },
-  movies: { offset: 0, total: 0, done: false, loading: false, previa: false, limite: 0, itens: null, exibir: 0, vistos: new Set() },
-  series: { offset: 0, total: 0, done: false, loading: false, previa: false, limite: 0, itens: null, exibir: 0, vistos: new Set() },
+  channels: { offset: 0, total: 0, done: false, loading: false, previa: false, alvo: 0, mostrados: 0, expandido: false, itens: null, exibir: 0, vistos: new Set() },
+  movies: { offset: 0, total: 0, done: false, loading: false, previa: false, alvo: 0, mostrados: 0, expandido: false, itens: null, exibir: 0, vistos: new Set() },
+  series: { offset: 0, total: 0, done: false, loading: false, previa: false, alvo: 0, mostrados: 0, expandido: false, itens: null, exibir: 0, vistos: new Set() },
 };
 
 /** Os tipos da busca: a chave do estado e o tipo que a API espera. */
@@ -2432,6 +2460,20 @@ const TIPOS_BUSCA = [
   ['movies', 'movie'],
   ['series', 'series'],
 ];
+
+/** Onde cada tipo mostra o total de resultados (no titulo da secao). */
+const CONTAGEM_BUSCA = {
+  channels: els.vodChannelsCount,
+  movies: els.vodMoviesCount,
+  series: els.vodSeriesCount,
+};
+
+/** O botao "Ver todos" de cada tipo. */
+const MAIS_BUSCA = {
+  channels: els.vodChannelsMore,
+  movies: els.vodMoviesMore,
+  series: els.vodSeriesMore,
+};
 
 /**
  * Desenha os canais de uma pagina de resultados da pagina de busca.
@@ -2561,8 +2603,10 @@ function abrirCanalDaBusca(channel) {
 /**
  * Carrega uma pagina de resultados de um tipo (canais, filmes ou series).
  *
- * Cada tipo tem sua propria paginacao: o `offset` avanca e o app para quando
- * o servidor nao tem mais nada (ou quando ja desenhou tudo que ele achou).
+ * Pede uma pagina por vez e desenha ate chegar ao alvo do momento (`alvo`):
+ * o punhado inicial de `BUSCA_MAX` ou o que o "Ver todos" ja' liberou. A
+ * dedupe pode descartar repetidos, entao o laco segue pedindo paginas ate
+ * completar o alvo (ou ate o servidor acabar).
  *
  * @param {string} chave 'channels' | 'movies' | 'series'
  * @param {string} tipo o tipo que a API espera ('live' | 'movie' | 'series')
@@ -2574,16 +2618,18 @@ async function carregarBusca(chave, tipo, generation) {
   st.loading = true;
   els.vodLoading.hidden = false;
   try {
-    // A busca mostra TODOS os resultados: as paginas do servidor vao
-    // entrando uma atras da outra ate o total acabar (a faixa e' rolavel
-    // na horizontal, entao nao ha pagina escondida).
     while (generation === vodSearchGeneration) {
+      // A previa (campo vazio) pede so o que mostra; com termo, pede o que
+      // falta para chegar ao alvo, nunca mais que uma pagina da API.
+      const faltam = st.previa
+        ? BUSCA_PREVIA[chave]
+        : Math.max(1, Math.min(BUSCA_PAGINA, st.alvo - st.mostrados));
       const data = await api.channels({
         group: '__all__',
         type: tipo,
         q: buscaVodTerm,
         offset: st.offset,
-        limit: st.limite || BUSCA_LIMITE,
+        limit: faltam,
       });
       // Uma resposta antiga (busca anterior, mais lenta) nao pode pintar a tela.
       if (generation !== vodSearchGeneration) return;
@@ -2613,12 +2659,20 @@ async function carregarBusca(chave, tipo, generation) {
         if (novos.length) applySeriesCovers(novos);
       }
 
-      // A previa (campo vazio) e uma unica pagina: 9 canais, 10 filmes e
-      // 10 series. Com termo, o loop so para quando o servidor acaba.
+      // Quantos itens aparecem na tela agora. Nos filmes/series a dedupe vira
+      // cartao unico, entao o que vale e' contar os cartoes — nao os itens.
+      st.mostrados = chave === 'channels'
+        ? els.vodChannels.children.length
+        : els[chave === 'movies' ? 'vodMovies' : 'vodSeries'].children.length;
+
+      // A previa e' uma pagina so; sem itens ou com o servidor esgotado, a
+      // busca deste tipo acabou.
       if (st.previa || !items.length || st.offset >= st.total) {
         st.done = true;
         break;
       }
+      // Chegou ao alvo: para aqui e deixa o resto para o "Ver todos".
+      if (st.mostrados >= st.alvo) break;
     }
   } finally {
     st.loading = false;
@@ -2627,8 +2681,49 @@ async function carregarBusca(chave, tipo, generation) {
     if (generation === vodSearchGeneration) {
       const esperando = TIPOS_BUSCA.some(([chave]) => buscaEstado[chave].loading);
       els.vodLoading.hidden = !esperando;
+      atualizarContagensBusca(chave);
     }
   }
+}
+
+/**
+ * Atualiza o total e o botao "Ver todos" de um tipo da busca.
+ *
+ * O total vem do servidor e aparece no titulo da secao; o botao so existe
+ * enquanto houver resultado que ainda nao foi pedido.
+ *
+ * @param {string} chave 'channels' | 'movies' | 'series'
+ */
+function atualizarContagensBusca(chave) {
+  const st = buscaEstado[chave];
+  const contagem = CONTAGEM_BUSCA[chave];
+  // A previa (campo vazio) nao e' resultado de busca: o total do catalogo ali'
+  // confundiria ("Canais · 2.414" com 9 cartoes na tela).
+  if (contagem) contagem.textContent = st.previa || !st.total
+    ? ''
+    : `· ${st.total.toLocaleString('pt-BR')}`;
+  const botao = MAIS_BUSCA[chave];
+  if (!botao) return;
+  // O que ainda nao foi pedido ao servidor. O botao some quando o servidor
+  // acabou (a dedupe pode esconder repetidos, mas ai' nao ha mais nada).
+  const restantes = Math.max(0, st.total - st.offset);
+  const haMais = !st.previa && !st.done && restantes > 0;
+  botao.hidden = !haMais;
+  if (!haMais) return;
+  botao.textContent = st.expandido
+    ? `Carregar mais (${restantes.toLocaleString('pt-BR')})`
+    : 'Ver todos';
+}
+
+/** Esvazia os resultados da busca (os tres tipos) e esconde as secoes. */
+function limparResultadosDaBusca() {
+  els.vodChannels.innerHTML = '';
+  els.vodMovies.innerHTML = '';
+  els.vodSeries.innerHTML = '';
+  els.vodChannelsSection.hidden = true;
+  els.vodMoviesSection.hidden = true;
+  els.vodSeriesSection.hidden = true;
+  els.vodEmpty.hidden = true;
 }
 
 /**
@@ -2648,14 +2743,34 @@ function atualizarEstadoDaBusca() {
       ? 'Nenhum resultado encontrado.'
       : 'Nada para mostrar — carregue a playlist em Playlists.';
   }
+  for (const [chave] of TIPOS_BUSCA) atualizarContagensBusca(chave);
+}
+
+/**
+ * Libera mais resultados de um tipo ("Ver todos"/"Carregar mais").
+ *
+ * Cada clique aumenta o alvo em `BUSCA_LOTE` e pede so o que falta: a faixa
+ * cresce sem que a pagina desenhe milhares de cartoes de uma vez.
+ *
+ * @param {string} chave 'channels' | 'movies' | 'series'
+ */
+function mostrarMaisResultados(chave) {
+  const st = buscaEstado[chave];
+  if (!st || st.loading || st.done) return;
+  const tipo = TIPOS_BUSCA.find(([c]) => c === chave)[1];
+  st.expandido = true;
+  st.alvo = st.mostrados + BUSCA_LOTE;
+  carregarBusca(chave, tipo, vodSearchGeneration)
+    .then(() => atualizarEstadoDaBusca())
+    .catch(() => {});
 }
 
 /**
  * Busca canais, filmes e series na playlist (a indexacao fica no servidor).
  *
- * A pagina mostra TODOS os resultados que o servidor acha: com termo, as
- * paginas vao entrando ate o total acabar (ver `carregarBusca`); sem termo,
- * e so a previa do catalogo.
+ * Com termo, cada tipo abre com o punhado de `BUSCA_MAX` e o resto fica no
+ * "Ver todos" (em lotes de `BUSCA_LOTE`); sem termo, e so a previa do
+ * catalogo.
  */
 async function runVodSearch(query) {
   const generation = ++vodSearchGeneration;
@@ -2665,10 +2780,24 @@ async function runVodSearch(query) {
   els.vodEmpty.hidden = true;
   els.vodHint.hidden = true;
   els.vodLoading.hidden = true;
+  els.vodHint.textContent = BUSCA_DICA;
+
+  // Uma letra so casa com meio catalogo (milhares de resultados) e nao ajuda
+  // a escolher nada: a busca comeca com duas letras.
+  if (term && term.length < BUSCA_MIN) {
+    limparResultadosDaBusca();
+    for (const [chave] of TIPOS_BUSCA) {
+      buscaEstado[chave].total = 0;
+      atualizarContagensBusca(chave);
+    }
+    els.vodHint.textContent = BUSCA_DICA_CURTA;
+    els.vodHint.hidden = false;
+    return;
+  }
 
   // Cada tipo recomeca do zero. Sem termo a pagina e so uma previa do
-  // catalogo (9 canais, 10 filmes e 10 series); com termo, ela mostra todos
-  // os resultados que o servidor acha.
+  // catalogo (9 canais, 10 filmes e 10 series); com termo, ela abre com o
+  // punhado de BUSCA_MAX e o "Ver todos" libera o resto.
   const previa = !term;
   for (const [chave] of TIPOS_BUSCA) {
     const st = buscaEstado[chave];
@@ -2679,15 +2808,17 @@ async function runVodSearch(query) {
     st.previa = previa;
     // A previa pede o maximo de itens de cada tipo: os canais sao exibidos
     // conforme a largura da janela (ver `renderPreviaCanais`), entao eles
-    // precisam estar todos carregados para a linha poder crescer.
-    st.limite = previa ? BUSCA_PREVIA[chave] : BUSCA_LIMITE;
+    // precisam estar todos carregados para a linha poder crescer. Com termo,
+    // o alvo e' o punhado inicial — o resto vem pelo "Ver todos".
+    st.alvo = previa ? BUSCA_PREVIA[chave] : BUSCA_MAX[chave];
+    st.mostrados = 0;
+    st.expandido = false;
     st.itens = null;
     st.exibir = 0;
     st.vistos.clear();
   }
-  els.vodChannels.innerHTML = '';
-  els.vodMovies.innerHTML = '';
-  els.vodSeries.innerHTML = '';
+  limparResultadosDaBusca();
+  for (const [chave] of TIPOS_BUSCA) atualizarContagensBusca(chave);
   // Sem termo a pagina mostra a previa: as faixas dividem a largura da linha
   // e NAO tem barra de deslizamento. Com termo, os cartoes tem largura fixa
   // e a faixa cresce (com a barra).
@@ -4465,6 +4596,11 @@ function buildChannelRow(channel) {
   const now = document.createElement('span');
   now.className = 'prog-now';
   now.dataset.channelId = channel.id;
+  // O "agora" fica na MESMA coluna do nome (segunda linha): lado a lado ele
+  // roubava a largura do nome — quase todo nome de canal saia cortado. Com o
+  // EPG carregado ele toma o lugar da categoria (`com-epg`); sem EPG, fica a
+  // categoria.
+  meta.appendChild(now);
 
   const fav = document.createElement('button');
   fav.type = 'button';
@@ -4476,7 +4612,7 @@ function buildChannelRow(channel) {
     toggleFavorite(channel.id, channel.type);
   });
 
-  li.append(logo, meta, now, fav);
+  li.append(logo, meta, fav);
   li.addEventListener('click', () => playChannel(channel));
   li.addEventListener('keydown', (event) => {
     // So Enter abre o item: a tecla de espaco e o atalho global de
@@ -5325,12 +5461,19 @@ async function refreshNowBadges() {
     state.nowMap = new Map(data.items.map((item) => [item.channelId, item]));
     for (const node of els.channels.querySelectorAll('.prog-now')) {
       const item = state.nowMap.get(node.dataset.channelId);
-      node.textContent = item ? item.title : '';
+      const titulo = (item && item.title) || '';
+      node.textContent = titulo;
+      // Com programa no ar a segunda linha mostra ele (classe `com-epg`);
+      // sem EPG, volta a mostrar a categoria.
+      node.closest('.channel')?.classList.toggle('com-epg', !!titulo);
     }
   } catch {
     // Sem EPG no servidor: limpa os badges "agora" que ficaram na tela.
     state.nowMap.clear();
-    for (const node of els.channels.querySelectorAll('.prog-now')) node.textContent = '';
+    for (const node of els.channels.querySelectorAll('.prog-now')) {
+      node.textContent = '';
+      node.closest('.channel')?.classList.remove('com-epg');
+    }
   }
 }
 
@@ -5388,6 +5531,12 @@ els.search.addEventListener('keydown', (event) => {
   clearTimeout(searchTimer);
   aplicarBusca(els.search.value.trim());
 });
+
+// "Ver todos"/"Carregar mais" de cada secao: libera o resto dos resultados
+// aos poucos (o termo continua o mesmo; so o alvo daquele tipo cresce).
+for (const [chave] of TIPOS_BUSCA) {
+  MAIS_BUSCA[chave].addEventListener('click', () => mostrarMaisResultados(chave));
+}
 
 // O campo vazio que perde o foco recolhe: a barra volta a mostrar so a lupa
 // (como na Netflix). Quando o foco vai para outro controle da barra (a lupa,
