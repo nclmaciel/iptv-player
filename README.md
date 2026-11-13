@@ -413,6 +413,11 @@ nome), mas clicking nela abre um diálogo que pede o **PIN**. O PIN padrão é
 - Enquanto o PIN não é informado, os **itens adultos ficam fora** das
   listagens gerais (busca, "todos", favoritos, "visto recentemente"): só a
   categoria trancada os devolve, depois do PIN.
+- Os **históricos nunca mostram conteúdo adulto**, mesmo depois de informar
+  o PIN: **Visto Recentemente** (canais vistos) e **Continue Assistindo**
+  (filmes/séries em andamento) são validados pelo servidor e excluem os itens
+  adultos. Eles também não são gravados nem restaurados automaticamente; uma
+  entrada adulta de uma versão anterior é removida do histórico do navegador.
 - A **tela inicial nunca mostra conteúdo adulto** — nem com o PIN já
   informado. Para isso o servidor marca cada item adulto (`adult: true` no
   item devolvido pela API) e o app filtra as três faixas da tela inicial

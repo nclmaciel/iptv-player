@@ -1027,7 +1027,7 @@ function handleChannelsApi(req, res, query) {
   });
 }
 
-async function handleChannelsByIdsApi(req, res) {
+async function handleChannelsByIdsApi(req, res, { historyOnly = false } = {}) {
   if (!currentPlaylist) return sendJson(res, 409, { ok: false, error: 'Nenhuma playlist carregada ainda.' });
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -1041,17 +1041,33 @@ async function handleChannelsByIdsApi(req, res) {
   // O indice guarda id -> canal: antes este handler reconstruia um Map com
   // 316 mil entradas a cada chamada (o filtro de favoritos dispara uma por
   // pagina rolada).
-  // Itens adultos so aparecem com o PIN correto do controle dos pais.
+  //
+  // Os dois filtros sao diferentes:
+  // - "Favoritos" e' uma lista de catalogo: depois do PIN, o conteudo adulto
+  //   pode aparecer normalmente;
+  // - "ids" alimenta os HISTORICOS: conteudo adulto nunca sai dali, mesmo
+  //   com o PIN informado. O navegador pode usar `excludedAdultIds` para
+  //   apagar da lista local uma entrada adulto que ja tenha sido gravada.
   const unlocked = pinDoRequest(req);
-  const adult = !unlocked
-    ? (currentPlaylist.adult || analyzeAdultContent(currentPlaylist))
-    : null;
+  const adult = currentPlaylist.adult || analyzeAdultContent(currentPlaylist);
+  const excluirAdultos = historyOnly || !unlocked;
+  const excludedAdultIds = excluirAdultos
+    ? ids.filter((id) => {
+      const channel = currentPlaylist.byId.get(id);
+      return channel && adult.adultIds.has(channel.id);
+    })
+    : [];
   const items = ids
     .map((id) => currentPlaylist.byId.get(id))
     .filter(Boolean)
-    .filter((channel) => !adult || !adult.adultIds.has(channel.id))
+    .filter((channel) => !excluirAdultos || !adult.adultIds.has(channel.id))
     .map(publicChannel);
-  return sendJson(res, 200, { ok: true, total: items.length, items });
+  return sendJson(res, 200, {
+    ok: true,
+    total: items.length,
+    items,
+    excludedAdultIds,
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -1694,7 +1710,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/probe') return await handleProbeApi(req, res, searchParams);
     if (pathname === '/api/channels') return handleChannelsApi(req, res, searchParams);
     if (pathname === '/api/channels/favorites' && req.method === 'POST') return await handleChannelsByIdsApi(req, res);
-    if (pathname === '/api/channels/ids' && req.method === 'POST') return await handleChannelsByIdsApi(req, res);
+    if (pathname === '/api/channels/ids' && req.method === 'POST') return await handleChannelsByIdsApi(req, res, { historyOnly: true });
     if (pathname === '/api/vod/info') return await handleVodInfoApi(req, res, searchParams);
     if (pathname === '/api/vod/covers') return await handleVodCoversApi(req, res, searchParams);
     if (pathname === '/api/parental' && req.method === 'GET') return handleParentalStatusApi(res);

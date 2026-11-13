@@ -185,17 +185,38 @@ test('o item adulto vem marcado (a tela inicial nunca o mostra)', async () => {
   }
 });
 
-test('o filtro por id tambem devolve a marca do item adulto', async () => {
+test('o historico por id nunca devolve conteudo adulto, mesmo com PIN', async () => {
   const key = await chaveCategoriaAdulta();
   const lista = await (await fetch(`${BASE}/api/channels?group=${encodeURIComponent(key)}&type=live`, {
     headers: { 'X-Parental-Pin': '0000' },
   })).json();
-  const id = lista.items[0].id;
+  const adulto = lista.items[0];
+  const normais = await (await fetch(`${BASE}/api/channels?type=live`)).json();
+  const normal = normais.items[0];
 
   const res = await fetch(`${BASE}/api/channels/ids`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Parental-Pin': '0000' },
-    body: JSON.stringify({ ids: [id] }),
+    body: JSON.stringify({ ids: [normal.id, adulto.id] }),
+  });
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.items.length, 1);
+  assert.equal(data.items[0].id, normal.id);
+  assert.deepEqual(data.excludedAdultIds, [adulto.id]);
+});
+
+test('favoritos continuam aceitando conteudo adulto depois do PIN', async () => {
+  const key = await chaveCategoriaAdulta();
+  const lista = await (await fetch(`${BASE}/api/channels?group=${encodeURIComponent(key)}&type=live`, {
+    headers: { 'X-Parental-Pin': '0000' },
+  })).json();
+  const adulto = lista.items[0];
+
+  const res = await fetch(`${BASE}/api/channels/favorites`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Parental-Pin': '0000' },
+    body: JSON.stringify({ ids: [adulto.id] }),
   });
   const data = await res.json();
   assert.equal(data.items.length, 1);

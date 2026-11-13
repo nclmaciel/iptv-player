@@ -268,6 +268,10 @@ const state = {
   // ou serie), comecados e nao terminados, guardados no navegador por
   // playlist.
   progress: readProgress(readStored(progressKey(progressScope), [])),
+  // IDs confirmados pelo servidor como seguros para os historicos. O PIN
+  // libera o catalogo adulto, mas nunca transforma um item adulto em
+  // historico: por isso a validacao usa uma regra diferente da do catalogo.
+  historySafe: { recent: new Set(), progress: new Set() },
   continueOnly: false,
   vodDetail: { aberto: false, id: '', canal: null, dados: null, carregando: false, erro: '', temporada: '' },
   // Item que originou o playback de VOD (o cartao do catalogo): o "voltar"
@@ -504,6 +508,8 @@ function applyProgressScope(url) {
   if (scope === progressScope) return;
   progressScope = scope;
   state.progress = readProgress(readStored(progressKey(scope), []));
+  // Os ids do novo escopo ainda nao foram validados pelo servidor.
+  state.historySafe.progress.clear();
   refreshContinueCount();
 }
 
@@ -519,7 +525,8 @@ function findProgress(url) {
 
 /** Quantos itens para continuar existem de um tipo (contador do painel). */
 function countProgressOfKind(kind) {
-  return state.progress.filter((item) => item.type === kind).length;
+  return state.progress.filter((item) => item.type === kind
+    && state.historySafe.progress.has(item.id)).length;
 }
 
 /** Atualiza o contador da categoria sem repintar o painel inteiro. */
@@ -565,7 +572,85 @@ function applyRecentScope(url) {
   if (scope === recentScope) return;
   recentScope = scope;
   state.recent = readRecent(scope);
+  // Os ids do novo escopo ainda nao foram validados pelo servidor.
+  state.historySafe.recent.clear();
   refreshRecentCount();
+}
+
+/**
+ * Valida os ids guardados nos historicos contra a classificacao do servidor.
+ *
+ * O catalogo adulto pode ser aberto com o PIN, mas historico e' outra coisa:
+ * "Visto Recentemente" e "Continue Assistindo" nunca mostram conteudo adulto.
+ * A rota /api/channels/ids segue essa regra mesmo com o PIN informado e
+ * devolve `excludedAdultIds` para a interface apagar uma entrada adulta que
+ * tenha ficado no storage de uma versao anterior.
+ *
+ * Se a validacao nao consegue acontecer, os historicos ficam fechados (nada
+ * e mostrado): e' melhor esconder um item normal do que revelar um adulto.
+ *
+ * @returns {Promise<object|null>} os itens seguros devolvidos pelo servidor
+ */
+async function validarHistorico() {
+  const ids = [...new Set([
+    ...state.recent,
+    ...state.progress.map((item) => item.id),
+  ].filter(Boolean))];
+  state.historySafe.recent.clear();
+  state.historySafe.progress.clear();
+  if (!ids.length) {
+    refreshRecentCount();
+    refreshContinueCount();
+    return { ok: true, total: 0, items: [], excludedAdultIds: [] };
+  }
+
+  const response = await api.channelsByIds(ids).catch(() => null);
+  if (!response) {
+    refreshRecentCount();
+    refreshContinueCount();
+    return null;
+  }
+
+  const safeIds = new Set((response.items || [])
+    .filter((item) => !item.adult)
+    .map((item) => String(item.id)));
+  for (const id of state.recent) {
+    if (safeIds.has(id)) state.historySafe.recent.add(id);
+  }
+  for (const item of state.progress) {
+    if (safeIds.has(item.id)) state.historySafe.progress.add(item.id);
+  }
+
+  // Entradas adultas de uma versao anterior saem do storage local. O id sozinho
+  // nao expoe conteudo: ele ja estava no navegador e so e usado para a limpeza.
+  const blocked = new Set((response.excludedAdultIds || []).map((id) => String(id)));
+  let mudou = false;
+  if (blocked.size) {
+    const recentes = state.recent.filter((id) => !blocked.has(id));
+    if (recentes.length !== state.recent.length) {
+      state.recent = recentes;
+      writeStored(recentKey(recentScope), state.recent);
+      mudou = true;
+    }
+    const progresso = state.progress.filter((item) => !blocked.has(item.id));
+    if (progresso.length !== state.progress.length) {
+      state.progress = progresso;
+      saveProgress();
+      mudou = true;
+    }
+    for (const id of blocked) {
+      state.historySafe.recent.delete(id);
+      state.historySafe.progress.delete(id);
+    }
+  }
+
+  refreshRecentCount();
+  refreshContinueCount();
+  if (mudou) {
+    // Os contadores do painel e as faixas da tela inicial mudaram.
+    renderGroups();
+  }
+  return response;
 }
 
 /**
@@ -579,9 +664,22 @@ function applyRecentScope(url) {
 function recordRecent(channel) {
   if (!channel || channel.type !== 'live' || !channel.id) return;
   const id = String(channel.id);
+  if (channel.adult) {
+    // Conteudo adulto nunca entra no historico, mesmo depois do PIN. Se o id
+    // veio de uma versao anterior, ele tambem sai do storage.
+    const ids = state.recent.filter((item) => item !== id);
+    if (ids.length !== state.recent.length) {
+      state.recent = ids;
+      writeStored(recentKey(recentScope), state.recent);
+    }
+    state.historySafe.recent.delete(id);
+    refreshRecentCount();
+    return;
+  }
   const ids = state.recent.filter((item) => item !== id);
   ids.unshift(id);
   state.recent = ids.slice(0, RECENT_MAX);
+  state.historySafe.recent.add(id);
   writeStored(recentKey(recentScope), state.recent);
   refreshRecentCount();
   // Na lista "Visto Recentemente", o canal recem-assistido sobe para o topo.
@@ -591,12 +689,17 @@ function recordRecent(channel) {
   }
 }
 
+/** Quantos canais vistos confirmados pelo servidor existem no historico. */
+function countRecent() {
+  return state.recent.filter((id) => state.historySafe.recent.has(id)).length;
+}
+
 /** Atualiza o contador do grupo sem repintar o painel inteiro. */
 function refreshRecentCount() {
   const botao = els.groups.querySelector('button[data-key="__recent__"]');
   if (!botao) return;
   const count = botao.querySelector('.count');
-  if (count) count.textContent = state.recent.length.toLocaleString('pt-BR');
+  if (count) count.textContent = countRecent().toLocaleString('pt-BR');
 }
 
 /**
@@ -608,13 +711,32 @@ function refreshRecentCount() {
  * quando o episodio que ela retoma mudou.
  */
 function rememberProgress(entry) {
+  if (!entry) return;
   const indice = state.progress.findIndex((item) => mesmoTitulo(item, entry));
   const anterior = indice >= 0 ? state.progress[indice] : null;
+  if (entry.adult) {
+    // O PIN abre o catalogo adulto, mas o titulo nunca entra em "Continue
+    // Assistindo". Um registro antigo do mesmo titulo tambem e apagado.
+    if (indice >= 0) state.progress.splice(indice, 1);
+    state.historySafe.progress.delete(entry.id);
+    if (anterior) state.historySafe.progress.delete(anterior.id);
+    saveProgress();
+    refreshContinueCount();
+    refreshContinueList();
+    homeFaixas.prontas = false;
+    if (els.home && !els.home.hidden) {
+      refrescarFaixasHome();
+      carregarFaixasHome().catch(() => {});
+    }
+    return;
+  }
   const mesclado = mergeProgressEntry(anterior, entry);
   const repintar = !anterior || anterior.url !== mesclado.url;
   if (indice >= 0) state.progress.splice(indice, 1);
   state.progress.unshift(mesclado);
   if (state.progress.length > PROGRESS_MAX) state.progress.length = PROGRESS_MAX;
+  // O item veio do catalogo normal e por isso ja e' seguro para o historico.
+  state.historySafe.progress.add(mesclado.id);
   saveProgress();
   refreshContinueCount();
   // Entrada nova (ou episodio novo como o retomado): a categoria "Continue
@@ -638,9 +760,13 @@ function forgetProgress(url) {
     || (item.episodios && Object.prototype.hasOwnProperty.call(item.episodios, url));
   const indice = state.progress.findIndex(temStream);
   if (indice < 0) return;
-  const atualizado = forgetEpisodeProgress(state.progress[indice], url);
+  const anterior = state.progress[indice];
+  const atualizado = forgetEpisodeProgress(anterior, url);
   if (atualizado) state.progress[indice] = atualizado;
-  else state.progress.splice(indice, 1);
+  else {
+    state.progress.splice(indice, 1);
+    state.historySafe.progress.delete(anterior.id);
+  }
   saveProgress();
   refreshContinueCount();
   refreshContinueList();
@@ -697,6 +823,7 @@ function progressEntryFor(channel, position, duration) {
     epLabel: String(channel.epLabel || ''),
     epTemporada: String(channel.epTemporada || ''),
     epNum: Number(channel.epNum) || 0,
+    adult: Boolean(channel.adult),
     position: Math.max(0, Math.round(Number(position) || 0)),
     duration: Math.max(0, Math.round(Number(duration) || 0)),
     updatedAt: Date.now(),
@@ -716,6 +843,9 @@ function progressEntryFor(channel, position, duration) {
 function bindProgressEvents(video, channel) {
   if (!video || !channel || !channel.url) return;
   if (channel.type !== 'movie' && channel.type !== 'series') return;
+  // O catalogo adulto pode ser assistido depois do PIN, mas ele nao vira
+  // historico: nenhum ponto de progresso e gravado para esse conteudo.
+  if (channel.adult) return;
 
   // Ultima posicao conhecida: o evento "pause" pode chegar depois do reset do
   // elemento (currentTime ja zerado), entao o valor vem daqui.
@@ -977,6 +1107,9 @@ async function loadPlaylist(url, refresh = false) {
     applyProgressScope(url);
     // E para o historico de canais vistos ("Visto Recentemente").
     applyRecentScope(url);
+    // O servidor confirma quais ids podem aparecer nos historicos. Conteudo
+    // adulto nunca entra neles, mesmo com o PIN do controle dos pais ativo.
+    await validarHistorico();
 
     // Conserva o contexto do usuario (aba de biblioteca, favoritos, busca):
     // so recua a categoria quando ela nao existe na aba ativa (ou quando foi
@@ -1056,6 +1189,11 @@ async function restoreLastChannel() {
     const data = await api.channels({ id: lastId });
     if (data.items && data.items.length) {
       const channel = data.items[0];
+      // Um id adulto legado nao e restaurado, mesmo com o PIN informado.
+      if (channel.adult) {
+        removeStored(STORE.lastChannel);
+        return;
+      }
       // Garante que o contexto (aba + categorias) corresponda ao item.
       if (KINDS[channel.type]) {
         state.kind = channel.type;
@@ -1212,7 +1350,7 @@ function primeiraCategoria(kind = state.kind) {
  */
 function estadoInicialDaAba(kind = state.kind) {
   const continueOnly = isVodKind(kind) && countProgressOfKind(kind) > 0;
-  const recentOnly = kind === 'live' && state.recent.length > 0;
+  const recentOnly = kind === 'live' && countRecent() > 0;
   const group = continueOnly || recentOnly ? null : (primeiraCategoria(kind)?.key || null);
   return { group, continueOnly, recentOnly };
 }
@@ -1724,7 +1862,13 @@ async function itensRecomendados() {
   if (!ids.length) return [];
   const resposta = await api.channelsByIds(ids).catch(() => null);
   if (!resposta) return [];
-  const vistos = new Set(state.progress.map((item) => (cleanVodTitle(item.name) || item.name).toLowerCase()));
+  const idsSeguros = new Set((resposta.items || [])
+    .filter((item) => !item.adult)
+    .map((item) => String(item.id)));
+  // O historico que influence as recomendacoes tambem passa pelo filtro
+  // seguro: um titulo adulto nem aparece nem muda as categorias sugeridas.
+  const progressoSeguro = state.progress.filter((item) => idsSeguros.has(item.id));
+  const vistos = new Set(progressoSeguro.map((item) => (cleanVodTitle(item.name) || item.name).toLowerCase()));
   // As categorias do historico, na ordem em que ele assistiu.
   const categorias = [];
   const vistas = new Set();
@@ -3152,8 +3296,14 @@ function apagarHistorico(kind) {
   // A memoria da aba: a lista some da tela na hora.
   if (kind === 'live') {
     state.recent = [];
+    state.historySafe.recent.clear();
   } else {
+    const idsSeguros = new Set(state.historySafe.progress);
     state.progress = state.progress.filter((item) => (item.type === 'series' ? 'series' : 'movie') !== kind);
+    state.historySafe.progress.clear();
+    for (const item of state.progress) {
+      if (idsSeguros.has(item.id)) state.historySafe.progress.add(item.id);
+    }
   }
   refreshRecentCount();
   refreshContinueCount();
@@ -4016,7 +4166,7 @@ function renderGroups() {
     pseudo.push({
       key: '__recent__',
       label: 'Visto Recentemente',
-      count: state.recent.length,
+      count: countRecent(),
       selected: state.recentOnly,
       title: state.recentOnly ? 'Clique de novo para ver todos' : 'Mostrar os canais vistos recentemente',
     });
@@ -4198,10 +4348,13 @@ async function loadChannels({ reset = false } = {}) {
   try {
     let data;
     if (state.continueOnly && !state.query) {
-      // A lista vem do navegador (o progresso guardado): nenhum pedido ao
-      // servidor e preciso.
+      // O progresso mora no navegador, mas o servidor confirma quais ids
+      // podem aparecer. Conteudo adulto nunca e desenhado, mesmo com o PIN
+      // informado; se a confirmacao falhar, a lista fica fechada.
+      await validarHistorico();
       const items = state.progress
-        .filter((item) => item.type === state.kind)
+        .filter((item) => item.type === state.kind
+          && state.historySafe.progress.has(item.id))
         .map((item) => ({
           id: item.id,
           name: item.name,
@@ -4230,13 +4383,15 @@ async function loadChannels({ reset = false } = {}) {
     } else if (state.recentOnly && !state.query) {
       // "Visto Recentemente": os ids guardados no navegador, na ordem do
       // historico (do mais recente para o mais antigo). O servidor devolve os
-      // canais a partir dos ids.
-      const ids = state.recent.slice(0, RECENT_MAX);
+      // canais a partir dos ids e nunca inclui conteudo adulto.
+      const historico = await validarHistorico();
+      const ids = state.recent
+        .filter((id) => state.historySafe.recent.has(id))
+        .slice(0, RECENT_MAX);
       data = { total: 0, items: [] };
-      if (ids.length) {
-        const response = await api.channelsByIds(ids);
-        const porId = new Map(response.items.map((item) => [item.id, item]));
-        data.items = ids.map((id) => porId.get(id)).filter(Boolean);
+      if (ids.length && historico) {
+        const porId = new Map((historico.items || []).map((item) => [item.id, item]));
+        data.items = ids.map((id) => porId.get(id)).filter((item) => item && !item.adult);
         data.total = data.items.length;
       }
     } else if (!state.group && !state.query) {
@@ -4706,7 +4861,13 @@ let pendingFullscreen = false;
 function selectChannel(channel) {
   state.current = channel;
   state.currentId = channel.id;
-  writeStored(STORE.lastChannel, channel.id);
+  if (channel.adult) {
+    // O ultimo canal tambem e' um historico: conteudo adulto nao fica salvo
+    // para ser restaurado automaticamente depois.
+    removeStored(STORE.lastChannel);
+  } else {
+    writeStored(STORE.lastChannel, channel.id);
+  }
   // Canal visto: entra no grupo "Visto Recentemente" (historico do navegador).
   recordRecent(channel);
   // Com algo escolhido o palco volta a mostrar player, informacoes e EPG.
@@ -5015,11 +5176,16 @@ function renderVdStars(nota) {
 function progressDoDetalhe(detalhe) {
   if (!detalhe) return null;
   const canal = detalhe.canal;
+  // Um titulo adulto pode estar aberto depois do PIN, mas o progresso dele
+  // nao aparece no detalhe: historico nunca revela conteudo adulto.
+  if (canal && canal.adult) return null;
   const seriesId = detalhe.dados && detalhe.dados.seriesId;
-  return state.progress.find((item) => item.id === detalhe.id)
+  const entrada = state.progress.find((item) => item.id === detalhe.id)
     || (seriesId ? state.progress.find((item) => item.seriesId === seriesId) : null)
     || (canal && canal.url ? state.progress.find((item) => item.url === canal.url) : null)
     || null;
+  if (!entrada || !state.historySafe.progress.has(entrada.id)) return null;
+  return entrada;
 }
 
 function renderVodDetail() {
@@ -5301,6 +5467,7 @@ function renderVdEpisodes(dados) {
         cardLogo: detalhe.dados.capa || detalhe.canal.logo,
         // "Continue Assistindo": a serie e uma entrada so em qualquer
         // categoria — o seriesId do provedor e o que reconhece ela.
+        adult: Boolean(detalhe.canal.adult),
         seriesId: detalhe.dados.seriesId || '',
         epLabel: `T${ativa.temporada}E${ep.num}`,
         epTemporada: String(ativa.temporada),
@@ -5346,6 +5513,7 @@ els.vdWatch.addEventListener('click', () => {
       cardId: idDetalhe,
       cardName: titulo,
       cardLogo: capa,
+      adult: Boolean(detalhe.canal.adult),
       seriesId,
       epLabel: salvo.epLabel,
       epTemporada: salvo.epTemporada,

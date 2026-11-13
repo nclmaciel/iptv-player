@@ -55,8 +55,9 @@ export const api = {
     return get(`/api/channels?${params.toString()}`);
   },
   favorites: (ids) => post('/api/channels/favorites', { ids }),
-  // Canais por id: alimenta o grupo "Visto Recentemente" (o historico fica
-  // no navegador; o servidor devolve os canais a partir dos ids).
+  // Canais por id para os HISTORICOS ("Visto Recentemente" e "Continue
+  // Assistindo"). Esta rota nunca devolve conteudo adulto, mesmo depois que
+  // o PIN do controle dos pais foi informado.
   channelsByIds: (ids) => post('/api/channels/ids', { ids }),
   vodInfo: (id) => get(`/api/vod/info?id=${encodeURIComponent(id)}`),
   vodCovers: (ids) => get(`/api/vod/covers?ids=${encodeURIComponent(ids.join(','))}`),
