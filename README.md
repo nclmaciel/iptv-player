@@ -65,8 +65,14 @@ playlist** → cole a URL nova → **Usar**.
    playlist, centralizada** (o app pergunta ao provedor — `user_info` do
    Xtream — e some com a linha quando não há dados); a página **Playlists**
    mostra o mesmo dado abaixo do título.
-   A tela inicial **não rola**: ela cabe na janela, e são os cartões que
-   encolhem para as três faixas caberem.
+   A tela inicial **não rola**: ela cabe na janela, e os cartões se ajustam
+   à altura disponível (até 170 px de largura) para que as três faixas
+   continuem visíveis sem corte. Quando uma faixa tem itens fora da tela,
+   aparece um **botão circular discreto na borda direita** (o trilho reserva
+   o espaço dele, então a seta não cobre o último cartão) para avançar; ele
+   se desativa e deixa de interceptar cliques ao chegar ao fim. Os títulos
+   usam até duas linhas. As obras sem capa mantêm as iniciais, mas recebem um
+   placeholder visual próprio em vez de um retângulo liso.
    As faixas **nunca mostram conteúdo adulto** (nem quando o PIN do controle
    dos pais já foi informado).
    Para ver as faixas a tela precisa da playlist: a URL guardada no navegador

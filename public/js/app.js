@@ -1637,6 +1637,9 @@ function renderHome() {
 /** Quantos cartoes cada faixa mostra. */
 const HOME_FAIXA_ITENS = 16;
 
+/** Numero usado para ligar cada botao de navegacao ao seu trilho. */
+let homeFaixaNumero = 0;
+
 /**
  * O que as faixas precisam do servidor (guardado por playlist).
  *
@@ -1838,11 +1841,61 @@ function faixaHome(titulo, itens) {
   nome.textContent = titulo;
   const trilho = document.createElement('div');
   trilho.className = 'home-faixa-trilho vod-grid';
+  trilho.id = `home-faixa-trilho-${++homeFaixaNumero}`;
   for (const item of itens) {
     trilho.appendChild(buildVodCard(item, abrirDaHome));
   }
-  secao.append(nome, trilho);
+
+  // O botao deixa explicito que a faixa continua para a direita. Ele so
+  // aparece quando existe overflow e se desativa quando o fim ja' chegou.
+  const avancar = document.createElement('button');
+  avancar.type = 'button';
+  avancar.className = 'home-faixa-nav';
+  avancar.hidden = true;
+  avancar.title = `Ver mais em ${titulo}`;
+  avancar.setAttribute('aria-label', `Ver mais em ${titulo}`);
+  avancar.setAttribute('aria-controls', trilho.id);
+  avancar.appendChild(icone('M9 5l7 7-7 7'));
+  avancar.addEventListener('click', () => {
+    const semAnimacao = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    trilho.scrollBy({
+      left: Math.max(240, Math.round(trilho.clientWidth * 0.82)),
+      behavior: semAnimacao ? 'auto' : 'smooth',
+    });
+  });
+  // O scroll atualiza somente o botao desta faixa (e nao todas as outras).
+  trilho.addEventListener('scroll', () => atualizarNavegacaoFaixa(secao), { passive: true });
+
+  secao.append(nome, trilho, avancar);
   return secao;
+}
+
+/**
+ * Atualiza o botao e o degradê de UMA faixa.
+ *
+ * O botao fica visivel somente quando o trilho tem cartoes fora da tela e
+ * e' desativado no fim. O degradê acompanha esse mesmo estado.
+ *
+ * @param {HTMLElement} secao a faixa da tela inicial
+ */
+function atualizarNavegacaoFaixa(secao) {
+  const trilho = secao.querySelector('.home-faixa-trilho');
+  const avancar = secao.querySelector('.home-faixa-nav');
+  if (!trilho || !avancar) return;
+  const temOverflow = trilho.scrollWidth > trilho.clientWidth + 1;
+  const noFim = trilho.scrollLeft + trilho.clientWidth >= trilho.scrollWidth - 2;
+  avancar.hidden = !temOverflow;
+  avancar.disabled = noFim;
+  secao.classList.toggle('tem-mais', temOverflow);
+  secao.classList.toggle('no-fim', noFim);
+}
+
+/** Atualiza os controles de todas as faixas (redimensionamento da janela). */
+function atualizarNavegacaoFaixas() {
+  if (!els.homeFaixas) return;
+  for (const secao of els.homeFaixas.querySelectorAll('.home-faixa')) {
+    atualizarNavegacaoFaixa(secao);
+  }
 }
 
 /**
@@ -1864,11 +1917,28 @@ function tamanhoCartaoHome(quantas) {
   const altura = (els.home && els.home.clientHeight) || window.innerHeight;
   const disponivel = els.homeFaixas.clientHeight || Math.max(240, altura - 140);
   const entre = Number.parseFloat(getComputedStyle(els.homeFaixas).rowGap) || 0;
-  // Cada faixa gasta o titulo, o espacamento ate o trilho e o espacamento
-  // entre uma faixa e a outra; o que sobra e' a altura do cartao.
-  const porFaixa = disponivel / Math.max(1, quantas);
-  const alturaCartao = porFaixa - 29 - entre;
-  const largura = Math.round(Math.min(150, Math.max(72, (alturaCartao * 2) / 3)));
+
+  // Mede o que cada faixa gasta alem do cartao: titulo, espacamento ate o
+  // trilho, respiro inferior e barra horizontal. O gasto NAO e' igual em
+  // todas: "Continue assistindo" costuma ter poucos itens e nao rola, entao
+  // nao mostra barra, enquanto as outras faixas rolam. Por isso o gasto e'
+  // somado faixa a faixa — multiplicar o valor de uma so cortaria a base
+  // dos cartoes das demais.
+  let gasto = 0;
+  for (const faixa of els.homeFaixas.querySelectorAll('.home-faixa')) {
+    const titulo = faixa.querySelector('.home-faixa-titulo');
+    const trilho = faixa.querySelector('.home-faixa-trilho');
+    gasto += titulo ? titulo.getBoundingClientRect().height : 19;
+    gasto += Number.parseFloat(getComputedStyle(faixa).rowGap) || 0;
+    gasto += trilho
+      ? (Number.parseFloat(getComputedStyle(trilho).paddingBottom) || 0)
+        + Math.max(0, trilho.offsetHeight - trilho.clientHeight)
+      : 2;
+  }
+  const alturaCartao = (disponivel
+    - entre * Math.max(0, quantas - 1)
+    - gasto) / Math.max(1, quantas);
+  const largura = Math.round(Math.min(170, Math.max(72, (alturaCartao * 2) / 3)));
   return `${largura}px`;
 }
 
@@ -1916,7 +1986,18 @@ function ajustarTamanhoFaixasHome() {
   if (!els.homeFaixas || !els.home || els.home.hidden) return;
   const quantas = els.homeFaixas.children.length;
   if (!quantas) return;
-  els.homeFaixas.style.setProperty('--home-cartao', tamanhoCartaoHome(quantas));
+  // O espaco que uma faixa gasta alem do cartao depende da largura aplicada
+  // (a barra horizontal so' aparece quando a faixa rola). Por isso mede,
+  // aplica e mede de novo ate' estabilizar — no maximo quatro voltas. Cada
+  // leitura de layout no proprio laco forca o navegador a recalcular, entao
+  // o resultado nao depende de um quadro de animacao (que nao roda em aba
+  // escondida).
+  for (let volta = 0; volta < 4; volta += 1) {
+    const largura = tamanhoCartaoHome(quantas);
+    if (els.homeFaixas.style.getPropertyValue('--home-cartao') === largura) break;
+    els.homeFaixas.style.setProperty('--home-cartao', largura);
+  }
+  atualizarNavegacaoFaixas();
 }
 
 /**
@@ -2032,6 +2113,10 @@ function renderAccountInfo() {
   for (const alvo of alvos) {
     alvo.append(badge.cloneNode(true), texto.cloneNode(true));
   }
+  // A linha de validade acabou de ocupar o rodape: o espaco da coluna mudou,
+  // entao os cartoes sao recalculados agora (a leitura de layout no calculo
+  // ja' aplica a nova altura).
+  ajustarTamanhoFaixasHome();
 }
 
 /** Entra na biblioteca pelo tipo de conteudo; carrega a playlist salva se puder. */
@@ -4108,6 +4193,38 @@ function posterUrl(url) {
   return text.replace(/\/w\d+_and_h\d+_bestv2\//, '/w300_and_h450_bestv2/');
 }
 
+/** A capa ainda esta sendo procurada no provedor. */
+function marcarCapaCarregando(poster) {
+  poster.classList.remove('is-ready', 'is-missing');
+  poster.classList.add('is-loading');
+}
+
+/** A capa chegou e pode aparecer sobre as iniciais. */
+function marcarCapaPronta(poster) {
+  poster.classList.remove('is-loading', 'is-missing');
+  poster.classList.add('is-ready');
+}
+
+/** O provedor confirmou que esta obra nao tem capa. */
+function marcarCapaAusente(poster) {
+  poster.classList.remove('is-loading', 'is-ready');
+  poster.classList.add('is-missing');
+}
+
+/**
+ * Liga os estados de uma imagem de capa ao placeholder do cartao.
+ *
+ * A imagem quebrada e removida: as iniciais continuam legiveis e o cartao
+ * ganha o tratamento visual de "capa ausente".
+ */
+function observarCapaVod(img, poster) {
+  img.addEventListener('load', () => marcarCapaPronta(poster));
+  img.addEventListener('error', () => {
+    img.remove();
+    marcarCapaAusente(poster);
+  });
+}
+
 /**
  * Desenha um cartao de VOD (capa + nome).
  *
@@ -4142,7 +4259,9 @@ function buildVodCard(channel, aoClicar = null) {
   // carrega. Antes a imagem era descartada depois de 5 s, o que matava as
   // capas que ainda estavam na fila do lazy-load.
   poster.appendChild(vodInitials(channel.name));
-  if (channel.logo && (channel.type !== 'series' || channel.progresso)) {
+  const temCapaDireta = Boolean(channel.logo && (channel.type !== 'series' || channel.progresso));
+  if (temCapaDireta) {
+    marcarCapaCarregando(poster);
     const img = document.createElement('img');
     img.alt = '';
     img.loading = 'lazy';
@@ -4151,10 +4270,15 @@ function buildVodCard(channel, aoClicar = null) {
     img.decoding = 'async';
     // Sem o Referer: alguns hosts de imagem recusam o hotlink.
     img.referrerPolicy = 'no-referrer';
+    observarCapaVod(img, poster);
     img.src = posterUrl(channel.logo);
-    // Imagem quebrada: as iniciais do titulo continuam no lugar.
-    img.addEventListener('error', () => img.remove());
     poster.appendChild(img);
+  } else if (channel.type === 'series') {
+    // Series ainda nao tem capa: `applySeriesCovers` pergunta ao provedor.
+    marcarCapaCarregando(poster);
+  } else {
+    // Filme sem logo: a ausencia ja' e' definitiva.
+    marcarCapaAusente(poster);
   }
 
   const label = document.createElement('span');
@@ -4258,10 +4382,15 @@ async function applySeriesCovers(carteoes) {
     const resposta = await api.vodCovers(ids);
     const covers = resposta.covers || {};
     for (const card of cards) {
-      const capa = covers[card.dataset.id];
-      if (!capa) continue;
       const poster = card.querySelector('.vod-poster');
       if (!poster) continue;
+      const capa = covers[card.dataset.id];
+      if (!capa) {
+        // O provedor confirmou que esta serie nao tem capa. Se ja existe uma
+        // imagem (por exemplo, vinda do progresso), ela continua valendo.
+        if (!poster.querySelector('img')) marcarCapaAusente(poster);
+        continue;
+      }
       let img = poster.querySelector('img');
       if (!img) {
         // O cartao estava com as iniciais (series): agora cabe a capa real,
@@ -4271,14 +4400,22 @@ async function applySeriesCovers(carteoes) {
         img.loading = 'lazy';
         img.decoding = 'async';
         img.referrerPolicy = 'no-referrer';
-        img.addEventListener('error', () => img.remove());
+        observarCapaVod(img, poster);
         poster.appendChild(img);
       }
-      if (img.getAttribute('src') === capa) continue;
-      img.src = posterUrl(capa);
+      const alvo = posterUrl(capa);
+      if (img.getAttribute('src') === alvo) continue;
+      marcarCapaCarregando(poster);
+      img.src = alvo;
     }
   } catch {
-    // Provedor indisponivel: as capas da playlist continuam valendo.
+    // Provedor indisponivel: as capas da playlist continuam valendo. As
+    // series que ficaram sem imagem recebem o placeholder de capa ausente —
+    // sem isso elas pareceriam "carregando" para sempre.
+    for (const card of cards) {
+      const poster = card.querySelector('.vod-poster');
+      if (poster && !poster.querySelector('img')) marcarCapaAusente(poster);
+    }
   }
 }
 

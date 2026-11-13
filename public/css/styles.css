@@ -1775,7 +1775,9 @@ section.vod-detail [hidden] { display: none !important; }
   /* A tela inicial NAO rola: e' um painel que cabe na janela. A rolagem e'
      de cada faixa, na horizontal (dentro do trilho). */
   overflow: hidden;
-  padding: 20px clamp(16px, 3vw, 40px);
+  /* O respiro vertical e' curto de proposito: sobra altura para os cartoes
+     ficarem maiores sem que a tela inicial comece a rolar. */
+  padding: 16px clamp(16px, 3vw, 40px);
 }
 
 /* A coluna: larga, mas com limite. Ela ocupa a altura toda da tela: as
@@ -1783,7 +1785,7 @@ section.vod-detail [hidden] { display: none !important; }
 .home-coluna {
   display: flex;
   flex-direction: column;
-  gap: clamp(12px, 2vh, 26px);
+  gap: clamp(8px, 1.5vh, 18px);
   /* A coluna ocupa o que sobra da tela (sem crescer): as faixas se
      ajustam a ela, e nao a elas. */
   flex: 1 1 auto;
@@ -1800,16 +1802,17 @@ section.vod-detail [hidden] { display: none !important; }
 .home-faixas {
   display: flex;
   flex-direction: column;
-  gap: clamp(12px, 2.2vh, 26px);
+  gap: clamp(8px, 1.6vh, 18px);
   flex: 1 1 auto;
   min-height: 0;
   min-width: 0;
 }
 
 .home-faixa {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   /* Cada faixa ocupa a fatia que sobra: as tres cabem na janela sem a tela
      inicial rolar. */
@@ -1822,15 +1825,21 @@ section.vod-detail [hidden] { display: none !important; }
   color: var(--nox-text);
   font-size: 15px;
   font-weight: 650;
+  line-height: 1.25;
   letter-spacing: 0.01em;
 }
 
 /* O trilho: cartoes com largura fixa (o poster e' 2:3), entao a faixa cresce
    para a direita conforme os itens chegam. A largura do cartao vem do JS
    (`--home-cartao`): ela encolhe conforme o numero de faixas, para as tres
-   caberem na altura da janela sem rolagem. */
-.home-faixa-trilho {
-  padding-bottom: 8px;
+   caberem na altura da janela sem rolagem.
+   O seletor junta as duas classes para vencer o `.vod-grid` do catalogo
+   (que vem depois no arquivo e reserva 8 px embaixo): aqui so' sobram 2 px,
+   porque o degradê e a seta ficam sobre o cartao. A direita reserva o lugar
+   da seta — assim o ultimo cartao nao fica coberto no fim da faixa. */
+.home-faixa-trilho.vod-grid {
+  padding-bottom: 2px;
+  padding-right: 44px;
 }
 /* O seletor junta as duas classes para vencer a largura fixa do catalogo
    (`.vod-grid .vod-card`). */
@@ -1839,6 +1848,80 @@ section.vod-detail [hidden] { display: none !important; }
   min-width: 0;
   scroll-snap-align: start;
 }
+
+/* Na tela inicial o titulo ocupa ate duas linhas: em telas medias (1400 px)
+   o cartao e' estreito e uma linha so cortava quase todo nome. O degradê
+   continua lendo o texto sobre a capa; o nome completo segue no `title` do
+   cartao (tooltip do navegador). */
+.home-faixa-trilho.vod-grid .vod-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: clip;
+  line-height: 1.2;
+  padding: 14px 10px 8px;
+}
+
+/* Navegacao das faixas: um botao compacto sobre a borda direita mostra que
+   ainda existem cartoes fora da tela. Ele aparece somente quando a faixa
+   realmente tem overflow e fica desativado no fim do trilho.
+   O botao e' pequeno e translucido: indica a direcao sem cobrir o ultimo
+   cartao visivel (o degradê abaixo faz o mesmo trabalho). */
+.home-faixa-nav {
+  position: absolute;
+  z-index: 4;
+  right: 8px;
+  top: calc(50% + 14px);
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--nox-line-2);
+  border-radius: 50%;
+  background: rgba(var(--nox-bg-rgb), 0.55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: var(--nox-text);
+  box-shadow: 0 6px 18px rgba(var(--nox-bg-rgb), 0.4);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: opacity 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+.home-faixa-nav[hidden] { display: none; }
+.home-faixa-nav:hover,
+.home-faixa-nav:focus-visible {
+  background: rgba(var(--nox-bg-rgb), 0.85);
+  transform: translateY(-50%) scale(1.08);
+}
+.home-faixa-nav:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.home-faixa-nav:disabled {
+  opacity: 0.28;
+  cursor: default;
+  transform: translateY(-50%);
+  /* No fim da faixa o botao nao intercepta o clique dos cartoes. */
+  pointer-events: none;
+}
+.home-faixa-nav svg { width: 18px; height: 18px; }
+
+/* O proprio corte da faixa ja sugere que ha mais conteudo; o degradê torna
+   esse corte explicito e desaparece quando o usuario chega ao fim. */
+.home-faixa.tem-mais::after {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  top: 30px;
+  right: 0;
+  bottom: 2px;
+  width: 64px;
+  pointer-events: none;
+  background: linear-gradient(to right, rgba(var(--nox-bg-rgb), 0), rgba(var(--nox-bg-rgb), 0.94));
+  opacity: 1;
+  transition: opacity 0.15s ease;
+}
+.home-faixa.tem-mais.no-fim::after { opacity: 0; }
 
 /* Validade da playlist (o que era o rodape do launcher): uma linha discreta
    no rodape da coluna, centralizada. */
@@ -2173,6 +2256,41 @@ section.vod-detail [hidden] { display: none !important; }
   color: var(--nox-text-2);
 }
 
+/* Enquanto a capa do provedor nao responde, as iniciais ficam mais discretas:
+   o cartao parece temporario, e nao uma capa definitive. */
+.vod-poster.is-loading .vod-initials { opacity: 0.72; }
+
+/* Capa chegou: as iniciais saem de cena. Se a imagem tiver areas
+   transparentes, as letras nao aparecem por baixo dela. */
+.vod-poster.is-ready .vod-initials { opacity: 0; }
+
+/* Capa comprovadamente ausente: um cartaz vazio, com moldura discreta, deixa
+   o placeholder com cara de parte da interface em vez de um retangulo liso.
+   As iniciais continuam sendo a informacao principal. */
+.vod-poster.is-missing {
+  background:
+    radial-gradient(circle at 50% 36%, rgba(var(--nox-violet-rgb), 0.12), transparent 42%),
+    linear-gradient(145deg, var(--nox-surface-2), var(--nox-surface-1));
+}
+.vod-poster.is-missing::before {
+  content: '';
+  position: absolute;
+  left: 33%;
+  top: 17%;
+  width: 34%;
+  height: 46%;
+  border: 1px solid var(--nox-line-2);
+  border-radius: 7px;
+  background: linear-gradient(160deg, rgba(var(--nox-violet-rgb), 0.08), transparent 72%);
+  box-shadow: 0 8px 20px rgba(var(--nox-bg-rgb), 0.28);
+  opacity: 0.8;
+}
+.vod-poster.is-missing .vod-initials {
+  z-index: 1;
+  color: var(--nox-text);
+  text-shadow: 0 2px 8px rgba(var(--nox-bg-rgb), 0.8);
+}
+
 /* "Continue Assistindo": barra de progresso sobre a capa (quanto do item ja
  * foi visto) e o selo do episodio que ficou pela metade. */
 .vod-progress {
@@ -2399,6 +2517,9 @@ body::before {
   .search-field { transition: none; }
   .nav-item,
   .topbar-lupa { transition: none; }
+  /* A seta e o degradê das faixas aparecem/somem na hora, sem deslizar. */
+  .home-faixa-nav,
+  .home-faixa.tem-mais::after { transition: none; }
   /* A luz ambiente para de derivar: o brilho fica parado, no lugar. Ele
      fica na forca intermediaria (sem animacao ficaria no valor maximo do
      ciclo, bem mais forte). */
