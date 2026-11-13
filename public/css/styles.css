@@ -1929,6 +1929,7 @@ section.vod-detail [hidden] { display: none !important; }
   position: absolute;
   z-index: 3;
   top: var(--faixa-topo, 25px);
+  right: 0;
   bottom: var(--faixa-fundo, 2px);
   width: 64px;
   pointer-events: none;
