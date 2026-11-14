@@ -253,6 +253,14 @@ encontrado".
   até o total acabar — enquanto isso, o rodapé avisa "Carregando
   resultados…". Episódios da mesma série (e o mesmo filme com tags diferentes)
   viram **um único cartão** — o título já desenhado não repete.
+- **Sem repetição na busca**: filmes e séries são deduplicados pelo título
+  (sem acento, sem pontuação, sem as tags `LEG`/`Dublado`/`HD`/`4K`): “Vingadores
+  Ultimato: Encore (2026) LEG” e “Vingadores Ultimato Encore (2026)” são um
+  cartão só. A comparação guarda o **ano**, então obras homônimas de anos
+  diferentes continuam aparecendo — e, nesse caso, o ano volta no título
+  (“Heróis de Guerra (2006)” e “Heróis de Guerra (2019)”), senão seriam dois
+  cartões idênticos. A contagem ao lado do nome da seção mostra os **cartões**
+  (já sem as repetições), não o total cru do servidor.
 - **Canais**: a mesma linha da lista de canais (logo, nome e categoria), mas em
   faixa horizontal (cartão de largura fixa, nome em até **duas linhas**).
   Clicar no canal **leva de volta para a biblioteca, na aba "Canais"**, e o
