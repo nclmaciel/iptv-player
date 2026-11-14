@@ -2918,7 +2918,9 @@ async function carregarBusca(chave, tipo, generation) {
       // A previa (campo vazio) pede so o que mostra; com termo, pede o que
       // falta para chegar ao alvo, nunca mais que uma pagina da API.
       const faltam = st.previa
-        ? BUSCA_PREVIA[chave]
+        // A previa de filmes/series pede uma janela maior: depois da
+        // deduplicacao, ainda devem sobrar 10 cartoes.
+        ? (chave === 'channels' ? BUSCA_PREVIA.channels : BUSCA_PREVIA[chave] * 3)
         : Math.max(1, Math.min(BUSCA_PAGINA, st.alvo - st.mostrados));
       const data = await api.channels({
         group: '__all__',
@@ -2942,7 +2944,7 @@ async function carregarBusca(chave, tipo, generation) {
       // variante limpa (ou a dublada, se nao houver uma limpa). Com um termo,
       // todas as variantes continuam visiveis.
       const items = st.previa && chave !== 'channels'
-        ? dedupePorTitulo(recebidos)
+        ? dedupePorTitulo(recebidos).slice(0, BUSCA_PREVIA[chave])
         : recebidos;
 
       // Desenha a pagina recebida.
