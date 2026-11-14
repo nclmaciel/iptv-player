@@ -2611,6 +2611,39 @@ function cleanVodTitle(name) {
     .trim();
 }
 
+/**
+ * Tira o ano do titulo exibido ("Titulo (2026)" -> "Titulo").
+ *
+ * O provedor as vezes traz o ano entre parenteses, as vezes solto no fim
+ * ("A Lei de Alicia 2026") e as vezes no meio, antes de uma tag
+ * ("Titulo (2026) LEG"). O ano so' sai quando sobra um titulo de verdade:
+ * "1917" e "2012" sao nomes de filme, e um numero como "Blade Runner 2049"
+ * nao e' ano de lancamento.
+ *
+ * O nome original continua no storage (progresso, favoritos): isto muda so'
+ * o texto desenhado na tela.
+ *
+ * @param {string} name titulo original
+ * @returns {string} titulo sem o ano
+ */
+function semAnoDoTitulo(name) {
+  const original = String(name || '');
+  let titulo = original
+    .replace(/\s*[\(\[]\s*(?:19|20)\d{2}\s*[\)\]]/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  // Ano solto no fim: exige um titulo antes dele e um ano plausivel.
+  const solto = titulo.match(/^(.+?)[\s\-–—]+((?:19|20)\d{2})$/);
+  if (solto) {
+    const ano = Number(solto[2]);
+    // Datas futuras (2049, 2050...) normalmente fazem parte do nome do filme.
+    if (ano <= new Date().getFullYear() + 1 && /\p{L}/u.test(solto[1])) {
+      titulo = solto[1].trim();
+    }
+  }
+  return titulo || original;
+}
+
 /** Cria o bloco de iniciais usado quando o item nao tem poster. */
 function vodInitials(name) {
   const span = document.createElement('span');
@@ -2673,7 +2706,7 @@ function renderVodCards(container, items, semLogo = false, vistos = null, acresc
     card.className = 'vod-card';
     card.dataset.id = item.id;
     card.dataset.type = item.type || 'movie';
-    card.title = item.name;
+    card.title = semAnoDoTitulo(item.name);
 
     const poster = document.createElement('span');
     poster.className = 'vod-poster';
@@ -2694,7 +2727,7 @@ function renderVodCards(container, items, semLogo = false, vistos = null, acresc
 
     const label = document.createElement('span');
     label.className = 'vod-title';
-    label.textContent = title;
+    label.textContent = semAnoDoTitulo(title);
 
     card.append(poster, label);
     card.addEventListener('click', () => {
@@ -4674,13 +4707,13 @@ function observarCapaVod(img, poster) {
  * @returns {HTMLElement} o cartao
  */
 function buildVodCard(channel, aoClicar = null) {
-  const title = cleanVodTitle(channel.name) || channel.name;
+  const title = semAnoDoTitulo(cleanVodTitle(channel.name) || channel.name);
   const card = document.createElement('button');
   card.type = 'button';
   card.className = 'vod-card';
   card.dataset.id = channel.id;
   card.dataset.type = channel.type;
-  card.title = channel.name;
+  card.title = title;
   card.setAttribute('role', 'option');
   card.setAttribute('aria-selected', String(channel.id === state.currentId));
   if (state.favorites.has(channel.id)) card.classList.add('is-fav');
@@ -5018,7 +5051,10 @@ function selectChannel(channel) {
   els.stage.classList.remove('vazia');
 
   const badge = KINDS[channel.type] ? KINDS[channel.type].badge : channel.kind.toUpperCase();
-  els.nowTitle.textContent = channel.name;
+  // Filme/serie mostra o titulo sem o ano; canais ao vivo ficam como estao.
+  els.nowTitle.textContent = channel.type === 'live'
+    ? channel.name
+    : semAnoDoTitulo(cleanVodTitle(channel.name) || channel.name);
   els.nowGroup.textContent = `${channel.categoryLabel || channel.groupLabel} · ${badge}`;
   // Limpa antes de escrever: o `textContent` abaixo apagaria a imagem.
   els.nowLogo.innerHTML = '';
@@ -5371,7 +5407,7 @@ function renderVodDetail() {
     els.vdError.hidden = false;
   }
 
-  els.vdTitle.textContent = (dados && dados.titulo) || detalhe.canal.name;
+  els.vdTitle.textContent = semAnoDoTitulo((dados && dados.titulo) || detalhe.canal.name);
 
   // Linha de tipo: "Serie · Comedia, Familia" (o que a API devolve).
   const kicker = [];

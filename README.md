@@ -137,6 +137,12 @@ playlist** → cole a URL nova → **Usar**.
      de teclado continua visível por um anel violeta externo). O nome usa a
      largura toda do cartão e fica em **uma linha só**: nomes longos ganham
      reticências no fim, e o nome inteiro segue na dica (tooltip) do cartão.
+     O **ano não aparece no título exibido** (cartão, página de detalhes e
+     player): “Vingadores Últimato Encore (2026)” vira “Vingadores Últimato
+     Encore”, e o ano solto no fim (“A Lei de Alicia 2026”) também some. Nomes
+     que são só um número (“1917”, “2012”) e números que fazem parte do
+     título (“Blade Runner 2049”) ficam intactos. O nome original (com o ano)
+     continua guardado no `localStorage`, para o histórico e os favoritos.
      O **percentual do progresso** ("42%") só reserva espaço à direita nos cartões que o mostram. As capas são pedidas
      no **tamanho `w300` do TMDB** (`w300_and_h450_bestv2`, ~30 kB em vez de
      ~120 kB do cartaz grande) e chegam com `decoding="async"`: a grade fica
