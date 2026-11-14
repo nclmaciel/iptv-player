@@ -971,6 +971,11 @@ série.
   navegação fica na coluna do meio, **exatamente centralizada** na barra, e a
   terceira coluna (à direita) carrega a **marca “nox”** (`topbar-end` /
   `.brand`, 18 px de altura).
+- **A faixa enxuuta das páginas** (`.topbar.compact` — a barra do topo do app,
+  que aparece na tela inicial, na biblioteca, nas configurações, nas playlists
+  e na busca) tem **6 px de padding vertical** (o `.topbar` base tinha 12 px):
+  com o recuo lateral em `clamp(16px, 3vw, 40px)`, a barra fica com 50 px de
+  altura em vez de 62 px.
 - **O menu não se move entre telas**: o recuo lateral da barra é **o mesmo em
   todas elas** (`clamp(16px, 3vw, 40px)` dos dois lados — o mesmo recuo do
   catálogo da tela inicial), então o botão de menu fica parado quando o app

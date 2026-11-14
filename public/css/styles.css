@@ -105,6 +105,10 @@ p { margin: 0; }
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   column-gap: 12px;
+  /* Faixa mais enxuta: o padding vertical vem de 12 px (herdado do .topbar)
+     e cai para 6 px, para a barra ocupar menos altura nas paginas. */
+  padding-top: 6px;
+  padding-bottom: 6px;
   padding-left: clamp(16px, 3vw, 40px);
   padding-right: clamp(16px, 3vw, 40px);
 }
