@@ -2929,14 +2929,21 @@ async function carregarBusca(chave, tipo, generation) {
       });
       // Uma resposta antiga (busca anterior, mais lenta) nao pode pintar a tela.
       if (generation !== vodSearchGeneration) return;
-      const items = data.items || [];
+      const recebidos = data.items || [];
       st.total = Number(data.total) || 0;
-      st.offset += items.length;
+      st.offset += recebidos.length;
       // A previa guarda os canais recebidos: quando a janela muda de tamanho,
       // a faixa e' redesenhada com a quantidade que cabe (sem pedir de novo).
       if (st.previa && chave === 'channels') {
-        st.itens = (st.itens || []).concat(items);
+        st.itens = (st.itens || []).concat(recebidos);
       }
+
+      // Com a barra limpa, a previa do catalogo volta a deduplicar: fica a
+      // variante limpa (ou a dublada, se nao houver uma limpa). Com um termo,
+      // todas as variantes continuam visiveis.
+      const items = st.previa && chave !== 'channels'
+        ? dedupePorTitulo(recebidos)
+        : recebidos;
 
       // Desenha a pagina recebida.
       if (chave === 'channels') {
@@ -2955,15 +2962,15 @@ async function carregarBusca(chave, tipo, generation) {
         if (novos.length) applySeriesCovers(novos);
       }
 
-      // Quantos itens aparecem na tela agora. Cada resultado da busca vira
-      // um cartao, inclusive as variantes do mesmo titulo.
+      // Quantos itens aparecem na tela agora. Na previa, a deduplicacao
+      // pode reduzir a quantidade; com termo, cada variante vira um cartao.
       st.mostrados = chave === 'channels'
         ? els.vodChannels.children.length
         : els[chave === 'movies' ? 'vodMovies' : 'vodSeries'].children.length;
 
       // A previa e' uma pagina so; sem itens ou com o servidor esgotado, a
       // busca deste tipo acabou.
-      if (st.previa || !items.length || st.offset >= st.total) {
+      if (st.previa || !recebidos.length || st.offset >= st.total) {
         st.done = true;
         break;
       }

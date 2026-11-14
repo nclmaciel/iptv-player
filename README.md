@@ -242,7 +242,9 @@ encontrado".
 - **Campo vazio**: sem termo não há busca — a página mostra a **prévia** do
   catálogo: **até 9 canais**, **10 filmes** e **10 séries**, **uma faixa só para
   cada tipo e sem barra de deslizamento** (os cartões dividem a largura da
-  linha). A faixa dos **canais se ajusta à janela**: como o logo fica do lado
+  linha). Na prévia de filmes e séries, títulos repetidos são deduplicados
+  (fica primeiro a variante sem tag no fim; sem uma limpa, a dublada). A faixa
+  dos **canais se ajusta à janela**: como o logo fica do lado
   esquerdo, o cartão precisa de ~190 px para o nome caber em duas linhas —
   então o app calcula quantos cabem (9 em 1920 px, 5 em 1100 px, 3 em 700 px)
   e a linha se refaz quando a janela muda de tamanho (sem pedir nada ao
@@ -253,12 +255,13 @@ encontrado".
   As páginas do servidor (500 itens por pedido, o teto) vão entrando sozinhas
   até o total acabar — enquanto isso, o rodapé avisa "Carregando
   resultados…".
-- **Todas as variantes na busca**: filmes e séries **não são deduplicados** na
-  pesquisa. Dublado, legendado, `HD`, `4K` e demais variantes aparecem como
-  cartões separados, cada um com o próprio nome. O ano é retirado do título
-  exibido; quando a mesma obra aparece com anos diferentes, o ano volta para
-  distinguir os cartões. A contagem ao lado do nome da seção mostra o **total
-  devolvido pelo servidor**, não uma quantidade de cartões deduplicados.
+- **Todas as variantes quando há termo**: filmes e séries **não são
+  deduplicados** na pesquisa com termo. Dublado, legendado, `HD`, `4K` e demais
+  variantes aparecem como cartões separados, cada um com o próprio nome. O ano
+  é retirado do título exibido; quando a mesma obra aparece com anos
+  diferentes, o ano volta para distinguir os cartões. A contagem ao lado do
+  nome da seção mostra o **total devolvido pelo servidor**, não uma quantidade
+  de cartões deduplicados.
 - **Canais**: a mesma linha da lista de canais (logo, nome e categoria), mas em
   faixa horizontal (cartão de largura fixa, nome em até **duas linhas**).
   Clicar no canal **leva de volta para a biblioteca, na aba "Canais"**, e o
