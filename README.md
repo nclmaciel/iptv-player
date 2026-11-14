@@ -241,7 +241,10 @@ A **página de pesquisa** é o resultado da busca: ela abre em **qualquer aba**
 horizontais** — uma de **canais**, uma de **filmes** e uma de **séries**. Cada
 faixa é **uma linha só**, com **barra de deslizamento horizontal**. Cada seção
 só aparece quando tem resultado; sem nenhum, a página diz "Nenhum resultado
-encontrado".
+encontrado". A página usa os **mesmos recuos laterais** da tela inicial e
+**centraliza verticalmente** o conjunto de seções no espaço disponível; quando
+os resultados são maiores que a janela, a rolagem começa no topo, sem cortar
+o primeiro resultado.
 
 - **Campo vazio**: sem termo não há busca — a página mostra a **prévia** do
   catálogo: **até 9 canais**, **10 filmes** e **10 séries**, **uma faixa só para
@@ -1131,6 +1134,10 @@ série.
   número); quando a janela muda, a faixa é redesenhada com os canais já
   carregados. As grades do catálogo seguem o cálculo de
   `--vod-cols` (o `app.js` publica a contagem de colunas conforme a largura).
+  O `.search-page` repete o `padding` da `.home` e o `.search-page-body` usa
+  `justify-content: safe center`: o resultado fica centralizado como as faixas
+  da tela inicial, mas uma lista longa continua começando pelo topo ao rolar.
+  Os títulos das seções compartilham a tipografia de `.home-faixa-titulo`.
 - Os pedidos do `mpegts.js`/`hls.js` não aparecem na aba do DevTools como
   recursos "completos" enquanto o stream estiver vivo — Resource Timing só
   registra recursos que terminam. Um stream ao vivo nunca termina.

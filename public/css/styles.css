@@ -1841,7 +1841,10 @@ section.vod-detail [hidden] { display: none !important; }
   min-height: 0;
 }
 
-.home-faixa-titulo {
+/* Os titulos das faixas da home e das secoes da busca usam a mesma
+   tipografia, para as duas telas manterem o mesmo peso visual. */
+.home-faixa-titulo,
+.vod-section h2 {
   margin: 0;
   color: var(--nox-text);
   font-size: 15px;
@@ -2051,7 +2054,9 @@ section.vod-detail [hidden] { display: none !important; }
   border: 0;
   box-shadow: none;
   overflow: hidden;
-  padding: 18px clamp(16px, 2.2vw, 32px) 24px;
+  /* Mesmos recuos da tela inicial: as duas paginas ocupam a mesma area util
+     e mantem as margens laterais e verticais em simetria. */
+  padding: 16px clamp(16px, 3vw, 40px);
   /* Sem fundo proprio: o preto e o do `html` e a luz ambiente atravessa a
      busca por tras dos resultados. */
 }
@@ -2080,6 +2085,10 @@ section.vod-detail [hidden] { display: none !important; }
   overflow-y: auto;
   display: flex;
   flex-direction: column;
+  /* A busca usa o mesmo eixo vertical da tela inicial. `safe` evita que uma
+     lista maior que a janela fique cortada no topo quando o conteudo
+     ultrapassa a area disponivel. */
+  justify-content: safe center;
   gap: 22px;
   padding-right: 2px;
 }
@@ -2210,13 +2219,6 @@ section.vod-detail [hidden] { display: none !important; }
 .chan-grid::-webkit-scrollbar-thumb:hover,
 .vod-grid::-webkit-scrollbar-thumb:hover {
   background: var(--accent-line);
-}
-
-.vod-section h2 {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--nox-text-2);
-  letter-spacing: 0.02em;
 }
 
 /* A pagina de pesquisa mostra os resultados em uma FAIXA horizontal: uma
