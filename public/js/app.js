@@ -303,10 +303,13 @@ const state = {
   // historico: por isso a validacao usa uma regra diferente da do catalogo.
   historySafe: { recent: new Set(), progress: new Set() },
   continueOnly: false,
-  vodDetail: { aberto: false, id: '', canal: null, dados: null, carregando: false, erro: '', temporada: '' },
+  vodDetail: { aberto: false, id: '', canal: null, dados: null, carregando: false, erro: '', temporada: '', daBusca: false },
   // Item que originou o playback de VOD (o cartao do catalogo): o "voltar"
   // do player devolve para a pagina de detalhes dele.
   vodContexto: null,
+  // O detalhe veio de um resultado da pesquisa? Nesse caso, seu botao de
+  // voltar devolve para a pagina de pesquisa (e nao para o catalogo).
+  vodContextoDaBusca: false,
   current: null,
   currentId: null,
   offset: 0,
@@ -1526,6 +1529,7 @@ function setKind(kind) {
   state.continueOnly = abertura.continueOnly;
   state.recentOnly = abertura.recentOnly;
   state.vodContexto = null;
+  state.vodContextoDaBusca = false;
   syncKindTabs();
   renderGroups();
   applyKindLayout();
@@ -1643,7 +1647,7 @@ function enterVodPlayer() {
  *
  * O destino padrao do "voltar" e a pagina de informacoes do filme/serie
  * (de la o usuario escolhe outro episodio ou volta ao catalogo). Sem
- * contexto — playback vindo da busca, por exemplo — volta ao catalogo.
+ * contexto, volta ao catalogo.
  */
 function voltarParaDetalhes() {
   const contexto = state.vodContexto;
@@ -1654,7 +1658,7 @@ function voltarParaDetalhes() {
   }
   // Ja esta na pagina de detalhes: nao abre de novo.
   if (state.vodDetail.aberto && state.vodDetail.id === contexto.id) return;
-  openVodDetail(contexto);
+  openVodDetail(contexto, state.vodContextoDaBusca);
 }
 
 /** Volta do player de VOD para o catalogo (encerra a reproducao). */
@@ -2871,6 +2875,7 @@ function abrirCanalDaBusca(channel) {
   // e' de VOD).
   state.kind = 'live';
   state.vodContexto = null;
+  state.vodContextoDaBusca = false;
   state.favoritesOnly = false;
   state.continueOnly = false;
   state.recentOnly = false;
@@ -4321,6 +4326,7 @@ function fecharDetalhesAoEscolherCategoria() {
   closeVodDetail();
   // Sem pagina de detalhes: o proximo playback nao tem para onde voltar.
   state.vodContexto = null;
+  state.vodContextoDaBusca = false;
 }
 
 function renderGroups() {
@@ -5193,8 +5199,11 @@ function playChannel(channel) {
   // Filmes/series: o catalogo cede lugar ao player em tela cheia.
   if (isVodKind()) {
     // De onde veio o playback: a pagina de detalhes (o "voltar" do player
-    // devolve para la). Sem contexto (busca, por exemplo), o proprio item.
-    if (!state.vodContexto) state.vodContexto = channel;
+    // devolve para la). Sem contexto, o proprio item.
+    if (!state.vodContexto) {
+      state.vodContexto = channel;
+      state.vodContextoDaBusca = false;
+    }
     enterVodPlayer();
   }
   // O player troca o <video> durante o load(): o canal precisa estar
@@ -5243,8 +5252,11 @@ function localId(text) {
  * (glyph) ou um episodio ser escolhido. Os dados vao da API /api/vod/info
  * (metadados do provedor sob demanda); enquanto nao chegam, o titulo e a
  * logo do cartao ja preenchem a pagina.
+ *
+ * @param {object} channel cartao que abriu o detalhe
+ * @param {boolean} [daBusca=false] o detalhe veio da pagina de pesquisa?
  */
-function openVodDetail(channel) {
+function openVodDetail(channel, daBusca = false) {
   const detalhe = state.vodDetail;
   detalhe.aberto = true;
   detalhe.id = channel.id;
@@ -5253,9 +5265,15 @@ function openVodDetail(channel) {
   detalhe.carregando = true;
   detalhe.erro = '';
   detalhe.temporada = '';
+  detalhe.daBusca = Boolean(daBusca);
   // O "voltar" do player devolve para esta pagina: o contexto e o cartao
   // que a abriu.
   state.vodContexto = channel;
+  state.vodContextoDaBusca = Boolean(daBusca);
+  // O botao muda de destino quando o detalhe veio da pesquisa.
+  const rotuloVoltar = detalhe.daBusca ? 'Voltar para a pesquisa' : 'Voltar ao catálogo';
+  els.vdBack.title = rotuloVoltar;
+  els.vdBack.setAttribute('aria-label', rotuloVoltar);
   els.mainLayout.classList.add('vod-detail');
   renderVodDetail();
   // Item adulto sem o PIN do controle dos pais: o servidor pede a chave e o
@@ -5282,9 +5300,8 @@ function openVodDetail(channel) {
  * (Filmes ou Series — a pagina de detalhes usa o layout de VOD) e abre o
  * detalhe. O playback so comeca quando o usuario escolhe "Assista agora".
  *
- * O termo da busca fica no filtro da biblioteca: fechando os detalhes (o
- * botao ↩ ou o Esc), o usuario volta para os resultados — na grade da aba,
- * e nao para a pagina de pesquisa.
+ * O detalhe registra que veio da pesquisa: seu botao de voltar (e o Esc)
+ * devolve para a pagina de pesquisa, com o termo e os resultados intactos.
  */
 function abrirDetalheDaBusca(item) {
   if (!item) return;
@@ -5292,19 +5309,18 @@ function abrirDetalheDaBusca(item) {
   // A biblioteca em cena: showView recolhe a barra (e apaga o que foi
   // digitado) — o termo volta logo abaixo, como filtro da aba.
   showView('main');
-  // O termo da busca continua no filtro da aba: fechando os detalhes (o
-  // botao ↩ ou o Esc), o usuario volta para os resultados — na grade da aba,
-  // e nao para a pagina de pesquisa.
+  // O termo da busca continua no filtro da aba enquanto o detalhe esta
+  // aberto; ao voltar, ele volta tambem para o campo da pagina de pesquisa.
   state.query = buscaVodTerm;
   els.search.value = buscaVodTerm;
   updateSearchPlaceholder();
   // A aba do item: a pagina de detalhes so existe no layout de VOD.
   if (state.kind !== tipo) setKind(tipo);
   else loadChannels({ reset: true });
-  openVodDetail(item);
+  openVodDetail(item, true);
 }
 
-/** Fecha o detalhe e devolve o catalogo (Esc / botao ↩). */
+/** Fecha o detalhe sem trocar a tela que esta em cena. */
 function closeVodDetail() {
   if (!state.vodDetail.aberto) return;
   const detalhe = state.vodDetail;
@@ -5315,6 +5331,9 @@ function closeVodDetail() {
   detalhe.carregando = false;
   detalhe.erro = '';
   detalhe.temporada = '';
+  detalhe.daBusca = false;
+  els.vdBack.title = 'Voltar ao catálogo';
+  els.vdBack.setAttribute('aria-label', 'Voltar ao catálogo');
   els.mainLayout.classList.remove('vod-detail');
   renderVodDetail();
 }
@@ -5322,16 +5341,25 @@ function closeVodDetail() {
 /**
  * Fecha a pagina de detalhes (botao ↩ / Esc).
  *
- * O destino e' sempre o catalogo da biblioteca — tambem quando o detalhe foi
- * aberto a partir de um resultado da busca: o botao fecha a pagina de
- * detalhes, sem voltar para a pagina de pesquisa (os resultados continuam
- * na grade da aba, com o termo da busca no campo).
+ * Um detalhe aberto pelo catalogo volta para o catalogo. Um detalhe aberto
+ * por um resultado da pesquisa volta para a propria pagina de pesquisa,
+ * preservando o termo e os resultados que ja estavam na tela.
  */
 function voltarDoDetalhe() {
+  const daBusca = state.vodDetail.daBusca || state.vodContextoDaBusca;
   closeVodDetail();
-  // De volta ao catalogo: o proximo playback nao tem mais pagina de
-  // detalhes para onde voltar.
+  // O proximo playback nao tem mais pagina de detalhes para onde voltar.
   state.vodContexto = null;
+  state.vodContextoDaBusca = false;
+  if (daBusca) {
+    // Os resultados continuam desenhados na pagina de pesquisa; so devolvemos
+    // a tela e o campo ao estado que o usuario deixou.
+    els.search.value = buscaVodTerm;
+    updateSearchPlaceholder();
+    showView('search');
+    toast('De volta à pesquisa.');
+    return;
+  }
   toast('De volta ao catálogo.');
 }
 

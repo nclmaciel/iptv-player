@@ -287,16 +287,16 @@ catálogo). Escolher uma categoria no painel — uma do provedor, **Favoritos** 
 a ser a tela principal.
 
 O mesmo vale para a **página de pesquisa**: clicar num resultado (filme ou série)
-abre a **página de detalhes** do título — o app volta para a aba do item
-(Filmes ou Séries) e o playback só começa quando o usuário aperta **▶ Assista
-agora**. Nesse caso o **↩** (e o `Esc`) **fecha a página de detalhes** e
-devolve para o catálogo — o termo da busca fica no campo da barra e a grade da
-aba continua mostrando os resultados (a página de pesquisa em si não é
-reaberta). Trocar de aba depois disso limpa o filtro herdado: cada aba volta
-ao seu ponto de partida. A página se preenche com os metadados que o provedor
-expõe na própria API Xtream (`player_api.php`) — a playlist M3U não traz
-sinopse/elenco/nota, então o servidor busca sob demanda e faz cache por alguns
-minutos:
+abre a **página de detalhes** do título, e o playback só começa quando o
+usuário aperta **▶ Assista agora**. Nesse caso o **↩** (e o `Esc`) **fecha a
+página de detalhes e devolve para a página de pesquisa**, com o termo no campo
+e os resultados que já estavam na tela intactos. Se o playback foi iniciado,
+sair da tela cheia volta primeiro para os detalhes; o **↩** deles também
+devolve para a pesquisa. Trocar de aba depois disso limpa o filtro herdado:
+cada aba volta ao seu ponto de partida. A página se preenche com os metadados
+que o provedor expõe na própria API Xtream (`player_api.php`) — a playlist M3U
+não traz sinopse/elenco/nota, então o servidor busca sob demanda e faz cache
+por alguns minutos:
 
 - **Herói no estilo Netflix**: o *backdrop* do título ocupa a largura toda e o
   texto fica **sobre** a imagem — **título** primeiro e, logo abaixo, a linha
