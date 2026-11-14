@@ -106,6 +106,10 @@
   --nox-accent-line: rgba(124, 58, 237, 0.55);
   --nox-accent-glow: rgba(124, 58, 237, 0.35);
   --nox-focus-ring: var(--nox-violet-300);
+  /* Contorno neutro (cinza claro): onde o destaque nao deve competir com o
+     violeta de marca, como o campo de busca selecionado. */
+  --nox-neutral-line: var(--nox-text-2);
+  --nox-neutral-glow: rgba(245, 243, 250, 0.20);
 
   /* ---------------- cores semanticas ----------------
      Status e feedback. Nao fazem parte da paleta de marca, mas sao

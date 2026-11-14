@@ -391,12 +391,12 @@ p { margin: 0; }
   background: transparent;
 }
 /* O foco continua visivel: quando o campo esta selecionado, o contorno
-   passa para o violeta claro da paleta e ganha um halo mais presente.
+   passa para o cinza claro da paleta e ganha um halo neutro.
    `:focus-within` acompanha o campo inteiro e nao depende do pseudo-estado
    isolado do input. */
 .search-field:focus-within input[type="search"] {
-  border-color: var(--nox-violet-300);
-  box-shadow: 0 0 0 3px var(--nox-accent-glow);
+  border-color: var(--nox-neutral-line);
+  box-shadow: 0 0 0 3px var(--nox-neutral-glow);
 }
 
 /* O lockup da marca (lua crescente + nome) vive em brand.css. */
