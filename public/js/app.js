@@ -12,6 +12,15 @@ import {
   findProgressEntry,
   episodeProgressOf,
 } from './progress.js';
+import {
+  cleanVodTitle,
+  tituloExibido,
+  qualidadeTitulo,
+  chaveTitulo,
+  anoDoTitulo,
+  chaveBaseTitulo,
+  dedupePorTitulo,
+} from './titulo.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -1959,7 +1968,7 @@ async function itensRecomendados() {
   });
   // Ja' assistidos nao voltam: a chave ignora acento, pontuacao, ano e as
   // tags de idioma/qualidade (a mesma comparacao do dedupe das faixas).
-  const vistos = new Set(seguro.map((item) => chaveTitulo(item.name)));
+  const assistidos = new Set(seguro.map((item) => chaveTitulo(item.name)));
   // As categorias do historico, na ordem em que ele assistiu.
   const categorias = [];
   const vistas = new Set();
@@ -1972,6 +1981,9 @@ async function itensRecomendados() {
     categorias.push({ type: dados.type, group: dados.group });
   }
   const itens = [];
+  // A mesma obra pode aparecer em mais de uma categoria: fica a versao mais
+  // limpa (sem nada no fim do nome; se nao houver, a dublada).
+  const escolhidos = new Map(); // chave -> { posicao, qualidade }
   for (const categoria of categorias.slice(0, 4)) {
     if (itens.length >= HOME_FAIXA_ITENS) break;
     const pagina = await api.channels({
@@ -1982,11 +1994,20 @@ async function itensRecomendados() {
     }).catch(() => null);
     if (!pagina) continue;
     for (const item of pagina.items || []) {
-      if (itens.length >= HOME_FAIXA_ITENS) break;
       if (item.adult) continue;
       const titulo = chaveTitulo(item.name);
-      if (!titulo || vistos.has(titulo)) continue;
-      vistos.add(titulo);
+      if (!titulo || assistidos.has(titulo)) continue;
+      const qualidade = qualidadeTitulo(item.name);
+      const anterior = escolhidos.get(titulo);
+      if (anterior) {
+        if (qualidade < anterior.qualidade) {
+          itens[anterior.posicao] = item;
+          anterior.qualidade = qualidade;
+        }
+        continue;
+      }
+      if (itens.length >= HOME_FAIXA_ITENS) break;
+      escolhidos.set(titulo, { posicao: itens.length, qualidade });
       itens.push(item);
     }
   }
@@ -1994,132 +2015,41 @@ async function itensRecomendados() {
 }
 
 /**
- * Chave de deduplicacao de um titulo.
+ * Registro dos titulos ja desenhados numa lista.
  *
- * A playlist as vezes lista o mesmo filme mais de uma vez (dublado e
- * legendado, HD e 4K). O titulo "cru" difere por causa dessas tags; a chave
- * tira o ano entre parenteses e as marcas de idioma/qualidade para o cartao
- * aparecer uma vez so.
+ * A chave e' o titulo sem ano (sem acento, pontuacao e tags). O registro
+ * guarda os anos que apareceram para cada titulo: quando a mesma obra
+ * homonima aparece com anos diferentes ("Herois de Guerra (2006)" e "Herois
+ * de Guerra (2019)"), o ano volta no titulo dos cartoes — sem ele, seriam
+ * dois cartoes com o mesmo nome.
  *
- * Com `ignoreYear: false` o ano continua na chave: e' o que a pagina de
- * pesquisa usa, para nao juntar obras homonimas de anos diferentes
- * ("Batman (1989)" x "Batman (2022)").
- *
- * @param {string} name nome do item
- * @param {{ignoreYear?: boolean}} [opcoes] o que fazer com o ano
- * @returns {string} chave normalizada
- */
-function chaveTitulo(name, { ignoreYear = true } = {}) {
-  let texto = String(name || '')
-    // Sem acento: "Traição" e "Traicao" sao o mesmo titulo.
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-  if (ignoreYear) texto = texto.replace(/\(\s*(19|20)\d{2}\s*\)/g, ' ');
-  return texto
-    // Pontuacao nao separa titulos ("Ultimato: Encore" x "Ultimato Encore").
-    .replace(/[^a-z0-9]+/g, ' ')
-    .replace(/\b(leg|legendado|legendada|dub|dublado|dublada|hd|sd|fhd|uhd|4k)\b/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-/**
- * Ano que aparece no titulo: entre parenteses, entre colchetes ou solto no
- * fim ("Titulo (2026)", "Titulo [2026]", "Titulo 2026").
- *
- * Um numero que so' faz parte do nome ("Blade Runner 2049") nao e' ano.
- *
- * @param {string} name nome do item
- * @returns {string} o ano (quatro digitos) ou '' quando nao ha ano
- */
-function anoDoTitulo(name) {
-  const texto = String(name || '');
-  const entre = texto.match(/[\(\[]\s*((?:19|20)\d{2})\s*[\)\]]/);
-  if (entre) return entre[1];
-  const solto = texto.match(/(?:^|[\s\-–—])((?:19|20)\d{2})\s*$/);
-  if (solto && Number(solto[1]) <= new Date().getFullYear() + 1) return solto[1];
-  return '';
-}
-
-/**
- * Chave de deduplicacao de um titulo, sem o ano.
- *
- * Ignora acento, pontuacao, ano e tags de idioma/qualidade: e' a "base" do
- * titulo, usada para saber se duas entradas sao a mesma obra.
- *
- * @param {string} name nome do item
- * @returns {string} chave normalizada sem o ano
- */
-function chaveBaseTitulo(name) {
-  const texto = String(name || '');
-  const ano = anoDoTitulo(texto);
-  let base = texto;
-  if (ano) {
-    base = base
-      .replace(new RegExp(`[\\(\\[]\\s*${ano}\\s*[\\)\\]]`, 'g'), ' ')
-      .replace(new RegExp(`(^|[\\s\\-–—])${ano}\\s*$`), '$1');
-  }
-  return chaveTitulo(base, { ignoreYear: false });
-}
-
-/**
- * Registro dos titulos ja desenhados, para a deduplicacao da busca.
- *
- * A chave e' o titulo sem ano (sem acento, pontuacao e tags) e o ano fica
- * guardado ao lado. Assim duas obras homonimas de anos diferentes continuam
- * aparecendo ("Batman 1989" x "Batman 2022"), mas uma versao sem ano
- * ("Titulo [L]") e' tratada como a mesma obra da versao com ano ("Titulo
- * (2026)").
- *
- * Quando a mesma obra aparece com anos diferentes, o ano volta no titulo
- * dos cartoes: sem ele, dois filmes diferentes ("Herois de Guerra (2006)" e
- * "Herois de Guerra (2019)") ficariam com o mesmo nome na tela.
- *
- * @returns {object} registro com tem/marca/limpa
+ * @returns {object} registro com marca/limpa
  */
 function criarRegistroTitulos() {
-  const porBase = new Map();
+  const porBase = new Map(); // base -> { anos: Set, cartoes: [] }
   return {
-    /** O titulo (base + ano) ja' foi desenhado? */
-    tem(base, ano) {
-      const entrada = porBase.get(base);
-      if (!entrada) return false;
-      // Sem ano no titulo: qualquer versao com o mesmo nome base ja' cobre.
-      if (!ano) return entrada.anos.size > 0;
-      return entrada.anos.has(ano) || entrada.anos.has('');
-    },
     /**
-     * Marca o ano do titulo como visto (a base ja' esta' no registro).
-     *
-     * @param {string} base titulo sem ano
-     * @param {string} ano ano do titulo (ou '')
-     */
-    marca(base, ano) {
-      let entrada = porBase.get(base);
-      if (!entrada) {
-        entrada = { anos: new Set(), cartoes: [] };
-        porBase.set(base, entrada);
-      }
-      entrada.anos.add(ano || '');
-    },
-    /**
-     * Liga o cartao desenhado ao titulo registrado.
+     * Marca um cartao desenhado.
      *
      * @param {string} base titulo sem ano
      * @param {string} ano ano do titulo (ou '')
      * @param {string} nome titulo original (para remontar o rotulo)
      * @param {HTMLElement} label elemento com o texto do cartao
      */
-    anexa(base, ano, nome, label) {
-      const entrada = porBase.get(base);
-      if (!entrada) return;
+    marca(base, ano, nome, label) {
+      if (!base || !label) return;
+      let entrada = porBase.get(base);
+      if (!entrada) {
+        entrada = { anos: new Set(), cartoes: [] };
+        porBase.set(base, entrada);
+      }
+      if (ano) entrada.anos.add(ano);
       entrada.cartoes.push({ nome, ano, label });
       // Obras homonimas de anos diferentes: o ano volta no titulo.
       if (entrada.anos.size > 1) {
         for (const item of entrada.cartoes) {
           if (!item.ano) continue;
-          item.label.textContent = `${semAnoDoTitulo(item.nome)} (${item.ano})`;
+          item.label.textContent = `${tituloExibido(item.nome)} (${item.ano})`;
         }
       }
     },
@@ -2128,24 +2058,6 @@ function criarRegistroTitulos() {
       porBase.clear();
     },
   };
-}
-
-/**
- * Remove titulos repetidos de uma faixa, preservando a ordem.
- *
- * @param {Array} itens itens do catalogo
- * @returns {Array} itens sem titulo repetido
- */
-function dedupePorTitulo(itens) {
-  const vistos = new Set();
-  const unicos = [];
-  for (const item of itens) {
-    const chave = chaveTitulo(item.name);
-    if (!chave || vistos.has(chave)) continue;
-    vistos.add(chave);
-    unicos.push(item);
-  }
-  return unicos;
 }
 
 /**
@@ -2707,55 +2619,6 @@ function reajustarPrevia() {
   renderPreviaCanais();
 }
 
-/**
- * Titulo "limpo" de um item de VOD.
- *
- * As series vem como "Nome da serie (2026) S01E08" (um item por episodio) e
- * os filmes repetem o mesmo titulo com tags como "[L]" (legendado). Limpar o
- * texto deixa o cartao mais legivel e permite agrupar episodios do mesmo
- * programa em um unico cartao.
- */
-function cleanVodTitle(name) {
-  return String(name)
-    .replace(/\s*S\d{1,3}E\d{1,3}\b/gi, '')   // codigo do episodio
-    .replace(/\s*\[[^\]]*\]/g, '')           // tags [L], [D], [4K]...
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-}
-
-/**
- * Tira o ano do titulo exibido ("Titulo (2026)" -> "Titulo").
- *
- * O provedor as vezes traz o ano entre parenteses, as vezes solto no fim
- * ("A Lei de Alicia 2026") e as vezes no meio, antes de uma tag
- * ("Titulo (2026) LEG"). O ano so' sai quando sobra um titulo de verdade:
- * "1917" e "2012" sao nomes de filme, e um numero como "Blade Runner 2049"
- * nao e' ano de lancamento.
- *
- * O nome original continua no storage (progresso, favoritos): isto muda so'
- * o texto desenhado na tela.
- *
- * @param {string} name titulo original
- * @returns {string} titulo sem o ano
- */
-function semAnoDoTitulo(name) {
-  const original = String(name || '');
-  let titulo = original
-    .replace(/\s*[\(\[]\s*(?:19|20)\d{2}\s*[\)\]]/g, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-  // Ano solto no fim: exige um titulo antes dele e um ano plausivel.
-  const solto = titulo.match(/^(.+?)[\s\-–—]+((?:19|20)\d{2})$/);
-  if (solto) {
-    const ano = Number(solto[2]);
-    // Datas futuras (2049, 2050...) normalmente fazem parte do nome do filme.
-    if (ano <= new Date().getFullYear() + 1 && /\p{L}/u.test(solto[1])) {
-      titulo = solto[1].trim();
-    }
-  }
-  return titulo || original;
-}
-
 /** Cria o bloco de iniciais usado quando o item nao tem poster. */
 function vodInitials(name) {
   const span = document.createElement('span');
@@ -2768,25 +2631,72 @@ function vodInitials(name) {
 const catalogoBuscaVistos = criarRegistroTitulos();
 
 /**
+ * Cria o cartao de um resultado da busca (capa + titulo).
+ *
+ * @param {object} item item da API
+ * @param {boolean} semLogo sem logo no cartao (series: a capa chega depois,
+ *   resolvida pelo servidor — o logo da playlist vem trocado)
+ * @param {boolean} placeholder a capa e' um placeholder (mesma imagem em
+ *   varios cartoes)
+ * @returns {HTMLElement} o cartao
+ */
+function criarCartaoBusca(item, semLogo, placeholder) {
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'vod-card';
+  card.dataset.id = item.id;
+  card.dataset.type = item.type || 'movie';
+  card.title = tituloExibido(item.name);
+
+  const poster = document.createElement('span');
+  poster.className = 'vod-poster';
+  // As iniciais ficam atras da capa (veja buildVodCard): o cartao nunca
+  // fica vazio enquanto a imagem nao chega.
+  poster.appendChild(vodInitials(item.name));
+  const logo = semLogo ? '' : item.logo;
+  if (logo && !placeholder) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    // Sem o Referer: alguns hosts de imagem recusam o hotlink.
+    img.referrerPolicy = 'no-referrer';
+    img.src = posterUrl(logo);
+    img.addEventListener('error', () => img.remove());
+    poster.appendChild(img);
+  }
+
+  const label = document.createElement('span');
+  label.className = 'vod-title';
+  label.textContent = tituloExibido(item.name);
+
+  card.append(poster, label);
+  card.addEventListener('click', () => {
+    // Abre a pagina de detalhes do titulo (como no catalogo): o playback
+    // so comeca quando o usuario escolhe "Assista agora" na pagina.
+    abrirDetalheDaBusca(item);
+  });
+  return card;
+}
+
+/**
  * Desenha os cartoes (poster + titulo) de uma pagina de resultados.
  *
  * A pagina de pesquisa mostra TODOS os resultados que o servidor devolve: as
- * paginas seguintes vao entrando sozinhas (ver `carregarBusca`). Os
- * episodios da mesma serie (e o mesmo filme com tags diferentes) viram um
- * unico cartao — o conjunto `vistos` e o que memoriza os titulos ja
- * desenhados entre uma pagina e outra.
+ * paginas seguintes vao entrando sozinhas (ver `carregarBusca`).
  *
- * A deduplicacao usa a chave de titulo (ignora acento, pontuacao, ano e
- * tags de idioma/qualidade), entao "Vingadores Ultimato: Encore (2026) LEG"
- * e "Vingadores Ultimato Encore (2026)" viram um cartao so. O ano e' mantido
- * na chave para nao juntar obras homonimas de anos diferentes.
+ * Nao ha deduplicacao aqui: quando o usuario pesquisa, todas as variantes
+ * aparecem (dublado, legendado, 4K...), cada uma com o seu nome. O que o app
+ * faz e' deixar o nome legivel (sem o ano) e, quando a mesma obra aparece com
+ * anos diferentes, mostrar o ano no titulo para nao ficar dois cartoes
+ * iguais.
  *
  * @param {HTMLElement} container onde os cartoes sao inseridos
  * @param {Array} items itens vindos da API
  * @param {boolean} semLogo sem logo no cartao (series: a capa chega depois,
  *   resolvida pelo servidor — o logo da playlist vem trocado)
- * @param {object} vistos registro dos titulos ja desenhados (dedupe entre
- *   paginas — veja criarRegistroTitulos)
+ * @param {object} vistos registro dos titulos ja desenhados (para separar
+ *   obras homonimas de anos diferentes)
  * @param {boolean} acrescentar soma ao container (em vez de substituir)
  * @returns {HTMLElement[]} os cartoes novos
  */
@@ -2796,75 +2706,25 @@ function renderVodCards(container, items, semLogo = false, vistos = null, acresc
     if (vistos) vistos.limpa();
   }
   const seen = vistos || criarRegistroTitulos();
-  const chosen = [];
-
-  for (const item of items) {
-    const title = cleanVodTitle(item.name) || item.name;
-    const base = chaveBaseTitulo(title);
-    const ano = anoDoTitulo(title);
-    // A mesma obra em versoes diferentes (dublado/legendado, HD/4K, com
-    // pontuacao ou acento diferente) vira um unico cartao.
-    if (base) {
-      if (seen.tem(base, ano)) continue;
-      // Marca aqui: duas versoes na MESMA pagina ja' sao a mesma obra.
-      seen.marca(base, ano);
-    }
-    chosen.push({ item, title, base, ano });
-  }
 
   // Alguns provedores reutilizam a mesma imagem em obras diferentes. Quando a
   // mesma capa aparece em 3+ cartoes ela e um placeholder: nesse caso o poster
   // vira um bloco com as iniciais do titulo (evita dezenas de capas iguais).
   const logoCount = new Map();
-  for (const entry of chosen) {
-    if (!entry.item.logo) continue;
-    logoCount.set(entry.item.logo, (logoCount.get(entry.item.logo) || 0) + 1);
+  for (const item of items) {
+    if (!item.logo) continue;
+    logoCount.set(item.logo, (logoCount.get(item.logo) || 0) + 1);
   }
 
   const novos = [];
-  for (const { item, title, base, ano } of chosen) {
+  for (const item of items) {
     const logo = semLogo ? '' : item.logo;
     const placeholder = logo && logoCount.get(logo) >= 3;
-
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = 'vod-card';
-    card.dataset.id = item.id;
-    card.dataset.type = item.type || 'movie';
-    card.title = semAnoDoTitulo(item.name);
-
-    const poster = document.createElement('span');
-    poster.className = 'vod-poster';
-    // As iniciais ficam atras da capa (veja buildVodCard): o cartao nunca
-    // fica vazio enquanto a imagem nao chega.
-    poster.appendChild(vodInitials(item.name));
-    if (logo && !placeholder) {
-      const img = document.createElement('img');
-      img.alt = '';
-      img.loading = 'lazy';
-      img.decoding = 'async';
-      // Sem o Referer: alguns hosts de imagem recusam o hotlink.
-      img.referrerPolicy = 'no-referrer';
-      img.src = posterUrl(logo);
-      img.addEventListener('error', () => img.remove());
-      poster.appendChild(img);
-    }
-
-    const label = document.createElement('span');
-    label.className = 'vod-title';
-    label.textContent = semAnoDoTitulo(title);
-
-    card.append(poster, label);
-    // O registro sabe se a mesma obra aparece com outro ano: nesse caso o ano
-    // volta no titulo dos dois cartoes.
-    if (base) seen.anexa(base, ano, title, label);
-    card.addEventListener('click', () => {
-      // Abre a pagina de detalhes do titulo (como no catalogo): o playback
-      // so comeca quando o usuario escolhe "Assista agora" na pagina.
-      abrirDetalheDaBusca(item);
-    });
-
+    const card = criarCartaoBusca(item, semLogo, placeholder);
     container.appendChild(card);
+    // Obras homonimas de anos diferentes: o ano volta no titulo.
+    const nome = cleanVodTitle(item.name) || item.name;
+    seen.marca(chaveBaseTitulo(nome), anoDoTitulo(nome), nome, card.querySelector('.vod-title'));
     novos.push(card);
   }
 
@@ -3041,9 +2901,8 @@ function abrirCanalDaBusca(channel) {
  * Carrega uma pagina de resultados de um tipo (canais, filmes ou series).
  *
  * Pede uma pagina por vez e desenha ate chegar ao alvo do momento (`alvo`):
- * o punhado inicial de `BUSCA_MAX` ou o que o "Ver todos" ja' liberou. A
- * dedupe pode descartar repetidos, entao o laco segue pedindo paginas ate
- * completar o alvo (ou ate o servidor acabar).
+ * o punhado inicial de `BUSCA_MAX` ou o que o "Ver todos" ja' liberou. Na
+ * busca nao ha deduplicacao: cada variante desenhada conta para o alvo.
  *
  * @param {string} chave 'channels' | 'movies' | 'series'
  * @param {string} tipo o tipo que a API espera ('live' | 'movie' | 'series')
@@ -3096,8 +2955,8 @@ async function carregarBusca(chave, tipo, generation) {
         if (novos.length) applySeriesCovers(novos);
       }
 
-      // Quantos itens aparecem na tela agora. Nos filmes/series a dedupe vira
-      // cartao unico, entao o que vale e' contar os cartoes — nao os itens.
+      // Quantos itens aparecem na tela agora. Cada resultado da busca vira
+      // um cartao, inclusive as variantes do mesmo titulo.
       st.mostrados = chave === 'channels'
         ? els.vodChannels.children.length
         : els[chave === 'movies' ? 'vodMovies' : 'vodSeries'].children.length;
@@ -3129,10 +2988,6 @@ async function carregarBusca(chave, tipo, generation) {
  * O total vem do servidor e aparece no titulo da secao; o botao so existe
  * enquanto houver resultado que ainda nao foi pedido.
  *
- * Em filmes e series a contagem e' o numero de CARTES (a dedupe ja'-turnou
- * repetidos em um cartao so): mostrar o total cru do servidor ("24")
- * ao lado de 9 cartoes seria enganoso.
- *
  * @param {string} chave 'channels' | 'movies' | 'series'
  */
 function atualizarContagensBusca(chave) {
@@ -3140,14 +2995,13 @@ function atualizarContagensBusca(chave) {
   const contagem = CONTAGEM_BUSCA[chave];
   // A previa (campo vazio) nao e' resultado de busca: o total do catalogo ali'
   // confundiria ("Canais · 2.414" com 9 cartoes na tela).
-  const total = chave === 'channels' ? st.total : st.mostrados;
-  if (contagem) contagem.textContent = st.previa || !total
+  if (contagem) contagem.textContent = st.previa || !st.total
     ? ''
-    : `· ${total.toLocaleString('pt-BR')}`;
+    : `· ${st.total.toLocaleString('pt-BR')}`;
   const botao = MAIS_BUSCA[chave];
   if (!botao) return;
   // O que ainda nao foi pedido ao servidor. O botao some quando o servidor
-  // acabou (a dedupe pode esconder repetidos, mas ai' nao ha mais nada).
+  // acabou e nao ha mais resultados para pedir.
   const restantes = Math.max(0, st.total - st.offset);
   const haMais = !st.previa && !st.done && restantes > 0;
   botao.hidden = !haMais;
@@ -4732,17 +4586,12 @@ async function loadChannels({ reset = false } = {}) {
     if (isVodKind()) {
       const novos = [];
       for (const channel of data.items) {
-        // Numa busca, a mesma obra pode aparecer em varias categorias (e com
-        // tags diferentes): o cartao repetido e' descartado.
-        const nome = cleanVodTitle(channel.name) || channel.name;
-        const base = state.query ? chaveBaseTitulo(nome) : '';
-        const ano = state.query ? anoDoTitulo(nome) : '';
-        if (base && catalogoBuscaVistos.tem(base, ano)) continue;
-        if (base) catalogoBuscaVistos.marca(base, ano);
+        // Sem deduplicacao: na busca todas as variantes aparecem (dublado,
+        // legendado, 4K...), cada uma com o seu nome.
         const card = buildVodCard(channel);
-        if (base) {
-          catalogoBuscaVistos.anexa(base, ano, nome, card.querySelector('.vod-title'));
-        }
+        const nome = cleanVodTitle(channel.name) || channel.name;
+        // Obras homonimas de anos diferentes: o ano volta no titulo.
+        catalogoBuscaVistos.marca(chaveBaseTitulo(nome), anoDoTitulo(nome), nome, card.querySelector('.vod-title'));
         fragment.appendChild(card);
         novos.push(card);
       }
@@ -4854,7 +4703,7 @@ function observarCapaVod(img, poster) {
  * @returns {HTMLElement} o cartao
  */
 function buildVodCard(channel, aoClicar = null) {
-  const title = semAnoDoTitulo(cleanVodTitle(channel.name) || channel.name);
+  const title = tituloExibido(channel.name);
   const card = document.createElement('button');
   card.type = 'button';
   card.className = 'vod-card';
@@ -5201,7 +5050,7 @@ function selectChannel(channel) {
   // Filme/serie mostra o titulo sem o ano; canais ao vivo ficam como estao.
   els.nowTitle.textContent = channel.type === 'live'
     ? channel.name
-    : semAnoDoTitulo(cleanVodTitle(channel.name) || channel.name);
+    : tituloExibido(channel.name);
   els.nowGroup.textContent = `${channel.categoryLabel || channel.groupLabel} · ${badge}`;
   // Limpa antes de escrever: o `textContent` abaixo apagaria a imagem.
   els.nowLogo.innerHTML = '';
@@ -5554,7 +5403,7 @@ function renderVodDetail() {
     els.vdError.hidden = false;
   }
 
-  els.vdTitle.textContent = semAnoDoTitulo((dados && dados.titulo) || detalhe.canal.name);
+  els.vdTitle.textContent = tituloExibido((dados && dados.titulo) || detalhe.canal.name);
 
   // Linha de tipo: "Serie · Comedia, Familia" (o que a API devolve).
   const kicker = [];

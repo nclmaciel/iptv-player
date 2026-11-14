@@ -58,7 +58,8 @@ playlist** → cole a URL nova → **Usar**.
    - **Filmes adicionados** e **Séries adicionadas** — o **começo do catálogo**
      do provedor quando lido do mais recente para o mais antigo, cada faixa com
      o seu tipo. Títulos repetidos (dublado/legendado, HD/4K) viram um cartão
-     só.
+     só: fica primeiro o título sem tag no fim; se não existir, fica a variante
+     dublada.
    O clique num cartão abre a **página de detalhes** do título (o playback
    começa no “▶ Assista agora”). No rodapé da coluna fica a **validade da
    playlist, centralizada** (o app pergunta ao provedor — `user_info` do
@@ -251,16 +252,13 @@ encontrado".
   a faixa cresce para a direita — com a **barra de deslizamento horizontal**.
   As páginas do servidor (500 itens por pedido, o teto) vão entrando sozinhas
   até o total acabar — enquanto isso, o rodapé avisa "Carregando
-  resultados…". Episódios da mesma série (e o mesmo filme com tags diferentes)
-  viram **um único cartão** — o título já desenhado não repete.
-- **Sem repetição na busca**: filmes e séries são deduplicados pelo título
-  (sem acento, sem pontuação, sem as tags `LEG`/`Dublado`/`HD`/`4K`): “Vingadores
-  Ultimato: Encore (2026) LEG” e “Vingadores Ultimato Encore (2026)” são um
-  cartão só. A comparação guarda o **ano**, então obras homônimas de anos
-  diferentes continuam aparecendo — e, nesse caso, o ano volta no título
-  (“Heróis de Guerra (2006)” e “Heróis de Guerra (2019)”), senão seriam dois
-  cartões idênticos. A contagem ao lado do nome da seção mostra os **cartões**
-  (já sem as repetições), não o total cru do servidor.
+  resultados…".
+- **Todas as variantes na busca**: filmes e séries **não são deduplicados** na
+  pesquisa. Dublado, legendado, `HD`, `4K` e demais variantes aparecem como
+  cartões separados, cada um com o próprio nome. O ano é retirado do título
+  exibido; quando a mesma obra aparece com anos diferentes, o ano volta para
+  distinguir os cartões. A contagem ao lado do nome da seção mostra o **total
+  devolvido pelo servidor**, não uma quantidade de cartões deduplicados.
 - **Canais**: a mesma linha da lista de canais (logo, nome e categoria), mas em
   faixa horizontal (cartão de largura fixa, nome em até **duas linhas**).
   Clicar no canal **leva de volta para a biblioteca, na aba "Canais"**, e o
@@ -589,6 +587,13 @@ navegador ──> servidor Node local (http://127.0.0.1:4300)
   tela; este módulo só decide o que entra, o que sai e o que cada URL
   retoma. A **tela inicial** (as **faixas horizontais** e a **validade da
   playlist**) é montada pelo `app.js` (`renderHome`).
+
+- `public/js/titulo.js` — regras puras dos títulos de filmes e séries
+  (testadas em `tests/titulo.test.js`): limpeza dos nomes do provedor, remoção
+  do ano apenas na exibição, chaves de comparação e escolha da variante
+  preferida na deduplicação (**sem tag no fim → dublada → demais tags**). A
+  pesquisa não usa essa deduplicação: ali todas as variantes continuam
+  visíveis.
 
 ### Índice em memória
 
@@ -1040,7 +1045,8 @@ série.
   adicionados”** e **“Séries adicionadas”** são a **primeira página** do
   catálogo de cada tipo, porque o catálogo de Filmes/Séries é listado **do mais
   recente para o mais antigo** (o fim da playlist é o que entrou por último);
-  títulos repetidos (dublado/legendado, HD/4K) viram um cartão. Os conjuntos
+  títulos repetidos (dublado/legendado, HD/4K) viram um cartão: fica primeiro
+  o título sem tag no fim; se não existir, fica a variante dublada. Os conjuntos
   são guardados por playlist: a tela não refaz os pedidos a cada visita.
 - **O catálogo de Filmes e Séries vai do mais recente para o mais antigo**: as
   abas usam o **fim da playlist** (a ordem em que os títulos entraram) como
