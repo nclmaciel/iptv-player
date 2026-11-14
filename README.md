@@ -970,7 +970,8 @@ série.
 - **A barra do topo é uma grade de três colunas** (`1fr auto 1fr`): a lupa +
   navegação fica na coluna do meio, **exatamente centralizada** na barra, e a
   terceira coluna (à direita) carrega a **marca “nox”** (`topbar-end` /
-  `.brand`, 18 px de altura).
+  `.brand`, 18 px de altura). A arte da marca (`.brand-logo`) tem **6 px de
+  padding à direita**, para o “nox” não encostar na borda da barra.
 - **A faixa enxuuta das páginas** (`.topbar.compact` — a barra do topo do app,
   que aparece na tela inicial, na biblioteca, nas configurações, nas playlists
   e na busca) tem **6 px de padding vertical** (o `.topbar` base tinha 12 px):
