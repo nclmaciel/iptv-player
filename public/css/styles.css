@@ -390,11 +390,13 @@ p { margin: 0; }
   border-color: var(--nox-line-2);
   background: transparent;
 }
-/* O foco continua visivel: a borda acende em violeta e o anel violeta
-   acompanha o campo. */
-.search-field input[type="search"]:focus {
-  border-color: var(--nox-accent-line);
-  box-shadow: 0 0 0 3px var(--accent-soft-2);
+/* O foco continua visivel: quando o campo esta selecionado, o contorno
+   passa para o violeta claro da paleta e ganha um halo mais presente.
+   `:focus-within` acompanha o campo inteiro e nao depende do pseudo-estado
+   isolado do input. */
+.search-field:focus-within input[type="search"] {
+  border-color: var(--nox-violet-300);
+  box-shadow: 0 0 0 3px var(--nox-accent-glow);
 }
 
 /* O lockup da marca (lua crescente + nome) vive em brand.css. */
