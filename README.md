@@ -51,29 +51,22 @@ playlist** → cole a URL nova → **Usar**.
    **centralizada**, com o item ativo em **pílula branca** (texto escuro) e a
    **marca “nox” no canto direito**).
    Na tela inicial vêm as **faixas horizontais** (que deslizam para o lado):
-   - **Continue assistindo** — o que o usuário começou a assistir e não
-     terminou (filmes e séries; a barra de progresso fica na capa). A faixa
-     aparece assim que o item entra na lista de progresso do navegador (a
-     mesma da biblioteca).
-   - **Recomendados** — o que combina com o **histórico assistido**: as
-     categorias dos títulos já vistos (do mais recente para o mais antigo) e,
-     dentro delas, títulos que o usuário ainda não assistiu.
-   - **Em alta** — canais ao vivo das categorias maiores do provedor (uma
-     seleção de destaque; o app não recebe estatística de audiência).
+   - **Recomendados** — o que combina com o **histórico assistido** de filmes
+     e séries: as categorias dos títulos já vistos (do mais recente para o mais
+     antigo) e, dentro delas, títulos que o usuário ainda não assistiu.
    - **Filmes adicionados** e **Séries adicionadas** — o **fim do catálogo**
      do provedor (a playlist vem na ordem em que os títulos entraram), cada
      faixa com o seu tipo. Títulos repetidos (dublado/legendado, HD/4K) viram
      um cartão só.
-   O clique num cartão de filme/série abre a **página de detalhes** do título
-   (o playback começa no “▶ Assista agora”); num canal de **Em alta**, começa
-   a tocar direto. No rodapé da coluna fica a **validade da playlist,
-   centralizada** (o app pergunta ao provedor — `user_info` do Xtream — e some
-   com a linha quando não há dados); a página **Playlists** mostra o mesmo
-   dado abaixo do título.
-   A tela inicial **cabe na janela** com poucas faixas: os cartões se ajustam
-   à altura disponível (até 170 px de largura). Quando as faixas não cabem no
-   tamanho mínimo legível (quatro ou mais, ou janelas baixas), a tela passa a
-   **rolar na vertical** em vez de espremer os cartões. Quando uma faixa tem
+   O clique num cartão abre a **página de detalhes** do título (o playback
+   começa no “▶ Assista agora”). No rodapé da coluna fica a **validade da
+   playlist, centralizada** (o app pergunta ao provedor — `user_info` do
+   Xtream — e some com a linha quando não há dados); a página **Playlists**
+   mostra o mesmo dado abaixo do título.
+   A tela inicial **cabe na janela** com as três faixas: os cartões se ajustam
+   à altura disponível (até 170 px de largura; mínimo de 104 px). Em janelas
+   baixas, onde nem o mínimo cabe, a tela passa a **rolar na vertical** em vez
+   de espremer os cartões. Quando uma faixa tem
    itens fora da tela, aparece um **botão circular discreto na borda direita**
    (o trilho reserva o espaço dele, então a seta não cobre o último cartão)
    para avançar; ele se desativa e deixa de interceptar cliques ao chegar ao
@@ -428,10 +421,7 @@ nome), mas clicking nela abre um diálogo que pede o **PIN**. O PIN padrão é
 - A **tela inicial nunca mostra conteúdo adulto** — nem com o PIN já
   informado. Para isso o servidor marca cada item adulto (`adult: true` no
   item devolvido pela API) e o app filtra todas as faixas da tela inicial
-  (*Continue assistindo*, *Recomendados*, *Em alta*, *Filmes adicionados*,
-  *Séries adicionadas*). O "Continue assistindo" vem do navegador
-  (`localStorage`), então o app pergunta ao servidor quais ids podem aparecer:
-  um item que o servidor não confirma fica de fora.
+  (*Recomendados*, *Filmes adicionados*, *Séries adicionadas*).
 - O PIN nunca sai do servidor pela API: `/api/parental` devolve só o estado
   (`required`, `padrao`) — se o PIN ainda é o padrão `0000` ou já foi
   personalizado.
@@ -1003,8 +993,8 @@ série.
   **proporcionalmente** em qualquer largura, sem nunca invadir o menu nem a
   logo. A barra também é remedida quando a janela muda de tamanho.
 - **A tela inicial tem faixas horizontais**: a coluna abre com as **faixas**
-  (*Continue assistindo*, *Recomendados*, *Em alta*, *Filmes adicionados*,
-  *Séries adicionadas*) e o rodapé fecha com a **validade da playlist** (a
+  (*Recomendados*, *Filmes adicionados*, *Séries adicionadas*) e o rodapé
+  fecha com a **validade da playlist** (a
   marca “nox” fica na barra do topo, no canto direito, e não se repete aqui).
   A coluna usa a **largura toda** da tela (o recuo lateral é o mesmo padding da
   tela inicial, `clamp(16px, 3vw, 40px)`): não sobra margem vazia nas
@@ -1015,25 +1005,24 @@ série.
   para as faixas (após o título de cada uma, o espaçamento entre elas e a linha
   de validade) e escreve a largura do cartão na variável `--home-cartao` (o
   poster é 2:3, então a altura da faixa define a largura). Com poucas faixas o
-  cartão pode chegar a 170 px; com muitas, ele encolhe até o mínimo de 104 px
-  (abaixo disso a tela passa a rolar em vez de ficar ilegível). O cálculo é
-  refeito quando a janela muda de tamanho e quando a linha de validade
-  aparece.
+  cartão pode chegar a 170 px; com as três, ele encolhe até caber (mínimo de
+  104 px; abaixo disso a tela passa a rolar em vez de ficar ilegível). O
+  cálculo é refeito quando a janela muda de tamanho e quando a linha de
+  validade aparece.
 - **Os “Recomendados” saem do histórico**: o app pega os títulos com progresso
-  (o “Continue assistindo”), pergunta ao servidor a **categoria** de cada um e
-  monta a faixa com o conteúdo dessas categorias (até 4 categorias, 16
-  cartões), fora os títulos já assistidos. **“Em alta”** é uma seleção de
-  canais ao vivo das categorias maiores do provedor. **“Filmes adicionados”**
-  e **“Séries adicionadas”** são a **janela final** do catálogo de cada tipo,
-  com títulos repetidos (dublado/legendado, HD/4K) reduzidos a um cartão. Os
-  conjuntos são guardados por playlist: a tela não refaz os pedidos a cada
-  visita.
+  (o “Continue Assistindo” da biblioteca), pergunta ao servidor a **categoria**
+  de cada um e monta a faixa com o conteúdo dessas categorias (até 4
+  categorias, 16 cartões), fora os títulos já assistidos. **“Filmes
+  adicionados”** e **“Séries adicionadas”** são a **janela final** do catálogo
+  de cada tipo, com títulos repetidos (dublado/legendado, HD/4K) reduzidos a
+  um cartão. Os conjuntos são guardados por playlist: a tela não refaz os
+  pedidos a cada visita.
 - **A tela inicial não mostra conteúdo adulto**: o servidor marca cada item
   adulto (`adult: true` no item da API) e o app descarta os marcados nas
-  faixas. Como o “Continue assistindo” vem do `localStorage` (o navegador
-  não sabe o que é adulto), o app pergunta ao servidor quais ids podem
-  aparecer (`/api/channels/ids`) e só mostra os confirmados — assim a tela
-  inicial fica limpa mesmo com o PIN do controle dos pais já informado.
+  faixas. Os “Recomendados” partem do progresso guardado no navegador, mas a
+  validação é feita no servidor (`/api/channels/ids`): um item que não é
+  confirmado como seguro fica de fora — assim a tela inicial fica limpa mesmo
+  com o PIN do controle dos pais já informado.
 - **A capa que falha vira iniciais** (no catálogo da biblioteca): se a imagem
   do provedor não carrega (link morto, 403 de hotlink), o cartão mostra as
   iniciais do titulo no lugar — a coluna não desmonta.

@@ -742,8 +742,8 @@ function rememberProgress(entry) {
   // Entrada nova (ou episodio novo como o retomado): a categoria "Continue
   // Assistindo" (se estiver aberta) precisa mostrar o cartao certo.
   if (repintar) refreshContinueList();
-  // As faixas da tela inicial: um titulo novo muda o "Continue assistindo" e
-  // as Recomendados (que sao calculadas pelo historico).
+  // As faixas da tela inicial: um titulo novo muda as Recomendados (que sao
+  // calculadas pelo historico).
   if (repintar) {
     homeFaixas.prontas = false;
     if (els.home && !els.home.hidden) {
@@ -770,7 +770,7 @@ function forgetProgress(url) {
   saveProgress();
   refreshContinueCount();
   refreshContinueList();
-  // O titulo saiu do "Continue assistindo": as faixas da tela inicial mudam.
+  // O titulo saiu do historico: as Recomendados da tela inicial mudam.
   homeFaixas.prontas = false;
   if (els.home && !els.home.hidden) {
     refrescarFaixasHome();
@@ -1737,7 +1737,7 @@ function renderHome() {
 
   if (state.groups.length) {
     els.homeSecoes.replaceChildren();
-    // As faixas (Continue assistindo, Recomendados, Ultimos adicionados).
+    // As faixas (Recomendados, Filmes adicionados, Series adicionadas).
     // O carregamento vem primeiro: ele limpa o cache da playlist anterior
     // antes do desenho, entao a tela nao mostra um instante as faixas do
     // provedor que ficou para tras.
@@ -1770,10 +1770,10 @@ function renderHome() {
 //
 // A tela inicial tem tres faixas com deslizamento horizontal:
 //
-//   Continue assistindo — o que o usuario comecou a assistir (o progresso
-//                         guardado no navegador);
-//   Recomendados         — o que combina com o que ele ja assistiu;
-//   Ultimos adicionados  — o que o provedor colou por ultimo na playlist.
+//   Recomendados         — o que combina com o que ele ja assistiu (historico
+//                          de filmes e series);
+//   Filmes adicionados   — o fim do catalogo de filmes do provedor;
+//   Series adicionadas   — o fim do catalogo de series do provedor.
 //
 // Os cartoes sao os mesmos do catalogo de Filmes/Series (capa + nome): o
 // clique abre a pagina de detalhes do titulo.
@@ -1787,13 +1787,8 @@ let homeFaixaNumero = 0;
 /**
  * O que as faixas precisam do servidor (guardado por playlist).
  *
- * As Recomendados dependem do historico; as faixas de adicionados e de canais
- * ao vivo vem do catalogo. Tudo fica guardado para a tela nao pedir de novo a
- * cada visita.
- *
- * `permitidos` e' o que o servidor confirmou que pode aparecer na tela
- * inicial (o "Continue assistindo" vem do navegador, entao o app pergunta ao
- * servidor antes de mostrar).
+ * As Recomendados dependem do historico; as faixas de adicionados vem do
+ * catalogo. Tudo fica guardado para a tela nao pedir de novo a cada visita.
  */
 let homeFaixas = {
   url: '',
@@ -1802,52 +1797,10 @@ let homeFaixas = {
   recomendados: [],
   filmes: [],
   series: [],
-  emAlta: [],
-  permitidos: new Set(),
 };
 
 /** Geracao do carregamento: uma resposta antiga nao escreve por cima da nova. */
 let homeFaixasGeracao = 0;
-
-/** Item do "Continue assistindo" no mesmo formato dos cartoes do catalogo. */
-function itemContinuarHome(item) {
-  return {
-    id: item.id,
-    name: item.name,
-    logo: item.logo,
-    url: item.url,
-    kind: 'direct',
-    type: item.type,
-    groupLabel: 'Continue Assistindo',
-    epLabel: item.epLabel,
-    epTemporada: item.epTemporada,
-    epNum: item.epNum,
-    progresso: { position: item.position, duration: item.duration },
-  };
-}
-
-/**
- * Os ids do progresso que a tela inicial pode mostrar.
- *
- * O "Continue assistindo" vem do navegador (localStorage), entao o app nao
- * sabe sozinho o que e' conteudo adulto: ele pergunta ao servidor, que
- * marca os itens adultos. Um item que o servidor nao confirma fica de fora
- * (a tela inicial nunca mostra conteudo adulto).
- *
- * @returns {Promise<Set<string>} os ids que podem aparecer
- */
-async function idsPermitidosProgresso() {
-  const ids = state.progress.map((item) => item.id).filter(Boolean);
-  const permitidos = new Set();
-  if (!ids.length) return permitidos;
-  const resposta = await api.channelsByIds(ids).catch(() => null);
-  if (!resposta) return permitidos;
-  for (const item of resposta.items || []) {
-    if (item.adult) continue;
-    permitidos.add(item.id);
-  }
-  return permitidos;
-}
 
 /**
  * Recomendados: o que combina com o que o usuario ja assistiu.
@@ -1977,40 +1930,6 @@ async function itensAdicionados() {
 }
 
 /**
- * Em alta: os canais ao vivo das categorias maiores do provedor.
- *
- * O app nao recebe estatistica de audiencia; a proxy usada e' o tamanho da
- * categoria (as maiores costumam reunir os canais mais assistidos). Canais
- * adultos nunca entram, mesmo com o PIN informado.
- *
- * @returns {Promise<Array>} os canais em destaque
- */
-async function itensEmAlta() {
-  const categorias = (state.categories.live || [])
-    .filter((cat) => !cat.locked && cat.count > 0)
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 4);
-  const itens = [];
-  const vistos = new Set();
-  for (const categoria of categorias) {
-    if (itens.length >= HOME_FAIXA_ITENS) break;
-    const pagina = await api.channels({
-      group: categoria.key,
-      type: 'live',
-      offset: 0,
-      limit: 8,
-    }).catch(() => null);
-    for (const item of (pagina && pagina.items) || []) {
-      if (itens.length >= HOME_FAIXA_ITENS) break;
-      if (item.adult || vistos.has(item.id)) continue;
-      vistos.add(item.id);
-      itens.push(item);
-    }
-  }
-  return itens;
-}
-
-/**
  * Busca (uma vez por playlist) o que as faixas precisam do servidor.
  */
 async function carregarFaixasHome() {
@@ -2023,8 +1942,6 @@ async function carregarFaixasHome() {
       recomendados: [],
       filmes: [],
       series: [],
-      emAlta: [],
-      permitidos: new Set(),
     };
     return;
   }
@@ -2037,14 +1954,10 @@ async function carregarFaixasHome() {
     recomendados: [],
     filmes: [],
     series: [],
-    emAlta: [],
-    permitidos: new Set(),
   };
-  const [recomendados, adicionados, emAlta, permitidos] = await Promise.all([
+  const [recomendados, adicionados] = await Promise.all([
     itensRecomendados(),
     itensAdicionados(),
-    itensEmAlta(),
-    idsPermitidosProgresso(),
   ]);
   if (geracao !== homeFaixasGeracao) return;
   homeFaixas.carregando = false;
@@ -2052,8 +1965,6 @@ async function carregarFaixasHome() {
   homeFaixas.recomendados = recomendados;
   homeFaixas.filmes = adicionados.filmes;
   homeFaixas.series = adicionados.series;
-  homeFaixas.emAlta = emAlta;
-  homeFaixas.permitidos = permitidos;
   if (!els.home.hidden) renderFaixasHome();
 }
 
@@ -2193,20 +2104,8 @@ function tamanhoCartaoHome(quantas) {
 function renderFaixasHome() {
   if (!els.homeFaixas) return;
   const fragment = document.createDocumentFragment();
-  // O "Continue assistindo" so' mostra o que o servidor confirmou que nao e'
-  // conteudo adulto (a tela inicial nunca mostra conteudo adulto).
-  const continuando = state.progress
-    .filter((item) => item.type === 'movie' || item.type === 'series')
-    .filter((item) => homeFaixas.permitidos.has(item.id))
-    .map(itemContinuarHome);
-  if (continuando.length) {
-    fragment.appendChild(faixaHome('Continue assistindo', continuando));
-  }
   if (homeFaixas.recomendados.length) {
     fragment.appendChild(faixaHome('Recomendados', homeFaixas.recomendados));
-  }
-  if (homeFaixas.emAlta.length) {
-    fragment.appendChild(faixaHome('Em alta', homeFaixas.emAlta));
   }
   if (homeFaixas.filmes.length) {
     fragment.appendChild(faixaHome('Filmes adicionados', homeFaixas.filmes));
@@ -2223,7 +2122,7 @@ function renderFaixasHome() {
   applySeriesCovers(els.homeFaixas);
 }
 
-/** Repinta as faixas (o "Continue assistindo" mudou). */
+/** Repinta as faixas (o historico mudou e os Recomendados mudam junto). */
 function refrescarFaixasHome() {
   if (!els.home || els.home.hidden) return;
   renderFaixasHome();
@@ -2233,7 +2132,7 @@ function refrescarFaixasHome() {
  * Ajusta o tamanho do cartao das faixas sem redesenhar elas.
  *
  * Usado quando a janela muda de tamanho: o cartao encolhe (ou cresce) para as
- * faixas continuarem cabendo na tela inicial, que nao rola.
+ * faixas continuarem cabendo na tela inicial.
  */
 function ajustarTamanhoFaixasHome() {
   if (!els.homeFaixas || !els.home || els.home.hidden) return;
@@ -2260,17 +2159,8 @@ function ajustarTamanhoFaixasHome() {
  * tela inicial e' a porta de entrada; o playback comeca no "Assista agora".
  */
 function abrirDaHome(channel) {
-  showView('main');
-  // Canal ao vivo nao tem pagina de detalhes: o cartao da faixa leva direto
-  // ao player, com a aba Canais por tras. O autoplay da aba nao pode trocar o
-  // canal escolhido pelo primeiro da lista.
-  if (channel.type === 'live') {
-    if (state.kind !== 'live') setKind('live');
-    liveAutoplayPending = false;
-    playChannel(channel);
-    return;
-  }
   const tipo = channel.type === 'series' ? 'series' : 'movie';
+  showView('main');
   if (state.kind !== tipo) setKind(tipo);
   else loadChannels({ reset: true });
   openVodDetail(channel);
