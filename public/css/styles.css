@@ -1771,9 +1771,9 @@ section.vod-detail [hidden] { display: none !important; }
 
 .home[hidden] { display: none !important; }
 
-/* A tela inicial e um painel: as faixas horizontais listam o que da para
-   assistir e a validade fecha o rodape. Canais/Filmes/Series estao na barra
-   do topo e playlists/configuracoes no menu do canto superior esquerdo. */
+/* A tela inicial tenta caber na janela: com poucas faixas, sobra espaco e os
+   cartoes crescem. Quando as faixas nao cabem no minimo legivel, a tela
+   passa a rolar na vertical (a rolagem horizontal e' a de cada trilho). */
 .home {
   --home-line: var(--nox-line-1);
   --home-glass: var(--nox-glass-1);
@@ -1786,11 +1786,10 @@ section.vod-detail [hidden] { display: none !important; }
   border-radius: var(--radius);
   border: 0;
   box-shadow: none;
-  /* A tela inicial NAO rola: e' um painel que cabe na janela. A rolagem e'
-     de cada faixa, na horizontal (dentro do trilho). */
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   /* O respiro vertical e' curto de proposito: sobra altura para os cartoes
-     ficarem maiores sem que a tela inicial comece a rolar. */
+     ficarem maiores. */
   padding: 16px clamp(16px, 3vw, 40px);
 }
 
@@ -1800,9 +1799,9 @@ section.vod-detail [hidden] { display: none !important; }
   display: flex;
   flex-direction: column;
   gap: clamp(8px, 1.5vh, 18px);
-  /* A coluna ocupa o que sobra da tela (sem crescer): as faixas se
-     ajustam a ela, e nao a elas. */
-  flex: 1 1 auto;
+  /* A coluna ocupa o que sobra da tela, mas cresce alem dela quando as
+     faixas pedem mais altura (a home rola). */
+  flex: 1 0 auto;
   min-height: 0;
   /* A coluna usa a largura toda da tela (como as faixas da Netflix): o
      recuo lateral e' o padding da propria tela inicial, entao nao sobra
@@ -1817,7 +1816,9 @@ section.vod-detail [hidden] { display: none !important; }
   display: flex;
   flex-direction: column;
   gap: clamp(8px, 1.6vh, 18px);
-  flex: 1 1 auto;
+  /* Ocupa o espaco livre quando sobra, mas nao encolhe: quando nao cabe, a
+     home rola em vez de espremer os cartoes. */
+  flex: 1 0 auto;
   min-height: 0;
   min-width: 0;
 }
@@ -1828,9 +1829,9 @@ section.vod-detail [hidden] { display: none !important; }
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  /* Cada faixa ocupa a fatia que sobra: as tres cabem na janela sem a tela
-     inicial rolar. */
-  flex: 0 1 auto;
+  /* Cada faixa guarda a altura natural do cartao; quem decide o tamanho do
+     cartao e' o JS (`--home-cartao`). */
+  flex: 0 0 auto;
   min-height: 0;
 }
 

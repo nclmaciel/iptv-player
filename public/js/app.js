@@ -1787,8 +1787,8 @@ let homeFaixaNumero = 0;
 /**
  * O que as faixas precisam do servidor (guardado por playlist).
  *
- * As Recomendados dependem do historico e os Ultimos adicionados do fim do
- * catalogo: os dois ficam guardados para a tela nao pedir tudo de novo a
+ * As Recomendados dependem do historico; as faixas de adicionados e de canais
+ * ao vivo vem do catalogo. Tudo fica guardado para a tela nao pedir de novo a
  * cada visita.
  *
  * `permitidos` e' o que o servidor confirmou que pode aparecer na tela
@@ -1800,7 +1800,9 @@ let homeFaixas = {
   carregando: false,
   prontas: false,
   recomendados: [],
-  recentes: [],
+  filmes: [],
+  series: [],
+  emAlta: [],
   permitidos: new Set(),
 };
 
@@ -1905,33 +1907,105 @@ async function itensRecomendados() {
 }
 
 /**
- * Ultimos adicionados: o fim do catalogo do provedor.
+ * Chave de deduplicacao de um titulo.
+ *
+ * A playlist as vezes lista o mesmo filme mais de uma vez (dublado e
+ * legendado, HD e 4K). O titulo "cru" difere por causa dessas tags; a chave
+ * tira o ano entre parenteses e as marcas de idioma/qualidade para o cartao
+ * aparecer uma vez so.
+ *
+ * @param {string} name nome do item
+ * @returns {string} chave normalizada
+ */
+function chaveTitulo(name) {
+  return String(name || '')
+    // Sem acento: "Traição" e "Traicao" sao o mesmo titulo.
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\(\s*(19|20)\d{2}\s*\)/g, ' ')
+    // Pontuacao nao separa titulos ("Ultimato: Encore" x "Ultimato Encore").
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\b(leg|legendado|legendada|dub|dublado|dublada|hd|sd|fhd|uhd|4k)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Remove titulos repetidos de uma faixa, preservando a ordem.
+ *
+ * @param {Array} itens itens do catalogo
+ * @returns {Array} itens sem titulo repetido
+ */
+function dedupePorTitulo(itens) {
+  const vistos = new Set();
+  const unicos = [];
+  for (const item of itens) {
+    const chave = chaveTitulo(item.name);
+    if (!chave || vistos.has(chave)) continue;
+    vistos.add(chave);
+    unicos.push(item);
+  }
+  return unicos;
+}
+
+/**
+ * Adicionados recentemente: o fim do catalogo, separado por tipo.
  *
  * A playlist do provedor vem na ordem em que os titulos entraram: o ultimo
  * bloco e' o que foi adicionado por ultimo. O servidor pagina o catalogo,
- * entao a faixa pede a janela final de cada tipo (filmes e series) e
- * intercala os dois.
+ * entao a funcao pede a janela final de filmes e de series.
  *
- * @returns {Promise<Array>} os itens do fim do catalogo
+ * @returns {Promise<{filmes: Array, series: Array}>} as duas faixas
  */
-async function itensRecentes() {
+async function itensAdicionados() {
   const tipos = ['movie', 'series'];
   const caudas = await Promise.all(tipos.map(async (type) => {
     // O total exato vem do servidor (o filtro de conteudo adulto muda a
     // contagem): uma pagina minima entrega o numero.
     const primeira = await api.channels({ group: '__all__', type, offset: 0, limit: 1 }).catch(() => null);
     if (!primeira || !primeira.total) return [];
-    const quantos = Math.min(10, primeira.total);
+    const quantos = Math.min(20, primeira.total);
     const inicio = Math.max(0, primeira.total - quantos);
     const pagina = await api.channels({ group: '__all__', type, offset: inicio, limit: quantos }).catch(() => null);
-    return (pagina && pagina.items) || [];
+    // O titulo adulto nunca entra na tela inicial, mesmo com o PIN ativo.
+    const seguros = ((pagina && pagina.items) || []).filter((item) => !item.adult);
+    // A faixa mostra os mais recentes primeiro (o fim do catalogo).
+    return dedupePorTitulo(seguros.reverse()).slice(0, HOME_FAIXA_ITENS);
   }));
-  const [filmes, series] = caudas;
-  // Intercala: a faixa mostra os dois tipos.
+  return { filmes: caudas[0], series: caudas[1] };
+}
+
+/**
+ * Em alta: os canais ao vivo das categorias maiores do provedor.
+ *
+ * O app nao recebe estatistica de audiencia; a proxy usada e' o tamanho da
+ * categoria (as maiores costumam reunir os canais mais assistidos). Canais
+ * adultos nunca entram, mesmo com o PIN informado.
+ *
+ * @returns {Promise<Array>} os canais em destaque
+ */
+async function itensEmAlta() {
+  const categorias = (state.categories.live || [])
+    .filter((cat) => !cat.locked && cat.count > 0)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 4);
   const itens = [];
-  for (let i = 0; i < Math.max(filmes.length, series.length); i += 1) {
-    if (filmes[i] && !filmes[i].adult) itens.push(filmes[i]);
-    if (series[i] && !series[i].adult) itens.push(series[i]);
+  const vistos = new Set();
+  for (const categoria of categorias) {
+    if (itens.length >= HOME_FAIXA_ITENS) break;
+    const pagina = await api.channels({
+      group: categoria.key,
+      type: 'live',
+      offset: 0,
+      limit: 8,
+    }).catch(() => null);
+    for (const item of (pagina && pagina.items) || []) {
+      if (itens.length >= HOME_FAIXA_ITENS) break;
+      if (item.adult || vistos.has(item.id)) continue;
+      vistos.add(item.id);
+      itens.push(item);
+    }
   }
   return itens;
 }
@@ -1947,7 +2021,9 @@ async function carregarFaixasHome() {
       carregando: false,
       prontas: false,
       recomendados: [],
-      recentes: [],
+      filmes: [],
+      series: [],
+      emAlta: [],
       permitidos: new Set(),
     };
     return;
@@ -1959,19 +2035,24 @@ async function carregarFaixasHome() {
     carregando: true,
     prontas: false,
     recomendados: [],
-    recentes: [],
+    filmes: [],
+    series: [],
+    emAlta: [],
     permitidos: new Set(),
   };
-  const [recomendados, recentes, permitidos] = await Promise.all([
+  const [recomendados, adicionados, emAlta, permitidos] = await Promise.all([
     itensRecomendados(),
-    itensRecentes(),
+    itensAdicionados(),
+    itensEmAlta(),
     idsPermitidosProgresso(),
   ]);
   if (geracao !== homeFaixasGeracao) return;
   homeFaixas.carregando = false;
   homeFaixas.prontas = true;
   homeFaixas.recomendados = recomendados;
-  homeFaixas.recentes = recentes;
+  homeFaixas.filmes = adicionados.filmes;
+  homeFaixas.series = adicionados.series;
+  homeFaixas.emAlta = emAlta;
   homeFaixas.permitidos = permitidos;
   if (!els.home.hidden) renderFaixasHome();
 }
@@ -2061,29 +2142,33 @@ function atualizarNavegacaoFaixas() {
 /**
  * O tamanho do cartao das faixas.
  *
- * A tela inicial NAO rola: as faixas precisam caber na altura da janela.
- * Com poucas faixas o cartao pode ser grande; com as tres (o caso comum)
- * ele encolhe para caber no que sobra — o poster e' 2:3, entao a altura da
- * faixa define a largura do cartao.
+ * A tela inicial tenta caber na janela: as faixas encolhem o cartao para
+ * isso. A partir de quatro faixas (ou em janelas baixas) o cartao atinge o
+ * minimo e a tela passa a rolar na vertical — o que e' melhor do que cartoes
+ * ilegiveis ou faixas cortadas. A rolagem horizontal continua sendo a de
+ * cada trilho.
  *
  * @param {number} quantas quantas faixas vao aparecer
  * @returns {string} a largura do cartao (em pixels)
  */
 function tamanhoCartaoHome(quantas) {
-  // O espaco que as faixas tem na tela (a coluna ja reservou o espaco do
-  // rodape com a validade e do aviso). A altura do container nao depende do
-  // tamanho dos cartoes: e' o que sobra da tela, entao o calculo nao se
-  // realimenta.
+  // A altura da home nao depende do tamanho dos cartoes (ela e' a area que
+  // sobrou da janela), entao o calculo nao se realimenta.
   const altura = (els.home && els.home.clientHeight) || window.innerHeight;
-  const disponivel = els.homeFaixas.clientHeight || Math.max(240, altura - 140);
+  const estilo = els.home ? getComputedStyle(els.home) : null;
+  const paddingVertical = estilo
+    ? (Number.parseFloat(estilo.paddingTop) || 0) + (Number.parseFloat(estilo.paddingBottom) || 0)
+    : 32;
+  // O rodape (validade da playlist) nao e' faixa: ele nao pode entrar na
+  // conta dos cartoes.
+  const rodape = (els.homeConta && !els.homeConta.hidden ? els.homeConta.offsetHeight : 0) + 18;
+  const disponivel = Math.max(220, altura - paddingVertical - rodape);
   const entre = Number.parseFloat(getComputedStyle(els.homeFaixas).rowGap) || 0;
 
   // Mede o que cada faixa gasta alem do cartao: titulo, espacamento ate o
   // trilho, respiro inferior e barra horizontal. O gasto NAO e' igual em
-  // todas: "Continue assistindo" costuma ter poucos itens e nao rola, entao
-  // nao mostra barra, enquanto as outras faixas rolam. Por isso o gasto e'
-  // somado faixa a faixa — multiplicar o valor de uma so cortaria a base
-  // dos cartoes das demais.
+  // todas: as faixas com poucos itens nao rolam e nao mostram barra. Por isso
+  // o gasto e' somado faixa a faixa.
   let gasto = 0;
   for (const faixa of els.homeFaixas.querySelectorAll('.home-faixa')) {
     const titulo = faixa.querySelector('.home-faixa-titulo');
@@ -2098,7 +2183,9 @@ function tamanhoCartaoHome(quantas) {
   const alturaCartao = (disponivel
     - entre * Math.max(0, quantas - 1)
     - gasto) / Math.max(1, quantas);
-  const largura = Math.round(Math.min(170, Math.max(72, (alturaCartao * 2) / 3)));
+  // 104px e' o minimo legivel (o poster 2:3 fica com ~156px de altura); a
+  // partir dai a home rola em vez de encolher mais.
+  const largura = Math.round(Math.min(170, Math.max(104, (alturaCartao * 2) / 3)));
   return `${largura}px`;
 }
 
@@ -2118,8 +2205,14 @@ function renderFaixasHome() {
   if (homeFaixas.recomendados.length) {
     fragment.appendChild(faixaHome('Recomendados', homeFaixas.recomendados));
   }
-  if (homeFaixas.recentes.length) {
-    fragment.appendChild(faixaHome('Últimos adicionados', homeFaixas.recentes));
+  if (homeFaixas.emAlta.length) {
+    fragment.appendChild(faixaHome('Em alta', homeFaixas.emAlta));
+  }
+  if (homeFaixas.filmes.length) {
+    fragment.appendChild(faixaHome('Filmes adicionados', homeFaixas.filmes));
+  }
+  if (homeFaixas.series.length) {
+    fragment.appendChild(faixaHome('Séries adicionadas', homeFaixas.series));
   }
   els.homeFaixas.replaceChildren(fragment);
   // O cartao encolhe conforme o numero de faixas: assim elas cabem na
@@ -2167,8 +2260,17 @@ function ajustarTamanhoFaixasHome() {
  * tela inicial e' a porta de entrada; o playback comeca no "Assista agora".
  */
 function abrirDaHome(channel) {
-  const tipo = channel.type === 'series' ? 'series' : 'movie';
   showView('main');
+  // Canal ao vivo nao tem pagina de detalhes: o cartao da faixa leva direto
+  // ao player, com a aba Canais por tras. O autoplay da aba nao pode trocar o
+  // canal escolhido pelo primeiro da lista.
+  if (channel.type === 'live') {
+    if (state.kind !== 'live') setKind('live');
+    liveAutoplayPending = false;
+    playChannel(channel);
+    return;
+  }
+  const tipo = channel.type === 'series' ? 'series' : 'movie';
   if (state.kind !== tipo) setKind(tipo);
   else loadChannels({ reset: true });
   openVodDetail(channel);
