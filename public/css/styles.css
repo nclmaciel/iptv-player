@@ -1821,8 +1821,10 @@ section.vod-detail [hidden] { display: none !important; }
   flex-direction: column;
   gap: clamp(8px, 1.6vh, 18px);
   /* Ocupa o espaco livre quando sobra, mas nao encolhe: quando nao cabe, a
-     home rola em vez de espremer os cartoes. */
+     home rola em vez de espremer os cartoes. As faixas ficam centralizadas
+     verticalmente no espaco entre o topo e a validade da playlist. */
   flex: 1 0 auto;
+  justify-content: center;
   min-height: 0;
   min-width: 0;
 }

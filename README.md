@@ -65,8 +65,10 @@ playlist** → cole a URL nova → **Usar**.
    playlist, centralizada** (o app pergunta ao provedor — `user_info` do
    Xtream — e some com a linha quando não há dados); a página **Playlists**
    mostra o mesmo dado abaixo do título.
-   A tela inicial **cabe na janela** com as três faixas: os cartões se ajustam
-   à altura disponível (até 170 px de largura; mínimo de 104 px). Em janelas
+   A tela inicial **cabe na janela** com as três faixas: o conjunto delas fica
+   **centralizado verticalmente** entre o topo e a validade da playlist, e os
+   cartões se ajustam à altura disponível (até 170 px de largura; mínimo de
+   104 px). Em janelas
    baixas, onde nem o mínimo cabe, a tela passa a **rolar na vertical** em vez
    de espremer os cartões. Quando uma faixa tem
    itens fora da tela, aparece um **botão circular discreto na borda direita**
@@ -1032,7 +1034,7 @@ série.
   tela inicial, `clamp(16px, 3vw, 40px)`): não sobra margem vazia nas
   laterais, e cada faixa mostra mais cartões de uma vez. Quem desliza é
   **cada faixa, na horizontal** (o mesmo trilho `.vod-grid` da página de
-  busca); a tela inteira só rola na vertical quando as faixas não cabem.
+  busca); a tela inteira só rola na vertical quando as faixas não cabem. O conjunto delas é centralizado verticalmente no espaço disponível, mantendo a validade no rodapé.
 - **Os cartões encolhem para as faixas caberem**: o JS mede o espaço que sobra
   para as faixas (após o título de cada uma, o espaçamento entre elas e a linha
   de validade) e escreve a largura do cartão na variável `--home-cartao` (o
