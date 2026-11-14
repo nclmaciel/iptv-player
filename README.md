@@ -52,12 +52,13 @@ playlist** → cole a URL nova → **Usar**.
    **marca “nox” no canto direito**).
    Na tela inicial vêm as **faixas horizontais** (que deslizam para o lado):
    - **Recomendados** — o que combina com o **histórico assistido** de filmes
-     e séries: as categorias dos títulos já vistos (do mais recente para o mais
-     antigo) e, dentro delas, títulos que o usuário ainda não assistiu.
-   - **Filmes adicionados** e **Séries adicionadas** — o **fim do catálogo**
-     do provedor (a playlist vem na ordem em que os títulos entraram), cada
-     faixa com o seu tipo. Títulos repetidos (dublado/legendado, HD/4K) viram
-     um cartão só.
+     e séries, incluindo os títulos já terminados: as categorias dos títulos
+     vistos (do mais recente para o mais antigo) e, dentro delas, títulos que o
+     usuário ainda não assistiu.
+   - **Filmes adicionados** e **Séries adicionadas** — o **começo do catálogo**
+     do provedor quando lido do mais recente para o mais antigo, cada faixa com
+     o seu tipo. Títulos repetidos (dublado/legendado, HD/4K) viram um cartão
+     só.
    O clique num cartão abre a **página de detalhes** do título (o playback
    começa no “▶ Assista agora”). No rodapé da coluna fica a **validade da
    playlist, centralizada** (o app pergunta ao provedor — `user_info` do
@@ -414,10 +415,11 @@ nome), mas clicking nela abre um diálogo que pede o **PIN**. O PIN padrão é
   listagens gerais (busca, "todos", favoritos, "visto recentemente"): só a
   categoria trancada os devolve, depois do PIN.
 - Os **históricos nunca mostram conteúdo adulto**, mesmo depois de informar
-  o PIN: **Visto Recentemente** (canais vistos) e **Continue Assistindo**
-  (filmes/séries em andamento) são validados pelo servidor e excluem os itens
-  adultos. Eles também não são gravados nem restaurados automaticamente; uma
-  entrada adulta de uma versão anterior é removida do histórico do navegador.
+  o PIN: **Visto Recentemente** (canais vistos), **Continue Assistindo**
+  (filmes/séries em andamento) e o **histórico completo de assistidos** (base
+  das recomendações) são validados pelo servidor e excluem os itens adultos.
+  Eles também não são gravados nem restaurados automaticamente; uma entrada
+  adulta de uma versão anterior é removida do histórico do navegador.
 - A **tela inicial nunca mostra conteúdo adulto** — nem com o PIN já
   informado. Para isso o servidor marca cada item adulto (`adult: true` no
   item devolvido pela API) e o app filtra todas as faixas da tela inicial
@@ -1009,17 +1011,24 @@ série.
   104 px; abaixo disso a tela passa a rolar em vez de ficar ilegível). O
   cálculo é refeito quando a janela muda de tamanho e quando a linha de
   validade aparece.
-- **Os “Recomendados” saem do histórico**: o app pega os títulos com progresso
-  (o “Continue Assistindo” da biblioteca), pergunta ao servidor a **categoria**
-  de cada um e monta a faixa com o conteúdo dessas categorias (até 4
-  categorias, 16 cartões), fora os títulos já assistidos. **“Filmes
-  adicionados”** e **“Séries adicionadas”** são a **janela final** do catálogo
-  de cada tipo, com títulos repetidos (dublado/legendado, HD/4K) reduzidos a
-  um cartão. Os conjuntos são guardados por playlist: a tela não refaz os
-  pedidos a cada visita.
+- **Os “Recomendados” saem do histórico**: o app guarda um **histórico
+  completo** de filmes e séries assistidos (inclusive os que foram até o fim;
+  o “Continue Assistindo” só mantém os inacabados), pergunta ao servidor a
+  **categoria** de cada título e monta a faixa com o conteúdo dessas categorias
+  (até 4 categorias, 16 cartões), fora os títulos já assistidos — a comparação
+  ignora acentos, pontuação, ano e tags de idioma/qualidade. **“Filmes
+  adicionados”** e **“Séries adicionadas”** são a **primeira página** do
+  catálogo de cada tipo, porque o catálogo de Filmes/Séries é listado **do mais
+  recente para o mais antigo** (o fim da playlist é o que entrou por último);
+  títulos repetidos (dublado/legendado, HD/4K) viram um cartão. Os conjuntos
+  são guardados por playlist: a tela não refaz os pedidos a cada visita.
+- **O catálogo de Filmes e Séries vai do mais recente para o mais antigo**: as
+  abas usam o **fim da playlist** (a ordem em que os títulos entraram) como
+  começo da lista e seguem até o início do catálogo. Canais ao vivo e
+  resultados de busca mantêm a ordem do provedor.
 - **A tela inicial não mostra conteúdo adulto**: o servidor marca cada item
   adulto (`adult: true` no item da API) e o app descarta os marcados nas
-  faixas. Os “Recomendados” partem do progresso guardado no navegador, mas a
+  faixas. Os “Recomendados” partem do histórico guardado no navegador, mas a
   validação é feita no servidor (`/api/channels/ids`): um item que não é
   confirmado como seguro fica de fora — assim a tela inicial fica limpa mesmo
   com o PIN do controle dos pais já informado.
@@ -1102,16 +1111,20 @@ série.
   `public/js/progress.js`), que guarda a posição de cada episódio começado —
   a mesma série assistida em outra playlist não se mistura, e assistir outro
   episódio não duplica o cartão.
+- O **histórico completo de assistidos** (a base dos “Recomendados”, inclusive
+  com os títulos terminados) fica em `iptv:watched:<hash da URL>`, um registro
+  por título e do mais recente para o mais antigo (máximo de 200). Ele também
+  é escopado por playlist e nunca guarda conteúdo adulto.
 - O histórico de canais ("Visto Recentemente") segue a mesma regra: ids em
   `iptv:recent:<hash da URL>`, do mais recente para o mais antigo (máximo de
   40). Os dados do canal vêm do servidor por `POST /api/channels/ids`, então o
   storage guarda só os ids (como nos favoritos).
 - Os botões **Limpar canais**, **Limpar filmes** e **Limpar séries** das
   Configurações apagam as chaves `iptv:recent:*` (canais) e filtram as chaves
-  `iptv:progress:*` pelo tipo da entrada (filmes ou séries) de **todas** as
-  playlists do navegador — o histórico e o "Continue Assistindo" não ficam
-  guardados em nenhum provedor. Os favoritos (`iptv:favorites:*`) ficam como
-  estão.
+  `iptv:progress:*` e `iptv:watched:*` pelo tipo da entrada (filmes ou séries)
+  de **todas** as playlists do navegador — o histórico e o "Continue
+  Assistindo" não ficam guardados em nenhum provedor. Os favoritos
+  (`iptv:favorites:*`) ficam como estão.
 - No servidor, o cache da playlist/EPG vive em memória (TTL de 30 min) e em
   disco, na pasta `.cache/` (fora do versionamento): a M3U bruta, o XMLTV e a
   lista de URLs já usadas (`.cache/urls.json`). Nada disso é enviado ao

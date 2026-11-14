@@ -989,7 +989,9 @@ function handleChannelsApi(req, res, query) {
       total = page.total;
       raw = page.items;
     } else {
-      const page = slicePool(currentPlaylist.channels, seriesPool, skip, offset, limit);
+      // Series do mais recente para o mais antigo (o fim da playlist e' o
+      // que entrou por ultimo).
+      const page = slicePool(currentPlaylist.channels, seriesPool, skip, offset, limit, true);
       total = page.total;
       raw = page.items;
     }
@@ -1013,7 +1015,10 @@ function handleChannelsApi(req, res, query) {
     total = page.total;
     items = page.items;
   } else {
-    const page = slicePool(currentPlaylist.channels, pool, skip, offset, limit);
+    // O catalogo de filmes lista do mais recente para o mais antigo (o fim
+    // da playlist e' o que entrou por ultimo); canais ao vivo mantem a
+    // ordem do provedor.
+    const page = slicePool(currentPlaylist.channels, pool, skip, offset, limit, kind === 'movie');
     total = page.total;
     items = page.items;
   }

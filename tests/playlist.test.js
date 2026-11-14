@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseM3U, indexPool, searchPage, contentType, mediaKind } from '../lib/playlist.js';
+import { parseM3U, indexPool, searchPage, slicePool, contentType, mediaKind } from '../lib/playlist.js';
 
 // Pares de URLs que produzem o mesmo hash de 32 bits (djb2). Sem a
 // resolucao de colisao, os dois canais ficariam com o mesmo id e o favorito
@@ -107,6 +107,27 @@ test('searchPage ignora acentos e maiusculas', async () => {
   assert.equal(searchPage(data, null, 'programacao', 0, 10).total, 1);
   assert.equal(searchPage(data, null, 'RTP1', 0, 10).total, 1);
   assert.equal(searchPage(data, null, 'inexistente', 0, 10).total, 0);
+});
+
+test('slicePool pagina do fim para o comeco quando reverse', async () => {
+  const data = await parseM3U(SAMPLE);
+  const pool = indexPool(data, '__all__', 'series');
+
+  const normal = slicePool(data.channels, pool, null, 0, 10);
+  assert.deepEqual(normal.items.map((c) => c.name), ['Breaking Bad S01E02', 'Breaking Bad S01E03']);
+
+  const reversed = slicePool(data.channels, pool, null, 0, 10, true);
+  assert.deepEqual(reversed.items.map((c) => c.name), ['Breaking Bad S01E03', 'Breaking Bad S01E02']);
+
+  const page = slicePool(data.channels, pool, null, 1, 1, true);
+  assert.equal(page.total, 2);
+  assert.deepEqual(page.items.map((c) => c.name), ['Breaking Bad S01E02']);
+
+  // O filtro de adulto continua valendo na ordem invertida.
+  const skip = new Set([pool[1]]);
+  const comFiltro = slicePool(data.channels, pool, skip, 0, 10, true);
+  assert.equal(comFiltro.total, 1);
+  assert.deepEqual(comFiltro.items.map((c) => c.name), ['Breaking Bad S01E02']);
 });
 
 test('contentType usa o caminho do provedor', () => {

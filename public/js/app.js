@@ -43,6 +43,16 @@ function progressKey(scope) {
   return `iptv:progress:${scope}`;
 }
 
+/**
+ * Chave do historico de titulos assistidos de uma playlist.
+ *
+ * Diferente do progresso, este historico guarda tambem os titulos que o
+ * usuario terminou: e' dele que saem as categorias das Recomendados.
+ */
+function watchedKey(scope) {
+  return `iptv:watched:${scope}`;
+}
+
 /** Chave do historico de canais vistos ("Visto Recentemente") de uma playlist. */
 function recentKey(scope) {
   return `iptv:recent:${scope}`;
@@ -92,6 +102,10 @@ const PAGE_SIZE = 200;
 /* "Visto Recentemente": quantos canais ficam guardados por playlist (ids, do
    mais recente para o mais antigo). */
 const RECENT_MAX = 40;
+
+/* Historico de titulos assistidos (inclui os terminados): quantos ficam
+   guardados por playlist, do mais recente para o mais antigo. */
+const WATCHED_MAX = 200;
 
 /** Rotulos e textos por biblioteca (tipo de conteudo). */
 const KINDS = {
@@ -237,6 +251,10 @@ migrateLegacyFavorites(readStored(STORE.playlist, ''));
 // sua propria lista de filmes/series comecados e nao terminados.
 let progressScope = playlistScope(readStored(STORE.playlist, ''));
 
+// Escopo corrente do historico de titulos assistidos (inclui os terminados):
+// e' a base das Recomendados da tela inicial.
+let watchedScope = playlistScope(readStored(STORE.playlist, ''));
+
 // Escopo corrente do historico ("Visto Recentemente"): cada playlist tem a
 // sua propria lista de canais vistos.
 let recentScope = playlistScope(readStored(STORE.playlist, ''));
@@ -268,6 +286,9 @@ const state = {
   // ou serie), comecados e nao terminados, guardados no navegador por
   // playlist.
   progress: readProgress(readStored(progressKey(progressScope), [])),
+  // Historico de titulos assistidos (inclui os terminados): base das
+  // recomendacoes da tela inicial.
+  watched: readWatched(watchedScope),
   // IDs confirmados pelo servidor como seguros para os historicos. O PIN
   // libera o catalogo adulto, mas nunca transforma um item adulto em
   // historico: por isso a validacao usa uma regra diferente da do catalogo.
@@ -513,6 +534,81 @@ function applyProgressScope(url) {
   refreshContinueCount();
 }
 
+/* ------------------------------------------------------------------ */
+/* historico de titulos assistidos (base das recomendacoes)            */
+/* ------------------------------------------------------------------ */
+//
+// O progresso acima esquece o titulo quando ele termina. As recomendacoes,
+// porem, precisam saber TUDO o que o usuario ja assistiu (inclusive o que
+// terminou) para escolher as categorias. Por isso este historico separado,
+// tambem por playlist: um registro por titulo, do mais recente para o mais
+// antigo, limitado a WATCHED_MAX.
+
+/**
+ * Le o historico de titulos assistidos do storage.
+ *
+ * @param {string} scope escopo da playlist
+ * @returns {Array} registros { id, name, type, updatedAt }
+ */
+function readWatched(scope) {
+  const raw = readStored(watchedKey(scope), []);
+  if (!Array.isArray(raw)) return [];
+  const lista = [];
+  const vistos = new Set();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const id = String(item.id || '');
+    const name = String(item.name || '');
+    const type = item.type === 'series' ? 'series' : item.type === 'movie' ? 'movie' : '';
+    if (!id || !name || !type) continue;
+    const chave = chaveTitulo(name);
+    if (!chave || vistos.has(chave)) continue;
+    vistos.add(chave);
+    lista.push({ id, name, type, updatedAt: Number(item.updatedAt) || 0 });
+  }
+  return lista.slice(0, WATCHED_MAX);
+}
+
+/** Grava o historico de titulos assistidos da playlist atual. */
+function saveWatched() {
+  writeStored(watchedKey(watchedScope), state.watched.slice(0, WATCHED_MAX));
+}
+
+/** Troca o escopo do historico assistido quando a playlist muda. */
+function applyWatchedScope(url) {
+  const scope = playlistScope(url);
+  if (scope === watchedScope) return;
+  watchedScope = scope;
+  state.watched = readWatched(scope);
+}
+
+/**
+ * Guarda um titulo assistido (inclusive quando termina) e o move para o topo.
+ *
+ * Um titulo repetido nao duplica: a entrada antiga (de qualquer versao, com
+ * ou sem acento/tag) e' trocada pela nova. Conteudo adulto nunca entra.
+ *
+ * @param {object} entry registro de progresso (ou com id/name/type)
+ * @returns {boolean} true quando o historico mudou
+ */
+function recordWatched(entry) {
+  if (!entry || entry.adult) return false;
+  const type = entry.type === 'series' ? 'series' : entry.type === 'movie' ? 'movie' : '';
+  const id = String(entry.id || '');
+  const name = String(entry.name || '');
+  const chave = chaveTitulo(name);
+  if (!type || !id || !chave) return false;
+  const primeiro = state.watched[0];
+  // O caso mais comum e' o proprio titulo que esta tocando: ele ja esta no
+  // topo e nao precisa ser reescrito a cada intervalo do progresso.
+  if (primeiro && primeiro.id === id && chaveTitulo(primeiro.name) === chave) return false;
+  const registro = { id, name, type, updatedAt: Date.now() };
+  state.watched = [registro, ...state.watched.filter((item) => chaveTitulo(item.name) !== chave)];
+  if (state.watched.length > WATCHED_MAX) state.watched.length = WATCHED_MAX;
+  saveWatched();
+  return true;
+}
+
 /**
  * Progresso guardado de uma URL (ou null se nao houver).
  *
@@ -738,13 +834,16 @@ function rememberProgress(entry) {
   // O item veio do catalogo normal e por isso ja e' seguro para o historico.
   state.historySafe.progress.add(mesclado.id);
   saveProgress();
+  // O historico completo (que sobrevive ao fim do titulo) alimenta as
+  // recomendacoes.
+  const historicoMudou = recordWatched(mesclado);
   refreshContinueCount();
   // Entrada nova (ou episodio novo como o retomado): a categoria "Continue
   // Assistindo" (se estiver aberta) precisa mostrar o cartao certo.
   if (repintar) refreshContinueList();
   // As faixas da tela inicial: um titulo novo muda as Recomendados (que sao
   // calculadas pelo historico).
-  if (repintar) {
+  if (repintar || historicoMudou) {
     homeFaixas.prontas = false;
     if (els.home && !els.home.hidden) {
       refrescarFaixasHome();
@@ -860,8 +959,10 @@ function bindProgressEvents(video, channel) {
     const position = ultimo.position;
     const duration = ultimo.duration || (Number.isFinite(video.duration) ? video.duration : 0);
     if (!(position > 0)) return;
-    // Perto do fim o item ja terminou: sai da lista.
+    // Perto do fim o item ja terminou: sai da lista. O historico completo,
+    // porem, guarda o titulo (ele continua valendo como recomendacao).
     if (duration && duration - position < PROGRESS_FIM) {
+      recordWatched(progressEntryFor(channel, position, duration));
       forgetProgress(channel.url);
       return;
     }
@@ -922,6 +1023,12 @@ function bindProgressEvents(video, channel) {
   });
 
   video.addEventListener('ended', () => {
+    // Terminou: sai do "Continue Assistindo", mas fica no historico completo.
+    const position = ultimo.position || video.currentTime || 0;
+    const duration = ultimo.duration || (Number.isFinite(video.duration) ? video.duration : 0);
+    if (position >= PROGRESS_MIN || duration >= PROGRESS_MIN) {
+      recordWatched(progressEntryFor(channel, position, duration));
+    }
     forgetProgress(channel.url);
   });
 }
@@ -1105,6 +1212,9 @@ async function loadPlaylist(url, refresh = false) {
     applyFavoritesScope(url);
     // O mesmo vale para o progresso ("Continue Assistindo").
     applyProgressScope(url);
+    // E para o historico completo de titulos assistidos (base das
+    // recomendacoes).
+    applyWatchedScope(url);
     // E para o historico de canais vistos ("Visto Recentemente").
     applyRecentScope(url);
     // O servidor confirma quais ids podem aparecer nos historicos. Conteudo
@@ -1803,9 +1913,31 @@ let homeFaixas = {
 let homeFaixasGeracao = 0;
 
 /**
+ * Historico de titulos assistidos, do mais recente para o mais antigo.
+ *
+ * Junta o historico completo (que sobrevive ao fim do titulo) com o progresso
+ * atual: uma entrada de progresso antiga, gravada antes deste historico
+ * existir, tambem influencia as recomendacoes. O mesmo titulo nao entra duas
+ * vezes.
+ *
+ * @returns {Array} registros { id, name, type }
+ */
+function historicoAssistido() {
+  const lista = [...state.watched];
+  const vistos = new Set(lista.map((item) => chaveTitulo(item.name)));
+  for (const item of state.progress) {
+    const chave = chaveTitulo(item.name);
+    if (!chave || vistos.has(chave)) continue;
+    vistos.add(chave);
+    lista.push({ id: item.id, name: item.name, type: item.type });
+  }
+  return lista;
+}
+
+/**
  * Recomendados: o que combina com o que o usuario ja assistiu.
  *
- * O historico VOD (o progresso guardado no navegador) diz o que ele
+ * O historico completo (inclusive os titulos terminados) diz o que ele
  * assistiu; o servidor devolve a categoria de cada item. A faixa vem das
  * categorias do historico (das mais recentes para as mais antigas) e os
  * titulos ja assistidos ficam de fora.
@@ -1813,29 +1945,31 @@ let homeFaixasGeracao = 0;
  * @returns {Promise<Array>} os itens recomendados
  */
 async function itensRecomendados() {
-  const ids = state.progress.map((item) => item.id).filter(Boolean);
+  const historico = historicoAssistido();
+  const ids = [...new Set(historico.map((item) => String(item.id || '')).filter(Boolean))];
   if (!ids.length) return [];
   const resposta = await api.channelsByIds(ids).catch(() => null);
   if (!resposta) return [];
-  const idsSeguros = new Set((resposta.items || [])
-    .filter((item) => !item.adult)
-    .map((item) => String(item.id)));
+  const dadosPorId = new Map((resposta.items || []).map((item) => [String(item.id), item]));
   // O historico que influence as recomendacoes tambem passa pelo filtro
   // seguro: um titulo adulto nem aparece nem muda as categorias sugeridas.
-  const progressoSeguro = state.progress.filter((item) => idsSeguros.has(item.id));
-  const vistos = new Set(progressoSeguro.map((item) => (cleanVodTitle(item.name) || item.name).toLowerCase()));
+  const seguro = historico.filter((item) => {
+    const dados = dadosPorId.get(String(item.id));
+    return dados && !dados.adult;
+  });
+  // Ja' assistidos nao voltam: a chave ignora acento, pontuacao, ano e as
+  // tags de idioma/qualidade (a mesma comparacao do dedupe das faixas).
+  const vistos = new Set(seguro.map((item) => chaveTitulo(item.name)));
   // As categorias do historico, na ordem em que ele assistiu.
   const categorias = [];
   const vistas = new Set();
-  for (const item of resposta.items || []) {
-    if (item.type === 'live' || !item.group) continue;
-    // Conteudo adulto nunca entra na tela inicial (nem quando o PIN do
-    // controle dos pais ja' foi informado).
-    if (item.adult) continue;
-    const chave = `${item.type}|${item.group}`;
+  for (const item of seguro) {
+    const dados = dadosPorId.get(String(item.id));
+    if (!dados || dados.type === 'live' || !dados.group) continue;
+    const chave = `${dados.type}|${dados.group}`;
     if (vistas.has(chave)) continue;
     vistas.add(chave);
-    categorias.push({ type: item.type, group: item.group });
+    categorias.push({ type: dados.type, group: dados.group });
   }
   const itens = [];
   for (const categoria of categorias.slice(0, 4)) {
@@ -1850,8 +1984,8 @@ async function itensRecomendados() {
     for (const item of pagina.items || []) {
       if (itens.length >= HOME_FAIXA_ITENS) break;
       if (item.adult) continue;
-      const titulo = (cleanVodTitle(item.name) || item.name).toLowerCase();
-      if (vistos.has(titulo)) continue;
+      const titulo = chaveTitulo(item.name);
+      if (!titulo || vistos.has(titulo)) continue;
       vistos.add(titulo);
       itens.push(item);
     }
@@ -1903,28 +2037,24 @@ function dedupePorTitulo(itens) {
 }
 
 /**
- * Adicionados recentemente: o fim do catalogo, separado por tipo.
+ * Adicionados recentemente: o inicio do catalogo, separado por tipo.
  *
- * A playlist do provedor vem na ordem em que os titulos entraram: o ultimo
- * bloco e' o que foi adicionado por ultimo. O servidor pagina o catalogo,
- * entao a funcao pede a janela final de filmes e de series.
+ * A playlist do provedor vem na ordem em que os titulos entraram (do mais
+ * antigo para o mais recente). O servidor pagina o catalogo de Filmes/Series
+ * do mais recente para o mais antigo, entao a primeira pagina ja' e' a faixa
+ * de adicionados.
  *
  * @returns {Promise<{filmes: Array, series: Array}>} as duas faixas
  */
 async function itensAdicionados() {
   const tipos = ['movie', 'series'];
   const caudas = await Promise.all(tipos.map(async (type) => {
-    // O total exato vem do servidor (o filtro de conteudo adulto muda a
-    // contagem): uma pagina minima entrega o numero.
-    const primeira = await api.channels({ group: '__all__', type, offset: 0, limit: 1 }).catch(() => null);
-    if (!primeira || !primeira.total) return [];
-    const quantos = Math.min(20, primeira.total);
-    const inicio = Math.max(0, primeira.total - quantos);
-    const pagina = await api.channels({ group: '__all__', type, offset: inicio, limit: quantos }).catch(() => null);
+    // Uma pagina um pouco maior que a faixa: o dedupe de versoes
+    // (dublado/legendado, HD/4K) descarta alguns cartoes.
+    const pagina = await api.channels({ group: '__all__', type, offset: 0, limit: 24 }).catch(() => null);
     // O titulo adulto nunca entra na tela inicial, mesmo com o PIN ativo.
     const seguros = ((pagina && pagina.items) || []).filter((item) => !item.adult);
-    // A faixa mostra os mais recentes primeiro (o fim do catalogo).
-    return dedupePorTitulo(seguros.reverse()).slice(0, HOME_FAIXA_ITENS);
+    return dedupePorTitulo(seguros).slice(0, HOME_FAIXA_ITENS);
   }));
   return { filmes: caudas[0], series: caudas[1] };
 }
@@ -3295,6 +3425,28 @@ function apagarHistorico(kind) {
     state.historySafe.progress.clear();
     for (const item of state.progress) {
       if (idsSeguros.has(item.id)) state.historySafe.progress.add(item.id);
+    }
+    // O historico completo de assistidos (base das recomendacoes) tambem
+    // perde as entradas do tipo em todas as playlists.
+    const chavesAssistidos = [];
+    try {
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const chave = localStorage.key(i);
+        if (chave && chave.startsWith('iptv:watched:')) chavesAssistidos.push(chave);
+      }
+    } catch { /* storage bloqueado: so a memoria da aba e' limpa */ }
+    for (const chave of chavesAssistidos) {
+      const lista = readStored(chave, []);
+      if (!Array.isArray(lista)) continue;
+      const restante = lista.filter((item) => (item && item.type === 'series' ? 'series' : 'movie') !== kind);
+      if (restante.length) writeStored(chave, restante);
+      else removeStored(chave);
+    }
+    state.watched = state.watched.filter((item) => (item.type === 'series' ? 'series' : 'movie') !== kind);
+    homeFaixas.prontas = false;
+    if (els.home && !els.home.hidden) {
+      refrescarFaixasHome();
+      carregarFaixasHome().catch(() => {});
     }
   }
   refreshRecentCount();
