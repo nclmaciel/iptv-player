@@ -1119,14 +1119,14 @@ video {
 .now-meta:has(span:empty) { display: none; }
 
 /* A estrela de favorito fica "solta" no painel: sem fundo e sem contorno.
-   O hover devolve um veu violeta e o foco, o anel da paleta. */
+   O hover devolve um veu cinza claro e o foco, o anel da paleta. */
 #fav-toggle {
   background: transparent;
   border-color: transparent;
   /* Estrela redonda: o veu de hover acompanha o circulo do botao. */
   border-radius: 50%;
 }
-#fav-toggle:hover { background: var(--nox-glass-2); }
+#fav-toggle:hover { background: var(--nox-neutral-soft); }
 #fav-toggle:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -2023,7 +2023,7 @@ section.vod-detail [hidden] { display: none !important; }
   place-items: center;
 }
 
-.fav:hover { color: var(--warn); background: var(--nox-warn-soft); }
+.fav:hover { color: var(--warn); background: var(--nox-neutral-soft); }
 .fav.on { color: var(--warn); }
 
 .empty { padding: 18px 14px; color: var(--muted); text-align: center; }
