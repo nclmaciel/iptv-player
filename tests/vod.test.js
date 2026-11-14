@@ -25,6 +25,7 @@ import {
   seriesBaseName,
   episodeTitle,
   matchSeries,
+  chooseSeriesCover,
   normalizeMovie,
   normalizeSeries,
 } from '../lib/vod.js';
@@ -148,6 +149,22 @@ test('matchSeries casa por igualdade e por comeco de nome', () => {
   assert.equal(matchSeries('Que História é Essa, Porchat? ao Vivo S03E01', lista).series_id, 2);
   assert.equal(matchSeries('Nada a ver 99', lista), null);
   assert.equal(matchSeries('Nome S01E01', []), null);
+});
+
+test('chooseSeriesCover prefere o provedor e usa a playlist como reserva', () => {
+  const channel = { logo: 'https://playlist/capa.jpg' };
+  assert.deepEqual(
+    chooseSeriesCover(channel, { cover: 'https://provider/capa.jpg' }),
+    { url: 'https://provider/capa.jpg', fromProvider: true },
+  );
+  assert.deepEqual(
+    chooseSeriesCover(channel, null),
+    { url: 'https://playlist/capa.jpg', fromProvider: false },
+  );
+  assert.deepEqual(
+    chooseSeriesCover(channel, { cover: '' }),
+    { url: 'https://playlist/capa.jpg', fromProvider: false },
+  );
 });
 
 /* ---------------- normalizacao de payloads ---------------- */

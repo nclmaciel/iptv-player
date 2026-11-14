@@ -38,7 +38,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parseM3U, channelsOfGroup, indexPool, searchPage, seriesSearchPage, slicePool, CONTENT_TYPES } from './lib/playlist.js';
-import { streamCreds, playlistCreds, matchSeries, normalizeMovie, normalizeSeries, seriesBaseName } from './lib/vod.js';
+import { streamCreds, playlistCreds, matchSeries, normalizeMovie, normalizeSeries, seriesBaseName, chooseSeriesCover } from './lib/vod.js';
 import { CATEGORY_ACTIONS, normalizeCategoryList, matchCategory, organizeCategories } from './lib/categories.js';
 import { analyzeAdultContent } from './lib/adult.js';
 import { parseEpg, programmesFor, epgIdFor } from './lib/epg.js';
@@ -1293,6 +1293,10 @@ async function handleVodInfoApi(req, res, query) {
  * (campo `cover` da serie), resolvido aqui por categoria (a lista de series
  * fica em cache, entao muitos ids custam uma unica consulta).
  *
+ * Se o provedor nao conseguir identificar a serie ou nao trouxer uma capa,
+ * o logo original da playlist fica como reserva. A reserva nao e' cacheada:
+ * quando a API voltar a responder, a capa correta do provedor a substitui.
+ *
  * @param {string[]} ids ids dos episodios representantes
  * @returns {Promise<Record<string, string>>} id -> url da capa
  */
@@ -1306,6 +1310,16 @@ async function resolveSeriesCovers(ids) {
   }
   if (!pendentes.length) return covers;
 
+  // Usa o logo da playlist somente quando ainda nao existe uma capa melhor.
+  // A reserva nao e' cacheada: quando a API voltar a responder, a capa
+  // correta do provedor a substitui.
+  const usarCapaDaPlaylist = (id) => {
+    if (covers[id]) return;
+    const channel = currentPlaylist.byId.get(id);
+    const fallback = chooseSeriesCover(channel, null).url;
+    if (fallback) covers[id] = fallback;
+  };
+
   // Agrupa por (provedor + categoria): dentro de um grupo, o get_series e
   // buscado uma unica vez.
   const grupos = new Map();
@@ -1313,7 +1327,10 @@ async function resolveSeriesCovers(ids) {
     const channel = currentPlaylist.byId.get(id);
     if (!channel) continue;
     const creds = providerFor(channel);
-    if (!creds) continue;
+    if (!creds) {
+      usarCapaDaPlaylist(id);
+      continue;
+    }
     const chave = `${creds.base}|${creds.user}|${channel.group}`;
     if (!grupos.has(chave)) grupos.set(chave, { creds, canal: channel, ids: [] });
     grupos.get(chave).ids.push(id);
@@ -1325,20 +1342,27 @@ async function resolveSeriesCovers(ids) {
     try {
       const cats = await comTentativa(() => seriesCategories(grupo.creds));
       const cat = matchCategory(cats, grupo.canal.group, 70);
-      if (!cat) return;
+      if (!cat) {
+        for (const id of grupo.ids) usarCapaDaPlaylist(id);
+        return;
+      }
       const lista = await comTentativa(() => seriesOfCategory(grupo.creds, cat.id));
       for (const id of grupo.ids) {
         const channel = currentPlaylist.byId.get(id);
         const entry = channel ? matchSeries(channel.name, lista) : null;
-        if (!entry) continue;
-        const capa = String(entry.cover || entry.movie_image || '').trim();
-        if (!capa) continue;
-        covers[id] = capa;
-        vodCachePut(vodInfoCache, `capa:${id}`, capa, VOD_INFO_MAX);
+        const escolha = chooseSeriesCover(channel, entry);
+        if (!escolha.url) continue;
+        covers[id] = escolha.url;
+        // Somente a capa do provedor e' cacheada. A reserva da playlist pode
+        // ser trocada pela capa correta assim que a API responder de novo.
+        if (escolha.fromProvider) {
+          vodCachePut(vodInfoCache, `capa:${id}`, escolha.url, VOD_INFO_MAX);
+        }
       }
     } catch {
-      // Categoria indisponivel no provedor: os cartoes ficam com as iniciais
-      // em vez de travar a pagina.
+      // Categoria indisponivel no provedor: a capa original da playlist
+      // evita que o cartao fique sem imagem.
+      for (const id of grupo.ids) usarCapaDaPlaylist(id);
     }
   }), 4);
   return covers;

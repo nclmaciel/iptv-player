@@ -4831,6 +4831,23 @@ function buildVodCard(channel, aoClicar = null) {
 }
 
 /**
+ * O cartao esta visivel agora?
+ *
+ * Uma capa adicionada depois do desenho pode ficar presa no lazy-load do
+ * Chromium mesmo dentro da area visivel. As capas ja visiveis sao carregadas
+ * de imediato; as que estao fora da tela continuam sob demanda.
+ *
+ * @param {HTMLElement} card cartao da capa
+ * @returns {boolean} true quando o cartao esta visivel
+ */
+function capaEstaVisivel(card) {
+  const rect = card.getBoundingClientRect();
+  const largura = window.innerWidth || document.documentElement.clientWidth;
+  const altura = window.innerHeight || document.documentElement.clientHeight;
+  return rect.right > 0 && rect.bottom > 0 && rect.left < largura && rect.top < altura;
+}
+
+/**
  * Troca as capas das series pelos cartoes corretos do provedor.
  *
  * O tvg-logo da playlist repete o mesmo cartaz em series diferentes (o
@@ -4864,7 +4881,7 @@ async function applySeriesCovers(carteoes) {
       if (!poster) continue;
       const capa = covers[card.dataset.id];
       if (!capa) {
-        // O provedor confirmou que esta serie nao tem capa. Se ja existe uma
+        // Nem a API nem a playlist trouxeram uma capa. Se ja existe uma
         // imagem (por exemplo, vinda do progresso), ela continua valendo.
         if (!poster.querySelector('img')) marcarCapaAusente(poster);
         continue;
@@ -4875,7 +4892,7 @@ async function applySeriesCovers(carteoes) {
         // por cima delas.
         img = document.createElement('img');
         img.alt = '';
-        img.loading = 'lazy';
+        img.loading = capaEstaVisivel(card) ? 'eager' : 'lazy';
         img.decoding = 'async';
         img.referrerPolicy = 'no-referrer';
         observarCapaVod(img, poster);

@@ -161,7 +161,9 @@ playlist** → cole a URL nova → **Usar**.
      playlist entrega ~282 mil episódios de ~9.945 séries (com o mesmo show repetido
      em várias categorias), o que enchia a grade de cópias. As capas vêm da API do
      provedor (`get_series`), porque o logo da M3U repete o mesmo cartaz em séries
-     diferentes. **As iniciais do título ficam atrás da capa** (como placeholder):
+     diferentes. Se a API não localizar a série ou não trouxer uma capa, o logo
+     original da M3U é usado como reserva para não deixar o cartão vazio.
+     **As iniciais do título ficam atrás da capa** (como placeholder):
      enquanto o cartaz não chega, o cartão mostra o título em vez de um retângulo
      vazio — e a capa **não é descartada** se demorar (o app não desiste mais dela
      depois de 5 s, o que matava as imagens que ainda estavam na fila do
