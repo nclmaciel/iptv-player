@@ -47,7 +47,9 @@ function allowedOrigins(env) {
 function corsOrigin(request, env) {
   const origin = request.headers.get('Origin') || '';
   const allowed = allowedOrigins(env);
-  if (allowed.includes('*')) return '*';
+  // Sem `ALLOWED_ORIGINS`, a API publica libera qualquer origem. A lista
+  // serve para restringir a publicacao a URL da Vercel.
+  if (!allowed.length || allowed.includes('*')) return '*';
   if (!origin) return null;
   return allowed.includes(origin) ? origin : null;
 }
@@ -55,14 +57,17 @@ function corsOrigin(request, env) {
 function corsHeaders(request, env) {
   const origin = corsOrigin(request, env);
   if (!origin) return {};
-  return {
+  const headers = {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': CORS_METHODS,
     'Access-Control-Allow-Headers': CORS_HEADERS,
     'Access-Control-Expose-Headers': CORS_EXPOSE,
     'Access-Control-Max-Age': '86400',
-    Vary: 'Origin',
   };
+  // `Vary: Origin` so faz sentido quando a resposta ecoa a origem; com `*`
+  // o cache pode compartilhar a mesma resposta entre origens.
+  if (origin !== '*') headers.Vary = 'Origin';
+  return headers;
 }
 
 function withCors(response, request, env) {

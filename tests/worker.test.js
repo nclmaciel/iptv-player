@@ -149,3 +149,27 @@ test('CORS bloqueia origem nao autorizada e responde ao preflight', async () => 
   assert.equal(preflight.status, 204);
   assert.equal(preflight.headers.get('access-control-allow-origin'), 'https://nox-player.vercel.app');
 });
+
+test('CORS libera todas as origens quando ALLOWED_ORIGINS esta vazio', async () => {
+  mockFetch(async () => new Response('ok'));
+
+  const response = await worker.fetch(
+    new Request('https://worker.example/health', {
+      headers: { Origin: 'https://qualquer.example' },
+    }),
+    {},
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('access-control-allow-origin'), '*');
+  assert.equal(response.headers.get('vary'), null);
+
+  const preflight = await worker.fetch(
+    new Request('https://worker.example/proxy?url=https%3A%2F%2Forigin.example%2Ffile', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://qualquer.example' },
+    }),
+    {},
+  );
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), '*');
+});

@@ -5170,7 +5170,7 @@ async function kindDoCanal(channel) {
  */
 async function probePeloProxy(url) {
   try {
-    const res = await fetch(`/api/proxy?url=${encodeURIComponent(url)}`, {
+    const res = await fetch(api.proxyUrl(url), {
       headers: { Range: 'bytes=0-1' },
     });
     const tipo = (res.headers.get('content-type') || '').toLowerCase();

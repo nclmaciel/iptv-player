@@ -6,8 +6,11 @@
  *                reproduz video/mp2t nativamente)
  *  - direct   -> <video> puro (MP4/WebM), com Range repassado pelo proxy
  *
- * Tudo passa por /api/proxy, que resolve CORS, redirects com token e Range.
+ * Tudo passa pelo proxy (`/api/proxy` no Node, `/proxy` no Cloudflare
+ * Worker), que resolve CORS, redirects com token e Range.
  */
+
+import { api } from './api.js';
 
 /** Mensagens legiveis para os erros do mpegts.js (que vem em codigo interno). */
 const MPEGTS_ERRORS = {
@@ -94,8 +97,7 @@ export class StreamPlayer {
     // com o tipo "desconhecido" — e sem o `live=1` a rajada do provedor
     // acabaria com o playback.
     const mpegts = this.kind === 'mpegts' || this.currentChannel.kind === 'mpegts';
-    const live = mpegts ? '&live=1' : '';
-    return `/api/proxy?url=${encodeURIComponent(this.currentChannel.url)}${live}`;
+    return api.proxyUrl(this.currentChannel.url, mpegts);
   }
 
   stop() {
