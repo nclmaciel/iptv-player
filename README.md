@@ -1180,7 +1180,7 @@ O site publicado não tem servidor de aplicação: a Vercel serve apenas a pasta
 `public/` (HTML, CSS, JS e `public/lib/*`) e o único backend é um Cloudflare
 Worker, que faz proxy de M3U, EPG, JSON Xtream, capas e streams.
 
-- Site: <https://iptv-player-flame.vercel.app>
+- Site: <https://noxplayer-web.vercel.app>
 - Worker: <https://nox-player-proxy.nox-player-worker.workers.dev>
 
 Como as peças se encaixam:
