@@ -1173,4 +1173,42 @@ série.
 - Somente local por design: bind em `127.0.0.1:4300`. Para rede interna, mexa em
   `HOST`/`PORT` no topo do `server.js` (aí o proxy passa a ser acessível por
   quem estiver na rede — avalie as implicações de credenciais).
-undefined # Nox Player (web, local)
+
+## Publicação gratuita (Vercel + Cloudflare)
+
+O site publicado não tem servidor de aplicação: a Vercel serve apenas a pasta
+`public/` (HTML, CSS, JS e `public/lib/*`) e o único backend é um Cloudflare
+Worker, que faz proxy de M3U, EPG, JSON Xtream, capas e streams.
+
+- Site: <https://iptv-player-flame.vercel.app>
+- Worker: <https://nox-player-proxy.nox-player-worker.workers.dev>
+
+Como as peças se encaixam:
+
+- `public/index.html` define `window.NOX_CONFIG.workerBaseUrl`; é essa URL que o
+  player usa em `/raw` (playlist, EPG, Xtream e imagens) e `/proxy` (streams,
+  com Range, reescrita de HLS e reconexão MPEG-TS).
+- Em qualquer host que não seja `localhost`/`127.0.0.1`, o `api.js` usa o
+  **catálogo local** (`public/js/local-api.js`): cada navegador baixa, indexa e
+  pesquisa a playlist que o usuário informou, guarda o índice no IndexedDB e
+  nada é enviado a um servidor. O `server.js` continua existindo só para
+  desenvolvimento e testes.
+- O Worker não interpreta nem armazena playlist. O secret `ALLOWED_ORIGINS`
+  restringe o CORS à URL da Vercel; sem ele, o Worker libera qualquer origem
+  (API pública). Cada redirect é revalidado contra destinos privados (SSRF).
+- O cache da playlist fica no navegador. O deploy envia só os arquivos de
+  `public/` — o `.vercelignore` deixa `worker/`, `tests/`, `node_modules/` e o
+  cache local de fora.
+
+### Republicar
+
+```bash
+cd worker
+npx wrangler deploy        # publica o Worker e imprime a URL
+cd ..
+npx vercel deploy --prod   # publica o site
+```
+
+Ao trocar a URL do Worker (outra conta ou subdomínio), atualize
+`window.NOX_CONFIG.workerBaseUrl` em `public/index.html` e o secret
+`npx wrangler secret put ALLOWED_ORIGINS` com a origem do site.
