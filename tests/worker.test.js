@@ -150,6 +150,47 @@ test('CORS bloqueia origem nao autorizada e responde ao preflight', async () => 
   assert.equal(preflight.headers.get('access-control-allow-origin'), 'https://nox-player.vercel.app');
 });
 
+test('/proxy segue redirect publico e valida cada salto', async () => {
+  const calls = mockFetch((url) => {
+    if (url === 'https://origin.example/live/index.m3u8') {
+      return new Response(null, {
+        status: 302,
+        headers: { Location: 'https://cdn.example/live/index.m3u8' },
+      });
+    }
+    return new Response('#EXTM3U\nsegment-1.ts', {
+      headers: { 'Content-Type': 'application/vnd.apple.mpegurl' },
+    });
+  });
+
+  const response = await worker.fetch(
+    new Request('https://worker.example/proxy?url=https%3A%2F%2Forigin.example%2Flive%2Findex.m3u8'),
+    {},
+  );
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].input, 'https://cdn.example/live/index.m3u8');
+  // O manifesto do destino final e' reescrito para o proprio Worker.
+  const body = await response.text();
+  assert.match(body, /worker\.example\/proxy\?url=https%3A%2F%2Fcdn\.example%2Flive%2Fsegment-1\.ts/);
+});
+
+test('/proxy bloqueia redirect para a rede interna (SSRF)', async () => {
+  const calls = mockFetch(() => new Response(null, {
+    status: 302,
+    headers: { Location: 'http://169.254.169.254/latest/meta-data' },
+  }));
+
+  const response = await worker.fetch(
+    new Request('https://worker.example/proxy?url=https%3A%2F%2Forigin.example%2Flive%2Findex.m3u8'),
+    {},
+  );
+  assert.equal(response.status, 502);
+  assert.equal(calls.length, 1);
+  const data = await response.json();
+  assert.match(data.error, /privado/);
+});
+
 test('CORS libera todas as origens quando ALLOWED_ORIGINS esta vazio', async () => {
   mockFetch(async () => new Response('ok'));
 

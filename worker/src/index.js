@@ -166,20 +166,54 @@ function upstreamHeaders(request, env) {
   return headers;
 }
 
+const MAX_REDIRECTS = 5;
+
+function isRedirect(status) {
+  return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
+}
+
 /**
  * Busca o upstream. Nao usa timeout global: o corpo de uma playlist pode
  * levar minutos; o timeout abaixo cobre somente a espera pelos cabecalhos.
+ *
+ * Os redirects sao seguidos manualmente para que cada destino passe pela
+ * validacao de `validateTarget`: com `redirect: 'follow'` um host publico
+ * poderia levar o Worker a uma rede interna (SSRF por redirect).
  */
-async function fetchUpstream(target, request, env, timeoutMs = 30_000) {
+export async function fetchUpstream(target, request, env, timeoutMs = 30_000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(target.toString(), {
-      method: request.method === 'HEAD' ? 'HEAD' : 'GET',
-      headers: upstreamHeaders(request, env),
-      redirect: 'follow',
-      signal: controller.signal,
-    });
+    let current = target;
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+      const response = await fetch(current.toString(), {
+        method: request.method === 'HEAD' ? 'HEAD' : 'GET',
+        headers: upstreamHeaders(request, env),
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+      const location = response.headers.get('location');
+      // A URL final acompanha a resposta: o runtime do Worker nao garante
+      // `response.url` quando o redirect e' seguido aqui.
+      if (!isRedirect(response.status) || !location) {
+        return { response, url: current.toString() };
+      }
+
+      // O corpo de um redirect nao interessa; libera a conexao antes do
+      // proximo salto.
+      try {
+        await response.body?.cancel();
+      } catch { /* corpo ja encerrado */ }
+
+      let next;
+      try {
+        next = new URL(location, current);
+      } catch {
+        throw new Error('Redirect com destino invalido.');
+      }
+      current = validateTarget(next.toString());
+    }
+    throw new Error('Redirects demais.');
   } finally {
     clearTimeout(timer);
   }
@@ -350,7 +384,7 @@ function reconnectingStream(target, request, env, firstResponse) {
         await sleep(delay);
 
         try {
-          response = await fetchUpstream(target, request, env, 30_000);
+          ({ response } = await fetchUpstream(target, request, env, 30_000));
         } catch (error) {
           if (failures >= 5) {
             controller.error(error);
@@ -391,7 +425,7 @@ function json(data, status = 200, extra = {}) {
 }
 
 async function handleRaw(request, target, env) {
-  const upstream = await fetchUpstream(target, request, env, 60_000);
+  const { response: upstream } = await fetchUpstream(target, request, env, 60_000);
   const headers = responseHeaders(upstream);
   return new Response(request.method === 'HEAD' ? null : upstream.body, {
     status: upstream.status,
@@ -401,10 +435,10 @@ async function handleRaw(request, target, env) {
 }
 
 async function handleProxy(request, target, env, requestUrl) {
-  const upstream = await fetchUpstream(target, request, env, 60_000);
+  const { response: upstream, url: finalUrl } = await fetchUpstream(target, request, env, 60_000);
   const headers = responseHeaders(upstream);
 
-  if (isHlsManifest(upstream, target)) {
+  if (isHlsManifest(upstream, new URL(finalUrl))) {
     let text;
     try {
       text = await upstream.text();
@@ -414,7 +448,7 @@ async function handleProxy(request, target, env, requestUrl) {
     headers.set('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
     headers.delete('Content-Length');
     headers.delete('Content-Encoding');
-    const rewritten = rewriteM3U8(text, upstream.url || target.toString(), requestUrl);
+    const rewritten = rewriteM3U8(text, finalUrl, requestUrl);
     return new Response(request.method === 'HEAD' ? null : rewritten, {
       status: upstream.status,
       statusText: upstream.statusText,
