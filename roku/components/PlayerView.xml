@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="PlayerView" extends="Group">
+  <interface>
+    <field id="candidates" type="array" onChange="onCandidates" />
+    <field id="title" type="string" onChange="onTitle" />
+    <field id="closed" type="boolean" value="false" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/util.brs" />
+  <script type="text/brightscript" uri="PlayerView.brs" />
+  <children>
+    <Rectangle id="bg" width="1280" height="720" color="#000000" />
+    <Video id="video" width="1280" height="720" />
+    <Rectangle id="bar" translation="[0, 630]" width="1280" height="90" color="#14121E" />
+    <Label id="caption" translation="[48, 656]" width="800" height="40" color="#FFFFFF" />
+    <Label id="hint" translation="[960, 656]" width="280" height="40" horizAlign="right" color="#9D7BFF" text="Back: sair" />
+    <Label id="status" translation="[180, 310]" width="920" height="90" horizAlign="center" color="#FFFFFF" text="Carregando..." />
+  </children>
+</component>

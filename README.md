@@ -1212,3 +1212,16 @@ npx vercel deploy --prod   # publica o site
 Ao trocar a URL do Worker (outra conta ou subdomínio), atualize
 `window.NOX_CONFIG.workerBaseUrl` em `public/index.html` e o secret
 `npx wrangler secret put ALLOWED_ORIGINS` com a origem do site.
+
+## Versão para Roku TV (`roku/`)
+
+Canal nativo (SceneGraph + BrightScript) para instalar na TV por sideload.
+Também **sem playlist padrão**: na primeira abertura o canal pede a URL da
+playlist do usuário e a guarda somente no registro da TV.
+
+```powershell
+nox-player-roku.zip   # pacote pronto: http://<ip-da-tv>/ > Upload
+```
+
+Instruções completas (ativar o modo desenvolvedor, instalar, usar e recriar
+o pacote) em [`roku/README.md`](roku/README.md).
