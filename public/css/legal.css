@@ -1,0 +1,167 @@
+/* Páginas legais: privacidade, termos e saiba mais.
+   Layout próprio, sem depender do CSS do player. */
+
+:root {
+  --legal-bg: #0a0a12;
+  --legal-card: #15131f;
+  --legal-borda: #241f38;
+  --legal-texto: #e8e5f2;
+  --legal-suave: #a8a2c0;
+  --legal-violeta: #8c6cff;
+  --legal-largura: 780px;
+}
+
+* { box-sizing: border-box; }
+
+html { background: var(--legal-bg); }
+
+body.pagina-legal {
+  margin: 0 auto;
+  max-width: var(--legal-largura);
+  padding: 0 20px 64px;
+  background: transparent;
+  color: var(--legal-texto);
+  font: 16px/1.75 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- barra do topo ---------- */
+.legal-topo {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -20px 36px;
+  padding: 14px 20px;
+  background: rgba(10, 10, 18, 0.92);
+  border-bottom: 1px solid var(--legal-borda);
+  backdrop-filter: blur(8px);
+}
+
+.legal-marca {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--legal-texto);
+  text-decoration: none;
+}
+
+.legal-marca span { color: var(--legal-violeta); }
+
+.legal-nav { display: flex; gap: 18px; font-size: 14px; }
+
+.legal-nav a {
+  color: var(--legal-suave);
+  text-decoration: none;
+  padding-bottom: 2px;
+  border-bottom: 1px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.legal-nav a:hover,
+.legal-nav a:focus-visible { color: var(--legal-texto); border-color: var(--legal-violeta); }
+
+/* ---------- texto ---------- */
+.legal-corpo h1 {
+  margin: 0 0 6px;
+  font-size: 32px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.legal-corpo h2 {
+  margin: 40px 0 12px;
+  font-size: 19px;
+  letter-spacing: -0.01em;
+  padding-top: 14px;
+  border-top: 1px solid var(--legal-borda);
+}
+
+.legal-corpo h3 { margin: 22px 0 6px; font-size: 16px; color: #fff; }
+
+.legal-corpo p { margin: 0 0 16px; color: var(--legal-texto); }
+
+.legal-corpo a { color: var(--legal-violeta); text-decoration: underline; text-underline-offset: 2px; }
+
+.legal-corpo a:hover { color: #b19cff; }
+
+.legal-corpo ul,
+.legal-corpo ol { margin: 0 0 18px; padding-left: 22px; }
+
+.legal-corpo li { margin: 0 0 8px; }
+
+.legal-corpo code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(140, 108, 255, 0.12);
+  border: 1px solid var(--legal-borda);
+  color: #cfc4ff;
+  word-break: break-all;
+}
+
+.legal-atualizado { margin: 0 0 28px; color: var(--legal-suave); font-size: 14px; }
+
+.legal-corpo strong { color: #fff; }
+
+/* ---------- tabela de dados ---------- */
+.legal-tabela {
+  width: 100%;
+  margin: 0 0 22px;
+  border-collapse: collapse;
+  font-size: 14px;
+  display: block;
+  overflow-x: auto;
+  border: 1px solid var(--legal-borda);
+  border-radius: 10px;
+}
+
+.legal-tabela th,
+.legal-tabela td {
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--legal-borda);
+}
+
+.legal-tabela thead th {
+  background: var(--legal-card);
+  color: var(--legal-suave);
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+.legal-tabela tbody tr:last-child td { border-bottom: 0; }
+
+/* ---------- passos e rodapé ---------- */
+.legal-passos li { margin-bottom: 12px; }
+.legal-passos li strong { color: var(--legal-violeta); }
+
+.legal-links-rodape {
+  margin-top: 36px;
+  padding-top: 18px;
+  border-top: 1px solid var(--legal-borda);
+  font-size: 14px;
+}
+
+.legal-rodape {
+  margin-top: 48px;
+  padding-top: 20px;
+  border-top: 1px solid var(--legal-borda);
+  color: var(--legal-suave);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* telas estreitas: nada de colunas apertadas */
+@media (max-width: 560px) {
+  .legal-corpo h1 { font-size: 26px; }
+  .legal-topo { justify-content: center; }
+  .legal-nav { gap: 14px; }
+}
