@@ -19,8 +19,10 @@ sub runTask()
   transfer = CreateObject("roUrlTransfer")
   transfer.SetUrl(url)
   transfer.SetMessagePort(port)
+  ' InitClientCertificates() está depreciado na RSG 1.3 — o certificado do
+  ' CA (ca-bundle.crt) já é carregado pelo SetCertificatesFile; não há mais
+  ' necessidade de inicializar certificados de cliente.
   transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
-  transfer.InitClientCertificates()
   transfer.EnableEncodings(true)
   transfer.RetainBodyOnError(true)
   transfer.SetTimeout(45)

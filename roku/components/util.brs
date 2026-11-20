@@ -400,4 +400,45 @@ sub sortEpisodes(eps as Object)
       end if
     end for
   end for
+' ------------------------------------------------------------------
+' Playlist de demonstração publicada pelo projeto (conteúdo livre).
+' Usada pelo deep linking numa instalação sem playlist propria, porque
+' o testador da Roku precisa conseguir abrir um item de conteúdo.
+
+function demoPlaylistUrl() as String
+  return "https://noxplayer-web.vercel.app/get.php?username=demo&password=demo&type=m3u_plus"
+end function
+
+' ------------------------------------------------------------------
+' Deep linking (roku://...): parâmetros e busca por id
+' ------------------------------------------------------------------
+
+function isUrl(text as String) as Boolean
+  t = LCase(text.Trim())
+  if Instr(1, t, "http://") = 1 then return true
+  if Instr(1, t, "https://") = 1 then return true
+  return false
+end function
+
+' Valor de um parâmetro do deep link, procurando contentId/mediatype
+' em qualquer capitalização (o Roku costuma mandar "contentid" minúsculo).
+function dlValue(args as Dynamic, key as String) as String
+  if args = invalid or type(args) <> "roAssociativeArray" then return ""
+  low = LCase(key)
+  if args.DoesExist(key) then return toStr(args[key]).Trim()
+  for each k in args.Keys()
+    if LCase(k) = low then return toStr(args[k]).Trim()
+  end for
+  return ""
+end function
+
+function findById(list as Object, id as String) as Dynamic
+  if id = "" then return invalid
+  for each item in safeArray(list)
+    if type(item) = "roAssociativeArray"
+      if toStr(item.id) = id then return item
+    end if
+  end for
+  return invalid
+end function
 end sub

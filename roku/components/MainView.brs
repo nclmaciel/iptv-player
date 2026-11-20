@@ -31,12 +31,94 @@ sub init()
   m.list = invalid
   m.player = invalid
 
+  m.deepLink = invalid
+  m.deepLinkAuto = false
+  m.deepLinkSeries = ""
+
   showSetup()
 
   if m.savedUrl <> ""
     if m.statusText <> invalid then m.statusText.text = "Conectando..."
     connect(m.savedUrl)
   end if
+end sub
+
+' ------------------------------------------------------------------
+' Deep linking (roku://...): abre o conteudo direto, sem tela inicial
+' ------------------------------------------------------------------
+
+' Recebido da Scene (parâmetros da abertura ou roInputEvent).
+sub onDeepLink()
+  args = m.top.deepLink
+  if args = invalid then return
+  m.deepLink = args
+  resolveDeepLink()
+end sub
+
+' Chamado quando o catálogo termina de carregar (ver em finishLoading).
+sub resolveDeepLink()
+  args = m.deepLink
+  if args = invalid then return
+
+  contentId = dlValue(args, "contentId")
+  if contentId = ""
+    m.deepLink = invalid
+    return
+  end if
+
+  ' URL direta: toca sem depender de playlist
+  if isUrl(contentId)
+    m.deepLink = invalid
+    openPlayer([contentId], "Reproducao rapida")
+    return
+  end if
+
+  ' Sem playlist carregada: entra na demonstração para poder tocar o item.
+  ' Necessário porque o testador da Roku abre o app numa TV sem playlist.
+  if m.creds = invalid
+    if m.deepLinkAuto
+      m.deepLink = invalid
+      return
+    end if
+    m.deepLinkAuto = true
+    showLoading("Abrindo playlist de demonstracao...")
+    connect(demoPlaylistUrl())
+    return
+  end if
+
+  item = findById(m.movies, contentId)
+  if item <> invalid
+    m.deepLink = invalid
+    openPlayer(movieCandidates(m.creds, item.id, item.ext, item.direct), item.title)
+    return
+  end if
+
+  channel = findById(m.live, contentId)
+  if channel <> invalid
+    m.deepLink = invalid
+    openPlayer(liveCandidates(m.creds, channel.id, channel.direct), channel.title)
+    return
+  end if
+
+  series = findById(m.series, contentId)
+  if series <> invalid
+    if m.episodeToPlay <> "" then m.episodeToPlay = ""
+    m.deepLinkSeries = contentId
+    showDetail(series)
+    ' onSeriesInfo pega o deep link e toca o episódio pedido (ou o primeiro)
+    return
+  end if
+
+  ' Não achou: se o catálogo ainda está carregando, espera terminar e
+  ' tenta de novo; se já carregou, segue a regra da Roku (tela inicial).
+  if m.mode <> "loading" then m.deepLink = invalid
+end sub
+
+' Chamado no fim da abertura, quando o catálogo já está disponível.
+sub finishDeepLink()
+  if m.deepLink = invalid then return
+  resolveDeepLink()
+  if m.deepLink <> invalid then showHome()
 end sub
 
 ' ------------------------------------------------------------------
@@ -348,6 +430,8 @@ sub onAuth(res as Object)
 end sub
 
 sub finishLoading()
+  if m.deepLink <> invalid then finishDeepLink()
+  if m.mode = "player" then return
   if m.live.Count() > 0 or m.movies.Count() > 0 or m.series.Count() > 0
     showHome()
     return
@@ -516,7 +600,9 @@ sub runSearch(term as String)
 end sub
 
 sub onOpenSearch()
-  dialog = CreateObject("roSGNode", "KeyboardDialog")
+  ' StandardKeyboardDialog: o Voice Keyboard da Roku exige este nó para
+  ' entrada de texto (o KeyboardDialog comum não é válido para PIN/email).
+  dialog = CreateObject("roSGNode", "StandardKeyboardDialog")
   dialog.title = "Buscar filmes, series e canais"
   dialog.text = ""
   dialog.buttons = ["Buscar", "Cancelar"]
@@ -685,6 +771,21 @@ sub onSeriesInfo(res as Object)
   if m.episodeHint <> invalid
     m.ui.removeChild(m.episodeHint)
     m.episodeHint = invalid
+  end if
+
+  ' Deep link de série/episodio: toca direto o item pedido (ou o primeiro)
+  if m.deepLink <> invalid and m.creds <> invalid
+    ep = invalid
+    want = dlValue(m.deepLink, "contentId")
+    ep = findById(eps, want)
+    if ep = invalid and m.deepLinkSeries <> "" then ep = eps[0]
+    if ep = invalid then ep = eps[0]
+    if ep <> invalid
+      m.deepLink = invalid
+      m.deepLinkSeries = ""
+      openPlayer(seriesCandidates(m.creds, toStr(ep.id), firstOf(ep.ext, "mp4")), item.title)
+      return
+    end if
   end if
 
   if eps.Count() = 0
