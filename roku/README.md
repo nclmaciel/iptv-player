@@ -16,8 +16,8 @@ na TV (registro do aparelho, nunca em servidor).
    aparece na tela e defina uma senha de desenvolvedor (ex.: `rokudev`).
 2. **Instalar**: abra no navegador do PC
    `http://<IP-DA-TV>:80` e em *Upload* selecione o arquivo
-   `nox-player-roku.zip`. Aguarde terminar (poucos segundos).
-   Alternativa: `zipinfo -1 nox-player-roku.zip` confirma o conteúdo;
+   `roku/nox-player-roku.zip`. Aguarde terminar (poucos segundos).
+   Alternativa: `zipinfo -1 roku/nox-player-roku.zip` confirma o conteúdo;
    `http://<IP-DA-TV>/plugin_install` também instala por formulário.
 3. **Abrir**: o canal aparece na tela inicial como **Nox Player**.
 
@@ -89,7 +89,7 @@ roku/components/util.brs      # funções compartilhadas
 ## Gerar o pacote de novo
 
 O canal é 100% texto: não há build. Para recriar
-`nox-player-roku.zip` na raiz do repositório:
+`roku/nox-player-roku.zip`, a partir da raiz do repositório:
 
 ```powershell
 # PowerShell (mantém as barras "/" exigidas pelo sideload)
@@ -99,13 +99,13 @@ robocopy roku $stage /E /XD .* | Out-Null
 # README não entra no pacote do canal
 Remove-Item "$stage\README.md" -Force -ErrorAction SilentlyContinue
 
-Remove-Item "nox-player-roku.zip" -Force -ErrorAction SilentlyContinue
+Remove-Item "roku/nox-player-roku.zip" -Force -ErrorAction SilentlyContinue
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory($stage, "$PWD\nox-player-roku.zip")
+[System.IO.Compression.ZipFile]::CreateFromDirectory($stage, "$PWD\roku/nox-player-roku.zip")
 ```
 
-`zipinfo -1 nox-player-roku.zip` deve listar `manifest` na primeira linha,
+`zipinfo -1 roku/nox-player-roku.zip` deve listar `manifest` na primeira linha,
 depois `source/main.brs` e `components/*.xml` — com barras normais. Se as
 entradas aparecerem com `\`, o instalador da TV não encontra os arquivos:
-nesse caso gere o zip como acima (ou por `tar -a -cf nox-player-roku.zip
+nesse caso gere o zip como acima (ou por `tar -a -cf roku/nox-player-roku.zip
 -C roku .` no Windows 11).
