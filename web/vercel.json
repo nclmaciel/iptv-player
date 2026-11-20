@@ -5,6 +5,14 @@
   "outputDirectory": "public",
   "cleanUrls": true,
   "trailingSlash": false,
+  "functions": {
+    "api/proxy.js": {
+      "maxDuration": 60
+    },
+    "api/raw.js": {
+      "maxDuration": 60
+    }
+  },
   "rewrites": [
     {
       "source": "/player_api.php",

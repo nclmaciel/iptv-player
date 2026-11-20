@@ -41,7 +41,7 @@ import {
   readCachedFile,
   writeCachedFile,
 } from './browser-cache.js';
-import { workerEndpoint } from './runtime-config.js';
+import { proxyBases, rotateProxyBase, workerEndpoint } from './runtime-config.js';
 
 const DEFAULT_LIMIT = 200;
 const MAX_LIMIT = 500;
@@ -158,22 +158,48 @@ export function createLocalApi(options = {}) {
   }
 
   async function rawResponse(target, init = {}) {
-    let endpoint;
-    try {
-      endpoint = endpoints.raw(String(target));
-    } catch (error) {
-      throw makeError(error.message, 503);
-    }
-    const response = await fetchImpl(endpoint, init);
-    if (!response.ok) {
+    // Com os endpoints padrao a base do proxy pode girar: um provedor que
+    // recusa a saida do Cloudflare (403/404/429) passa a ser buscado pela
+    // Serverless Function da Vercel, que sai por outra rede.
+    const maxAttempts = options.endpoints ? 1 : Math.max(1, proxyBases.length);
+    let lastError = null;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      let endpoint;
+      try {
+        endpoint = endpoints.raw(String(target));
+      } catch (error) {
+        throw makeError(error.message, 503);
+      }
+
+      let response;
+      try {
+        response = await fetchImpl(endpoint, init);
+      } catch (error) {
+        lastError = makeError(`Falha de rede ao buscar o recurso: ${error.message}`, 502);
+        if (attempt + 1 < maxAttempts) {
+          rotateProxyBase();
+          continue;
+        }
+        throw lastError;
+      }
+
+      if (response.ok) return response;
+
       let detail = '';
       try {
         const body = await response.json();
         detail = body?.error || '';
       } catch { /* resposta sem JSON */ }
+
+      if (attempt + 1 < maxAttempts) {
+        rotateProxyBase();
+        continue;
+      }
       throw makeError(detail || `O provedor respondeu HTTP ${response.status}.`, response.status);
     }
-    return response;
+
+    throw lastError || makeError('Falha ao buscar o recurso.', 502);
   }
 
   async function rawText(target, init) {

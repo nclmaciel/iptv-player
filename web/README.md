@@ -1174,6 +1174,58 @@ série.
   `HOST`/`PORT` no topo do `server.js` (aí o proxy passa a ser acessível por
   quem estiver na rede — avalie as implicações de credenciais).
 
+## Provedores que bloqueiam IP de datacenter (Cloudflare/Vercel)
+
+Alguns painéis de IPTV **recusam requisições vindas de datacenter** (Cloudflare
+Workers, Vercel Functions): respondem `403`, `404` ou `429` em vez do conteúdo.
+Não é bug do player — é o provedor recusando a rede de saída.
+
+Como o navegador não consegue baixar a playlist sozinho (o provedor não manda
+CORS), o player sempre depende de um proxy. O site publicado tem **dois**:
+
+| Ordem | Proxy | Saída |
+|---|---|---|
+| 1ª | Cloudflare Worker (`workerBaseUrl`) | IP do Cloudflare |
+| 2ª | Serverless Function da Vercel (`/api/raw`, `/api/proxy`) | IP da Vercel |
+
+Quando a primeira base falha, `public/js/runtime-config.js` gira para a segunda
+e o site continua. Ainda assim, um provedor que bloqueia **todas** as redes de
+datacenter não funciona pelo site publicado.
+
+### Solução gratuita: rodar o servidor na sua casa
+
+O repositório já tem o servidor Node (`server.js`), que faz o proxy a partir do
+**seu IP residencial** — o provedor responde normalmente:
+
+```bash
+cd web
+npm start          # http://127.0.0.1:4300
+```
+
+Para usar de outro aparelho da rede (celular, TV), suba escutando em todas as
+interfaces:
+
+```bash
+cd web
+HOST=0.0.0.0 npm start
+# http://192.168.x.x:4300
+```
+
+### Solução gratuita: URL pública com Cloudflare Tunnel
+
+Para acessar de qualquer lugar (e manter o proxy na sua rede):
+
+```bash
+# instala o cloudflared (winget install --id Cloudflare.cloudflared)
+cd web
+npm start
+cloudflared tunnel --url http://127.0.0.1:4300
+```
+
+O comando imprime uma URL `https://algo.trycloudflare.com` que serve o player
+inteiro (site + proxy). Requisitos: o PC precisa estar ligado e o túnel é
+temporário (a URL muda a cada reinício).
+
 ## Publicação gratuita (Vercel + Cloudflare)
 
 O site publicado não tem servidor de aplicação: a Vercel serve apenas a pasta
