@@ -2,15 +2,12 @@
 ' O usuário informa a URL da playlist do provedor dele; nada é pré-configurado.
 
 sub init()
-  m.top.width = 1280
-  m.top.height = 720
-
+  ' Group não tem width/height (só Scene/Rectangle): a tela usa 1280x720
+  ' por convenção e os filhos são posicionados em coordenadas absolutas.
   m.task = m.top.findNode("apiTask")
   m.task.observeField("result", "onTaskResult")
 
   m.ui = CreateObject("roSGNode", "Group")
-  m.ui.width = 1280
-  m.ui.height = 720
   m.top.appendChild(m.ui)
 
   m.queue = []

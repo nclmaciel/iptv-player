@@ -6,9 +6,8 @@ sub init()
   m.badge = m.top.findNode("badge")
   m.title = m.top.findNode("title")
 
-  m.top.width = 200
-  m.top.height = 350
-
+  'size do item é definido pelo RowList (rowItemSize); Group não tem
+'width/height, e o boundingRect sai do retângulo interno de 200x300.
   m.initials.font = itemFont(40, true)
   m.badge.font = itemFont(17, false)
   m.title.font = itemFont(20, false)

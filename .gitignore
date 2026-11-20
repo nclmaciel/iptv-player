@@ -10,3 +10,6 @@ npm-debug.log*
 Thumbs.db
 
 .vercel
+
+# Pacote assinado do canal (.pkg) - binario grande, fica fora do Git.
+roku/release/

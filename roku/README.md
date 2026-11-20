@@ -21,6 +21,18 @@ na TV (registro do aparelho, nunca em servidor).
    `http://<IP-DA-TV>/plugin_install` também instala por formulário.
 3. **Abrir**: o canal aparece na tela inicial como **Nox Player**.
 
+Quer instalar a partir do celular (ou qualquer aparelho)? O mesmo arquivo
+está publicado em:
+
+```
+https://noxplayer-web.vercel.app/downloads/nox-player-roku.zip
+```
+
+> **Reinstalando o mesmo canal:** o Roku recusa um pacote com versão
+> idêntica à já instalada ("Install Failure: identical version"). Antes de
+> reinstalar, suba `build_version` (ou `minor_version`) no `manifest` e gere
+> o zip de novo.
+
 Se a TV reclamar de assinatura/versão, confira em
 `http://<IP-DA-TV>/` se o pacote termina com "Install Success" e rode
 `http://<IP-DA-TV>:8080/` para depurar com telnet
@@ -106,7 +118,8 @@ O canal valida a conta com `user_info`, baixa as listas
 ## Estrutura
 
 ```
-roku/manifest                 # manifesto do canal (versão, resolução)
+roku/manifest                 # versão, resolução, ícones e splash
+roku/images/*.png             # ícones (foco/lateral) e telas de splash
 roku/source/main.brs          # ponto de entrada (roSGScreen)
 roku/components/MainScene.*   # raiz da cena
 roku/components/MainView.*    # telas: config, início, busca, detalhe
@@ -114,7 +127,18 @@ roku/components/ApiTask.*     # downloads em thread separada (JSON/erros)
 roku/components/PosterItem.*  # cartaz da faixa (capa ou iniciais)
 roku/components/PlayerView.*  # vídeo em tela cheia
 roku/components/util.brs      # funções compartilhadas
+roku/package.ps1              # gera o .pkg assinado pelo aparelho
 ```
+
+Sobre os ícones: o canal só aparece com imagem na tela inicial porque o
+`manifest` aponta `mm_icon_focus_*`/`mm_icon_side_*` e os
+`splash_screen_*`.
+
+> Grupo (`Group`) **não** tem campos `width`/`height` — eles existem em
+> `Scene`, `Rectangle`, `Label`, `Poster`, listas. Tentar defini-los num
+> `Group` mata o componente e o canal "não abre". Por isso as views usam
+> coordenadas absolutas (1280x720) e o `rowItemSize` define o tamanho dos
+> cartazes.
 
 ## Gerar o pacote de novo
 

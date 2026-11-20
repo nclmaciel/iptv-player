@@ -1,4 +1,3 @@
 sub init()
-  view = m.top.findNode("mainView")
-  if view <> invalid then view.setFocus(true)
+  ' O foco inicial é dado pela própria view (caixa de texto em `setup`).
 end sub
