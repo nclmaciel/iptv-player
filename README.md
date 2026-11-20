@@ -1225,3 +1225,26 @@ nox-player-roku.zip   # pacote pronto: http://<ip-da-tv>/ > Upload
 
 Instruções completas (ativar o modo desenvolvedor, instalar, usar e recriar
 o pacote) em [`roku/README.md`](roku/README.md).
+
+## Páginas legais (`public/legal/`)
+
+Pré-requisito na publicação de canais: o canal precisa declarar três URLs.
+Elas ficam em `public/legal/` e são publicadas junto com o site:
+
+| Arquivo | URL publicada |
+|---|---|
+| `public/legal/privacy.html` | `https://noxplayer-web.vercel.app/legal/privacy` |
+| `public/legal/terms.html` | `https://noxplayer-web.vercel.app/legal/terms` |
+| `public/legal/about.html` | `https://noxplayer-web.vercel.app/legal/about` |
+| `public/legal/index.html` | `https://noxplayer-web.vercel.app/legal` (índice, `noindex`) |
+
+O layout comum está em `public/css/legal.css`. Os textos deixam claro que o
+app **não hospeda, não seleciona e não distribui conteúdo** (só abre a
+playlist que o próprio usuário informa) e que **nenhum dado pessoal é
+coletado** — a URL da playlist fica apenas no aparelho.
+
+Para republicar o site depois de alterar essas páginas:
+
+```powershell
+npx vercel deploy --prod   # envia public/ (inclui /legal/)
+```
