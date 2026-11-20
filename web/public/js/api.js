@@ -1,4 +1,17 @@
-/** Cliente da API do servidor local. */
+/**
+ * Cliente da API do player.
+ *
+ * Ha dois backends com o mesmo contrato:
+ *  - o servidor Node (`server.js`), usado no desenvolvimento em localhost;
+ *  - o catalogo local do navegador (`local-api.js`), usado no site estatico
+ *    publicado na Vercel, onde cada visitante informa a propria playlist.
+ *
+ * O modo pode ser forçado em `globalThis.NOX_CONFIG.catalog` (`'local'` ou
+ * `'server'`). Sem essa opcao, localhost usa o Node e qualquer outro host usa
+ * o catalogo local.
+ */
+
+import { createLocalApi } from './local-api.js';
 
 /**
  * PIN do controle dos pais (em memoria).
@@ -44,7 +57,12 @@ function post(url, body) {
   });
 }
 
-export const api = {
+/** Rota de streaming do servidor Node. */
+function serverProxyUrl(url, live = false) {
+  return `/api/proxy?url=${encodeURIComponent(url)}${live ? '&live=1' : ''}`;
+}
+
+const serverApi = {
   playlist: (url, refresh = false) =>
     get(`/api/playlist?url=${encodeURIComponent(url)}${refresh ? '&refresh=1' : ''}`),
   status: (url) => get(`/api/status?url=${encodeURIComponent(url)}`),
@@ -81,4 +99,24 @@ export const api = {
   parentalCheck: (pin) => post('/api/parental/check', { pin }),
   /** Troca o PIN (exige o atual). */
   parentalChangePin: (atual, novo) => post('/api/parental/pin', { atual, novo }),
+
+  // --- streaming ---
+  /** URL de proxy usada pelo player e pela sondagem de Content-Type. */
+  proxyUrl: serverProxyUrl,
 };
+
+/** O host atual tem um servidor Node servindo `/api/*`? */
+function usaCatalogoLocal() {
+  const mode = String(globalThis.NOX_CONFIG?.catalog || '').trim().toLowerCase();
+  if (mode === 'local' || mode === 'browser') return true;
+  if (mode === 'server' || mode === 'node') return false;
+  const host = String(globalThis.location?.hostname || '').trim().toLowerCase();
+  if (!host) return false;
+  return host !== 'localhost'
+    && host !== '127.0.0.1'
+    && host !== '::1'
+    && host !== '[::1]'
+    && !host.endsWith('.localhost');
+}
+
+export const api = usaCatalogoLocal() ? createLocalApi() : serverApi;

@@ -409,6 +409,14 @@
     </div>
   </div>
 
+  <!-- Configuracao de runtime da versao hospedada. A URL do Worker e
+       preenchida depois do primeiro deploy; enquanto estiver vazia, o site
+       publicado mostra uma mensagem clara ao tentar baixar a playlist.
+       `catalog` vazio escolhe automaticamente: Node em localhost e catalogo
+       local em qualquer outro host. -->
+  <script>
+    window.NOX_CONFIG = { workerBaseUrl: 'https://nox-player-proxy.nox-player-worker.workers.dev' };
+  </script>
   <script src="./vendor/hls.min.js"></script>
   <script src="./vendor/mpegts.js"></script>
   <script type="module" src="./js/app.js"></script>

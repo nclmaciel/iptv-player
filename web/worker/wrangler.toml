@@ -1,0 +1,7 @@
+name = "nox-player-proxy"
+main = "src/index.js"
+compatibility_date = "2026-11-14"
+workers_dev = true
+
+[observability.logs]
+enabled = true
