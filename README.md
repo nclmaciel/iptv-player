@@ -46,10 +46,23 @@ Pacote pronto: [`roku/nox-player-roku.zip`](roku/nox-player-roku.zip).
 Passo a passo completo (incluindo como recriar o pacote) em
 [`roku/README.md`](roku/README.md).
 
+## Modo demonstração
+
+Para testar sem ter playlist própria, o site publica uma playlist de
+demonstração — só conteúdo público e livre (nenhum vídeo é hospedado por nós):
+
+| Versão | URL |
+|---|---|
+| Web (M3U) | `https://noxplayer-web.vercel.app/demo/demo.m3u` |
+| Roku (Xtream) | `https://noxplayer-web.vercel.app/get.php?username=demo&password=demo&type=m3u_plus` |
+
+O catálogo da demo é editável em `web/api/demo-catalog.js`; os endpoints ficam
+em `web/api/` e o roteamento em `web/vercel.json`.
+
 ## Estrutura
 
 ```
-web/    site, servidor local, Worker e testes
+web/    site, servidor local, Worker, API de demonstração e testes
 roku/   canal SceneGraph/BrightScript + zip de sideload
 ```
 

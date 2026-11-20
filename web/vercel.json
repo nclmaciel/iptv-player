@@ -5,6 +5,32 @@
   "outputDirectory": "public",
   "cleanUrls": true,
   "trailingSlash": false,
+  "rewrites": [
+    {
+      "source": "/player_api.php",
+      "destination": "/api/demo-api"
+    },
+    {
+      "source": "/get.php",
+      "destination": "/api/demo-api"
+    },
+    {
+      "source": "/live/:user/:pass/:id*",
+      "destination": "/api/demo-stream?type=live&id=:id*"
+    },
+    {
+      "source": "/movie/:user/:pass/:id*",
+      "destination": "/api/demo-stream?type=movie&id=:id*"
+    },
+    {
+      "source": "/series/:user/:pass/:id*",
+      "destination": "/api/demo-stream?type=series&id=:id*"
+    },
+    {
+      "source": "/:user/:pass/:id*",
+      "destination": "/api/demo-stream?type=live&id=:id*"
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",

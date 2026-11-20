@@ -1,0 +1,4 @@
+{
+  "//": "Forca CommonJS nas funcoes da API, mesmo com o package.json do projeto (type: module).",
+  "type": "commonjs"
+}

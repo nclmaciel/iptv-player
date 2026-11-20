@@ -104,6 +104,37 @@ O canal valida a conta com `user_info`, baixa as listas
 - **Voltar sempre volta**: sai do player para o detalhe/catálogo, do detalhe
   para o início — nunca direto para a tela inicial da TV.
 
+## Testar sem ter playlist própria (modo demonstração)
+
+O projeto publica um servidor **Xtream de demonstração** (função serverless em
+`web/api/`), com streams públicos e livres — serve para testar o canal, tirar
+as capturas de tela da loja e verificar o player sem usar playlist de
+terceiros. Não é playlist padrão: o canal continua pedindo a URL, e nenhum
+conteúdo é hospedado por nós.
+
+```
+https://noxplayer-web.vercel.app/get.php?username=demo&password=demo&type=m3u_plus
+```
+
+Ou direto a API (que é o que o canal usa):
+
+```
+https://noxplayer-web.vercel.app/player_api.php?username=demo&password=demo
+```
+
+Conteúdo oferecido: 4 canais HLS (testes Mux/Apple/Akamai), 4 filmes
+`.mp4` (Big Buck Bunny, Sintel, Jellyfish) e 1 série com 3 episódios. Para
+trocar o catálogo, edite `web/api/demo-catalog.js`.
+
+A mesma demonstração existe em M3U para a versão web, em
+`https://noxplayer-web.vercel.app/demo/demo.m3u`.
+
+Para conferir os endpoints sem depender do deploy:
+
+```bash
+node tools/demo-probe.cjs
+```
+
 ## O que depende do provedor
 
 - O canal fala **HTTP puro** com o servidor de IPTV (a TV precisa estar na
