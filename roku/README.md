@@ -26,6 +26,36 @@ Se a TV reclamar de assinatura/versão, confira em
 `http://<IP-DA-TV>:8080/` para depurar com telnet
 (`telnet <IP-DA-TV> 8085` mostra o console do canal).
 
+## Gerar o `.pkg` assinado (Streaming Store)
+
+O `.zip` serve só para sideload. A loja da Roku aceita **apenas** o `.pkg`
+assinado, e a assinatura é feita pelo hardware de um Roku em modo
+desenvolvedor — não existe como gerar o `.pkg` fora de um aparelho.
+
+1. **Uma vez por aparelho**, gere a chave de assinatura (telnet na porta
+   8080) e guarde o **Dev ID** e a **senha** que aparecerem:
+
+   ```powershell
+   telnet <IP-DA-TV> 8080
+   genkey
+   ```
+
+2. **Empacote** com o script (instala o zip, assina e baixa o `.pkg`):
+
+   ```powershell
+   .\package.ps1 -DeviceIp <IP-DA-TV> -Password (Read-Host -AsSecureString)
+   ```
+
+   Saída: `roku/NoxPlayer.pkg`. É esse arquivo que sobe no
+   [Roku Developer Dashboard](https://developer.roku.com/).
+
+   Para uma versão nova, suba `major_version`/`minor_version`/`build_version`
+   no `manifest` e rode o mesmo comando (não rode `genkey` de novo: a chave
+   antiga preserva os dados de registro de quem já instalou).
+
+O `.pkg` também pode ser baixado pela interface `http://<IP-DA-TV>/` →
+*Packager* → *Package* → link roxo do pacote.
+
 ## Primeira execução
 
 O canal abre em uma tela pedindo a **URL da playlist do seu provedor** no
@@ -96,8 +126,9 @@ O canal é 100% texto: não há build. Para recriar
 $stage = "$env:TEMP\nox-roku-stage"
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 robocopy roku $stage /E /XD .* | Out-Null
-# README não entra no pacote do canal
+# README e script de empacotamento não entram no pacote do canal
 Remove-Item "$stage\README.md" -Force -ErrorAction SilentlyContinue
+Remove-Item "$stage\package.ps1" -Force -ErrorAction SilentlyContinue
 
 Remove-Item "roku/nox-player-roku.zip" -Force -ErrorAction SilentlyContinue
 Add-Type -AssemblyName System.IO.Compression.FileSystem
