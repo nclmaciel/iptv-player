@@ -1203,11 +1203,15 @@ Como as peças se encaixam:
 ### Republicar
 
 ```bash
-cd worker
+cd web/worker
 npx wrangler deploy        # publica o Worker e imprime a URL
 cd ..
-npx vercel deploy --prod   # publica o site
+npx vercel deploy --prod   # publica o site (a partir de web/)
 ```
+
+O projeto Vercel `noxplayer-web` está com **Root Directory = `web`**, então
+qualquer deploy — pela CLI dentro de `web/` ou por Git — usa esta pasta como
+raiz e publica `web/public/`.
 
 Ao trocar a URL do Worker (outra conta ou subdomínio), atualize
 `window.NOX_CONFIG.workerBaseUrl` em `public/index.html` e o secret
@@ -1215,8 +1219,9 @@ Ao trocar a URL do Worker (outra conta ou subdomínio), atualize
 
 ## Versão para Roku TV
 
-O canal nativo para Roku fica fora desta pasta, em [oku/](../roku/README.md):
-canal SceneGraph + BrightScript, instalado por sideload, sem playlist padrão.
+O canal nativo para Roku fica fora desta pasta, em
+[`roku/`](../roku/README.md): canal SceneGraph + BrightScript, instalado por
+sideload, sem playlist padrão.
 
 
 ## Páginas legais (`public/legal/`)
