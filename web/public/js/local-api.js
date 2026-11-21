@@ -41,7 +41,7 @@ import {
   readCachedFile,
   writeCachedFile,
 } from './browser-cache.js';
-import { proxyBases, rotateProxyBase, workerEndpoint } from './runtime-config.js';
+import { proxyBases, rotateProxyBase, workerEndpoint, directAllowed, markDirectBlocked } from './runtime-config.js';
 
 const DEFAULT_LIMIT = 200;
 const MAX_LIMIT = 500;
@@ -157,7 +157,42 @@ export function createLocalApi(options = {}) {
     while (map.size > max) map.delete(map.keys().next().value);
   }
 
+  /**
+   * Busca direta no provedor, sem passar por proxy.
+   *
+   * Quando o provedor libera CORS, o proprio navegador consegue ler a
+   * playlist, a API Xtream e os streams. E' o caminho preferencial: nada
+   * da URL (que traz usuario e senha) sai do dispositivo do usuario, e o
+   * site funciona mesmo sem nenhum servidor no meio.
+   *
+   * Se o provedor nao libera CORS, a requisicao falha (TypeError) e o
+   * modo direto e' desligado: as chamadas seguintes voltam pelo proxy.
+   *
+   * @param {string} target URL do provedor
+   * @param {object} init opcoes do fetch
+   * @returns {Promise<Response|null>} resposta ou null (sem modo direto)
+   */
+  async function directResponse(target, init = {}) {
+    if (options.endpoints) return null; // harness de teste: endpoints fixos
+    if (!directAllowed()) return null;
+    const url = String(target);
+    if (!/^https?:\/\//i.test(url)) return null;
+    try {
+      const response = await fetchImpl(url, { ...init, mode: 'cors', credentials: 'omit' });
+      if (!response.ok) return null;
+      return response;
+    } catch {
+      // Sem CORS (ou bloqueio de rede): o proxy assume.
+      markDirectBlocked();
+      return null;
+    }
+  }
+
   async function rawResponse(target, init = {}) {
+    // Modo direto: o navegador fala com o provedor (sem proxy).
+    const direto = await directResponse(target, init);
+    if (direto) return direto;
+
     // Com os endpoints padrao a base do proxy pode girar: um provedor que
     // recusa a saida do Cloudflare (403/404/429) passa a ser buscado pela
     // Serverless Function da Vercel, que sai por outra rede.
@@ -989,6 +1024,7 @@ export function createLocalApi(options = {}) {
       playlistTypes: currentPlaylist ? currentPlaylist.typeCounts : null,
       epgLoaded: Boolean(currentEpg),
       parentalPadrao: storedParentalPin() === '0000',
+      modoDireto: directAllowed(),
     };
   }
 
@@ -1055,7 +1091,19 @@ export function createLocalApi(options = {}) {
     return { ok: true, padrao: next === '0000' };
   }
 
+  /**
+   * URL usada pelo player para buscar a midia.
+   *
+   * No modo direto e' a URL do proprio provedor: o hls.js/mpegts.js falam
+   * com ele, que libera CORS. Sem CORS, a URL passa pelo proxy (que
+   * reescreve o manifesto HLS e reconnecta as rajadas MPEG-TS).
+   *
+   * @param {string} url URL original do canal
+   * @param {boolean} live stream ao vivo (MPEG-TS)
+   * @returns {string}
+   */
   function proxyUrl(url, live = false) {
+    if (!options.endpoints && directAllowed()) return String(url);
     return endpoints.proxy(String(url), Boolean(live));
   }
 

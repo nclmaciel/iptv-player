@@ -5,7 +5,10 @@
  *
  * Repassa arquivo/JSON/imagem sem reescrita: serve para a playlist M3U, a
  * API Xtream (player_api.php), EPG e capas. Complementa o Cloudflare Worker,
- * que alguns provedores bloqueiam por IP.
+ * que alguns provedores bloqueiam por IP ou por anti-bot.
+ *
+ * A requisicao ao provedor usa `node:http` (ver `_proxy-core.js`): e' o que
+ * faz o provedor reconhecer a chamada como feita por um player.
  */
 
 const {
@@ -14,6 +17,8 @@ const {
   validateTarget,
   fetchUpstream,
   responseHeaders,
+  upstreamHeaders,
+  upstreamExtraHeaders,
 } = require('./_proxy-core.js');
 
 module.exports = async function handler(req, res) {
@@ -36,24 +41,28 @@ module.exports = async function handler(req, res) {
     return res.end(payload.body);
   }
 
-  const controller = new AbortController();
-  res.on('close', () => {
-    try {
-      controller.abort();
-    } catch { /* ja abortado */ }
-  });
-
   try {
-    const headers = { Accept: '*/*', 'Accept-Encoding': 'identity' };
+    const extra = {};
     const range = req.headers.range;
-    if (range) headers.Range = range;
+    if (range) extra.Range = range;
+    const headers = upstreamHeaders(req.query, extra);
+    Object.assign(headers, upstreamExtraHeaders(req.query));
 
-    const { response } = await fetchUpstream(target, headers, controller.signal);
-    res.writeHead(response.status, responseHeaders(response));
-    if (req.method === 'HEAD' || !response.body) return res.end();
+    const { req: upReq, res: upRes } = await fetchUpstream(target, headers);
+    res.on('close', () => {
+      try {
+        upReq.destroy();
+      } catch { /* ja encerrado */ }
+    });
 
-    const { Readable } = require('stream');
-    Readable.fromWeb(response.body).pipe(res);
+    res.writeHead(upRes.statusCode || 502, responseHeaders(upRes));
+    if (req.method === 'HEAD') {
+      upRes.resume();
+      upReq.destroy();
+      return res.end();
+    }
+
+    upRes.pipe(res);
     return undefined;
   } catch (error) {
     if (!res.headersSent) {

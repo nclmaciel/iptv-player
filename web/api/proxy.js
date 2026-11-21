@@ -5,7 +5,10 @@
  *
  * Repassa o stream com Range (seek em MP4), reescreve os URIs dos manifestos
  * HLS para que os segmentos tambem passem por aqui, e e' o reserva para os
- * provedores que bloqueiam a saida do Cloudflare Worker.
+ * provedores que recusam a saida do Cloudflare Worker.
+ *
+ * A requisicao ao provedor usa `node:http` (ver `_proxy-core.js`): e' o que
+ * faz o provedor reconhecer a chamada como feita por um player.
  */
 
 const {
@@ -16,7 +19,29 @@ const {
   responseHeaders,
   rewriteM3U8,
   isHlsManifest,
+  upstreamHeaders,
+  upstreamExtraHeaders,
 } = require('./_proxy-core.js');
+
+/** Le o corpo inteiro como texto (usado nos manifestos HLS). */
+function readText(res, maxBytes = 8 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    res.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        res.destroy();
+        reject(new Error('Manifesto grande demais.'));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    res.on('error', reject);
+    res.on('aborted', () => reject(new Error('Conexao interrompida pelo provedor')));
+  });
+}
 
 module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') {
@@ -38,43 +63,50 @@ module.exports = async function handler(req, res) {
     return res.end(payload.body);
   }
 
-  const controller = new AbortController();
-  res.on('close', () => {
-    try {
-      controller.abort();
-    } catch { /* ja abortado */ }
-  });
-
   try {
-    const headers = { Accept: '*/*', 'Accept-Encoding': 'identity' };
+    const extra = {};
     const range = req.headers.range;
-    if (range) headers.Range = range;
+    if (range) extra.Range = range;
+    const headers = upstreamHeaders(req.query, extra);
+    Object.assign(headers, upstreamExtraHeaders(req.query));
 
-    const { response, url: finalUrl } = await fetchUpstream(target, headers, controller.signal);
+    const { req: upReq, res: upRes, url: finalUrl } = await fetchUpstream(target, headers);
+    res.on('close', () => {
+      try {
+        upReq.destroy();
+      } catch { /* ja encerrado */ }
+    });
 
-    if (isHlsManifest(response, new URL(finalUrl))) {
+    if (isHlsManifest(upRes, finalUrl)) {
       let text;
       try {
-        text = await response.text();
+        text = await readText(upRes);
       } catch (error) {
-        const payload = json({ ok: false, error: `Falha ao ler o manifesto: ${error.message}` }, 502);
-        res.writeHead(payload.status, payload.headers);
-        return res.end(payload.body);
+        if (!res.headersSent) {
+          const payload = json({ ok: false, error: `Falha ao ler o manifesto: ${error.message}` }, 502);
+          res.writeHead(payload.status, payload.headers);
+          return res.end(payload.body);
+        }
+        res.end();
+        return undefined;
       }
-      const headersOut = responseHeaders(response);
+      const headersOut = responseHeaders(upRes);
       headersOut['Content-Type'] = 'application/vnd.apple.mpegurl; charset=utf-8';
       delete headersOut['content-length'];
       delete headersOut['Content-Length'];
-      res.writeHead(response.status, headersOut);
+      res.writeHead(upRes.statusCode || 200, headersOut);
       if (req.method === 'HEAD') return res.end();
       return res.end(rewriteM3U8(text, finalUrl));
     }
 
-    res.writeHead(response.status, responseHeaders(response));
-    if (req.method === 'HEAD' || !response.body) return res.end();
+    res.writeHead(upRes.statusCode || 502, responseHeaders(upRes));
+    if (req.method === 'HEAD') {
+      upRes.resume();
+      upReq.destroy();
+      return res.end();
+    }
 
-    const { Readable } = require('stream');
-    Readable.fromWeb(response.body).pipe(res);
+    upRes.pipe(res);
     return undefined;
   } catch (error) {
     if (!res.headersSent) {

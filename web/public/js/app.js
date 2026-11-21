@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { StreamPlayer } from './player.js';
+import { directAllowed, setDirectAllowed } from './runtime-config.js';
 import {
   PROGRESS_MIN,
   PROGRESS_FIM,
@@ -177,6 +178,8 @@ const els = {
   playlistsName: $('#playlists-name'),
   playlistsUrl: $('#playlists-url'),
   playlistsCancel: $('#playlists-cancel'),
+  // conexao direta (navegador -> provedor, sem proxy)
+  playlistsDireto: $('#playlists-direto'),
   // validade da playlist em uso (pagina Playlists)
   contaPlaylist: $('#conta-playlist'),
   // listas do app (configuracoes): "Visto Recentemente" e "Continue Assistindo"
@@ -4276,6 +4279,19 @@ function openPlaylistsView() {
 
 els.playlistsAdd.addEventListener('click', () => abrirFormularioPlaylist());
 els.playlistsCancel.addEventListener('click', () => fecharFormularioPlaylist(true));
+
+// Modo direto: o navegador busca a playlist e os streams no provedor, sem
+// passar por proxy. Se o provedor nao liberar CORS, o proprio site desliga
+// o modo e volta pelo proxy (com aviso).
+if (els.playlistsDireto) {
+  els.playlistsDireto.checked = directAllowed();
+  els.playlistsDireto.addEventListener('change', () => {
+    setDirectAllowed(els.playlistsDireto.checked);
+    // A playlist em uso foi carregada pelo caminho antigo: recarrega.
+    const url = readStored(STORE.playlist, '');
+    if (url) usarPlaylist(url).catch(() => {});
+  });
+}
 
 els.playlistsForm.addEventListener('submit', async (event) => {
   event.preventDefault();

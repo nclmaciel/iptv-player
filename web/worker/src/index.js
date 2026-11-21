@@ -13,7 +13,8 @@
  * rajadas. O Worker identifica esse formato pelo Content-Type automaticamente.
  */
 
-const DEFAULT_USER_AGENT = '';
+const DEFAULT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+  + 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 const MAX_TARGET_LENGTH = 12_000;
 const LIVE_MAX_RECONNECTS = 1000;
 const LIVE_RETRY_BASE = 400;
@@ -153,9 +154,19 @@ export function validateTarget(raw) {
 /* fetch upstream                                                       */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Headers do upstream.
+ *
+ * Alguns provedores de IPTV nao atendem a requisicao que "parece" de bot:
+ * respondem 307 para uma pagina de busca (ex.: google.com) ou 404 vazio.
+ * Com o conjunto completo de headers de um player real (User-Agent de
+ * navegador + Accept + Accept-Language + Accept-Encoding identity), o
+ * provedor responde 302 para o CDN e entrega o conteudo.
+ */
 function upstreamHeaders(request, env) {
   const headers = new Headers();
   headers.set('Accept', '*/*');
+  headers.set('Accept-Language', 'pt-BR,pt;q=0.9,en;q=0.8');
   // Video e manifesto nao devem chegar comprimidos: o proxy repassa bytes.
   headers.set('Accept-Encoding', 'identity');
   const range = request.headers.get('Range');
@@ -185,13 +196,31 @@ export async function fetchUpstream(target, request, env, timeoutMs = 30_000) {
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     let current = target;
+    let attemptWithoutUa = false;
+    const headers = upstreamHeaders(request, env);
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
       const response = await fetch(current.toString(), {
         method: request.method === 'HEAD' ? 'HEAD' : 'GET',
-        headers: upstreamHeaders(request, env),
+        headers,
         redirect: 'manual',
         signal: controller.signal,
       });
+
+      // Provedor que recusa a requisicao como "bot" (403/404): refaz sem
+      // User-Agent, que e' como ele atende.
+      const refused = (response.status === 403 || response.status === 404)
+        && headers.has('User-Agent')
+        && !attemptWithoutUa;
+      if (refused) {
+        attemptWithoutUa = true;
+        headers.delete('User-Agent');
+        try {
+          await response.body?.cancel();
+        } catch { /* corpo ja encerrado */ }
+        hop -= 1;
+        continue;
+      }
+
       const location = response.headers.get('location');
       // A URL final acompanha a resposta: o runtime do Worker nao garante
       // `response.url` quando o redirect e' seguido aqui.

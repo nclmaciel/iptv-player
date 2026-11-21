@@ -796,6 +796,22 @@ a.btn {
 .pl-add .field.grow { flex: 1 1 320px; }
 .pl-add[hidden] { display: none; }
 
+/* Opcao "conexao direta": o checkbox e' o alvo do label inteiro. */
+.pl-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--nox-radius-sm);
+  background: var(--nox-surface-2);
+  cursor: pointer;
+}
+.pl-switch input { margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+.pl-switch-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pl-switch-texto strong { font-size: 13px; font-weight: 600; }
+.pl-switch-texto small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+
 /* A pagina de playlists e' uma lista curta: o card "Salvas" acompanha a
    largura legivel das configuracoes (nao ocupa a tela inteira) e aperta o
    espaco interno. */

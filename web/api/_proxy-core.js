@@ -13,10 +13,26 @@
  *
  * `live=1` no proxy força a reconexao de streams MPEG-TS que terminam em
  * rajadas.
+ *
+ * Importante: a requisicao ao provedor usa `node:http` (nao `fetch`), igual
+ * ao servidor local. O `fetch` do Node (undici) injeta `Sec-Fetch-Mode: cors`
+ * e outros headersautomaticos que a protecao anti-bot de alguns provedores
+ * reconhece como "nao sou um player" — com eles, o provedor devolve 404.
  */
+
+const http = require('node:http');
+const https = require('node:https');
 
 const MAX_TARGET_LENGTH = 12000;
 const MAX_REDIRECTS = 5;
+
+/**
+ * User-Agent padrao: o mesmo do servidor local (`web/lib/upstream.js`).
+ * Provedores que recusam requisicoes sem "aparencia de player" so atendem
+ * com este conjunto de headers.
+ */
+const DEFAULT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+  + 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
 const CORS_METHODS = 'GET, HEAD, OPTIONS';
 const CORS_HEADERS = 'Content-Type, Range';
@@ -117,25 +133,129 @@ function isRedirect(status) {
 }
 
 /**
+ * Headers padrao do upstream.
+ *
+ * Alguns provedores de IPTV nao atendem a requisicao que "parece" de bot:
+ * respondem 307 para uma pagina de busca (ex.: google.com) ou 404 vazio.
+ * Quando a requisicao traz o conjunto completo de headers de um player real
+ * (User-Agent de navegador + Accept + Accept-Language + Accept-Encoding
+ * identity), o provedor responde 302 para o CDN e entrega o conteudo.
+ *
+ * @param {Record<string, string|undefined>} query parametros da requisicao
+ * @param {Record<string, string>} [extra] headers adicionais (Range etc.)
+ * @returns {Record<string, string>}
+ */
+function upstreamHeaders(query = {}, extra = {}) {
+  const headers = {
+    Accept: '*/*',
+    'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
+    'Accept-Encoding': 'identity',
+    ...extra,
+  };
+  const semUa = /^(1|true|yes)$/i.test(String(query?.semua || ''));
+  const ua = String(query?.ua || '').trim();
+  if (ua) headers['User-Agent'] = ua.slice(0, 200);
+  else if (!semUa) headers['User-Agent'] = DEFAULT_USER_AGENT;
+  return headers;
+}
+
+/**
+ * Headers extras do upstream (User-Agent, Referer, Origin).
+ *
+ * Alguns painéis de IPTV so respondem a requisicoes que parecem vir de um
+ * player de verdade (VLC, Smarters, navegador). O parametro `ua` permite
+ * informar qual User-Agent usar.
+ *
+ * @param {Record<string, string|undefined>} query parametros da requisicao
+ * @returns {Record<string, string>}
+ */
+function upstreamExtraHeaders(query) {
+  const out = {};
+  const ref = String(query?.ref || '').trim();
+  if (ref) out['Referer'] = ref.slice(0, 300);
+  const origin = String(query?.origin || '').trim();
+  if (origin) out['Origin'] = origin.slice(0, 300);
+  return out;
+}
+
+/**
+ * Abre a conexao com o upstream usando `node:http`/`node:https`.
+ *
+ * Diferenca importante em relacao ao `fetch`: nenhum header automatico e'
+ * acrescentado (nada de `Sec-Fetch-Mode`, `Accept-Encoding` implicito ou
+ * `Connection` gerenciado pelo undici). O `Host` vai explicito, como o
+ * servidor local faz — e a combinacao exata que a protecao anti-bot dos
+ * provedores aceita.
+ *
+ * @param {URL} target destino
+ * @param {Record<string, string>} headers headers da requisicao
+ * @param {{timeoutMs?: number}} [options]
+ * @returns {Promise<{req: import('node:http').ClientRequest, res: import('node:http').IncomingMessage}>}
+ */
+function openUpstream(target, headers = {}, options = {}) {
+  const timeoutMs = options.timeoutMs || 90_000;
+  return new Promise((resolve, reject) => {
+    const client = target.protocol === 'https:' ? https : http;
+    const req = client.request(
+      {
+        protocol: target.protocol,
+        hostname: target.hostname,
+        port: target.port || (target.protocol === 'https:' ? 443 : 80),
+        path: `${target.pathname}${target.search}`,
+        method: 'GET',
+        headers: {
+          ...headers,
+          Host: target.host,
+        },
+      },
+      (res) => resolve({ req, res }),
+    );
+    req.on('error', reject);
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(new Error('tempo de resposta esgotado'));
+    });
+    req.end();
+  });
+}
+
+/**
  * Busca o upstream seguindo os redirects a mao: cada destino passa pela
  * validacao (um host publico nao pode levar o proxy a uma rede interna).
+ *
+ * Se o provedor responder 403/404 (recusa de "bot"), a requisicao e' refeita
+ * sem o User-Agent: alguns painéis so atendem clientes que nao se
+ * identificam como navegador.
+ *
+ * @returns {Promise<{req: import('node:http').ClientRequest, res: import('node:http').IncomingMessage, url: string}>}
  */
 async function fetchUpstream(target, headers, signal) {
   let current = target;
+  let attemptWithoutUa = false;
+  const requestHeaders = { ...headers };
+
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-    const response = await fetch(current.toString(), {
-      method: 'GET',
-      headers,
-      redirect: 'manual',
-      signal,
-    });
-    const location = response.headers.get('location');
-    if (!isRedirect(response.status) || !location) {
-      return { response, url: current.toString() };
+    const { req, res } = await openUpstream(current, requestHeaders);
+
+    const status = res.statusCode || 0;
+    const refused = (status === 403 || status === 404)
+      && requestHeaders['User-Agent']
+      && !attemptWithoutUa;
+    if (refused) {
+      attemptWithoutUa = true;
+      delete requestHeaders['User-Agent'];
+      res.resume();
+      req.destroy();
+      hop -= 1;
+      continue;
     }
-    try {
-      await response.body?.cancel();
-    } catch { /* corpo ja encerrado */ }
+
+    const location = res.headers.location;
+    if (!isRedirect(status) || !location) {
+      return { req, res, url: current.toString() };
+    }
+
+    res.resume();
+    req.destroy();
 
     let next;
     try {
@@ -148,6 +268,12 @@ async function fetchUpstream(target, headers, signal) {
   throw new Error('Redirects demais.');
 }
 
+/**
+ * Headers de resposta repassados ao navegador.
+ *
+ * @param {import('node:http').IncomingMessage} source resposta do upstream
+ * @returns {Record<string, string>}
+ */
 function responseHeaders(source) {
   const headers = { 'Cache-Control': 'no-store', ...corsHeaders() };
   const copy = [
@@ -159,7 +285,7 @@ function responseHeaders(source) {
     'last-modified',
   ];
   for (const key of copy) {
-    const value = source.headers.get(key);
+    const value = source.headers?.[key];
     if (value) headers[key] = value;
   }
   return headers;
@@ -199,22 +325,51 @@ function rewriteM3U8(text, baseUrl) {
   return out.join('\n');
 }
 
-function isHlsManifest(response, target) {
-  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+/**
+ * A resposta do upstream e' um manifesto HLS?
+ *
+ * @param {import('node:http').IncomingMessage} res resposta do upstream
+ * @param {string} url URL final (apos redirects)
+ * @returns {boolean}
+ */
+function isHlsManifest(res, url) {
+  const contentType = String(res.headers?.['content-type'] || '').toLowerCase();
   if (/mpegurl/.test(contentType)) return true;
-  let pathname = target.pathname.toLowerCase();
   try {
-    pathname = new URL(response.url || target.toString()).pathname.toLowerCase();
-  } catch { /* usa o pathname original */ }
-  return pathname.endsWith('.m3u8');
+    return new URL(url).pathname.toLowerCase().endsWith('.m3u8');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Headers extras do upstream (Referer, Origin).
+ *
+ * Alguns painéis de IPTV so respondem a requisicoes que parecem vir de um
+ * player de verdade (VLC, Smarters, navegador). O parametro `ref`/`origin`
+ * permite informar o referer e a origem esperados.
+ *
+ * @param {Record<string, string|undefined>} query parametros da requisicao
+ * @returns {Record<string, string>}
+ */
+function upstreamExtraHeaders(query) {
+  const out = {};
+  const ref = String(query?.ref || '').trim();
+  if (ref) out['Referer'] = ref.slice(0, 300);
+  const origin = String(query?.origin || '').trim();
+  if (origin) out['Origin'] = origin.slice(0, 300);
+  return out;
 }
 
 module.exports = {
   corsHeaders,
   json,
   validateTarget,
+  openUpstream,
   fetchUpstream,
   responseHeaders,
   rewriteM3U8,
   isHlsManifest,
+  upstreamHeaders,
+  upstreamExtraHeaders,
 };

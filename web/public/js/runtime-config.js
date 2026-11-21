@@ -25,6 +25,67 @@ export const proxyBases = workerBaseUrl ? [workerBaseUrl, sameOriginBase] : [sam
 
 let activeIndex = 0;
 
+/** Chave do modo direto no armazenamento local. */
+const DIRECT_KEY = 'nox:modo-direto';
+
+/**
+ * O modo direto ficou bloqueado por CORS?
+ *
+ * Alguns provedores nao liberam CORS no catalogo (M3U/API): o navegador
+ * recebe "opaque" ou a requisicao falha. Quando isso acontece, o site
+ * desliga o modo direto sozinho e volta a usar o proxy.
+ */
+let directBlocked = false;
+
+/**
+ * O modo direto esta liberado?
+ *
+ * No modo direto o navegador fala com o provedor sem passar por nenhum
+ * proxy: e' o que funciona quando o provedor libera CORS — e evita que a
+ * URL da playlist (com usuario e senha) viaje por um servidor de terceiros.
+ *
+ * @returns {boolean}
+ */
+export function directAllowed() {
+  const forced = globalThis.NOX_CONFIG?.directMode;
+  if (forced === false || forced === '0' || forced === 'false') return false;
+  if (directBlocked) return false;
+  try {
+    if (globalThis.localStorage?.getItem(DIRECT_KEY) === '0') return false;
+  } catch { /* armazenamento bloqueado */ }
+  return true;
+}
+
+/**
+ * Liga ou desliga o modo direto (preferencia do usuario).
+ *
+ * @param {boolean} value
+ */
+export function setDirectAllowed(value) {
+  directBlocked = false;
+  try {
+    globalThis.localStorage?.setItem(DIRECT_KEY, value ? '1' : '0');
+  } catch { /* armazenamento bloqueado */ }
+}
+
+/** O navegador provou que o provedor nao libera CORS: desliga o modo direto. */
+export function markDirectBlocked() {
+  directBlocked = true;
+}
+
+/** Estado do modo direto (para a tela de configuracoes). */
+export function directState() {
+  let saved = true;
+  try {
+    if (globalThis.localStorage?.getItem(DIRECT_KEY) === '0') saved = false;
+  } catch { /* armazenamento bloqueado */ }
+  return {
+    ativo: directAllowed(),
+    preferencia: saved,
+    bloqueadoPorCors: directBlocked,
+  };
+}
+
 /** Base do proxy em uso neste momento. */
 export function activeProxyBase() {
   return proxyBases[activeIndex];

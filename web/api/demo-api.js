@@ -213,6 +213,46 @@ module.exports = function handler(req, res) {
     }
   }
 
+  // `/get.php` e' a rota da playlist M3U (o player web baixa o arquivo e
+  // indexa no navegador; o canal Roku usa a API). A resposta precisa ser o
+  // M3U em texto — devolver JSON aqui faz o player recusar a playlist.
+  const caminho = String(req.url || "").split("?")[0];
+  if (caminho.endsWith("/get.php") || q.type === "m3u_plus" || q.type === "m3u") {
+    res.writeHead(200, {
+      "Content-Type": "audio/x-mpegurl; charset=utf-8",
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "no-store",
+    });
+    res.end(m3uDemo());
+    return;
+  }
+
   res.writeHead(200, ALLOWED_HEADERS);
   res.end(JSON.stringify(body));
 };
+
+/**
+ * Monta a playlist M3U da demonstracao a partir do catalogo.
+ *
+ * @returns {string} texto no formato M3U
+ */
+function m3uDemo() {
+  const linhas = ["#EXTM3U"];
+  for (const item of LIVE) {
+    linhas.push(`#EXTINF:-1 tvg-id="${item.id}" tvg-name="${item.name}" tvg-logo="${ICON}" group-title="Demonstracao | Ao Vivo",${item.name}`);
+    linhas.push(item.url);
+  }
+  for (const item of MOVIES) {
+    linhas.push(`#EXTINF:-1 tvg-id="${item.id}" tvg-name="${item.name}" tvg-logo="${ICON}" group-title="Demonstracao | Filmes",${item.name}`);
+    linhas.push(item.url);
+  }
+  for (const serie of SERIES) {
+    const episodios = EPISODES[serie.id] || [];
+    for (const ep of episodios) {
+      const titulo = `${serie.name} S${String(ep.season).padStart(2, "0")}E${String(ep.number).padStart(2, "0")} - ${ep.title}`;
+      linhas.push(`#EXTINF:-1 tvg-id="${serie.id}${ep.season}${ep.number}" tvg-name="${titulo}" tvg-logo="${serie.cover}" group-title="Demonstracao | Series",${titulo}`);
+      linhas.push(ep.url);
+    }
+  }
+  return `${linhas.join("\n")}\n`;
+}
