@@ -141,7 +141,7 @@ sub addBackground()
   bg = CreateObject("roSGNode", "Rectangle")
   bg.width = 1280
   bg.height = 720
-  bg.color = "#0A0A12"
+  bg.color = "0x0A0A12FF"
   m.ui.appendChild(bg)
 end sub
 
@@ -189,20 +189,20 @@ sub showSetup()
   clearUi()
   addBackground()
 
-  addLabel("NOX", 60, 56, 300, 56, 40, "#8C6CFF", true)
-  addLabel("Nox Player para Roku", 60, 122, 700, 36, 26, "#FFFFFF", true)
-  desc = addLabel("Cole a URL da sua playlist (Xtream / M3U). A URL fica salva nesta TV e so e lida pelo seu provedor quando voce pedir.", 60, 168, 1060, 60, 18, "#8E87A8", false)
+  addLabel("NOX", 60, 56, 300, 56, 40, "0x8C6CFFFF", true)
+  addLabel("Nox Player para Roku", 60, 122, 700, 36, 26, "0xFFFFFFFF", true)
+  desc = addLabel("Cole a URL da sua playlist (Xtream / M3U). A URL fica salva nesta TV e so e lida pelo seu provedor quando voce pedir.", 60, 168, 1060, 60, 18, "0x8E87A8FF", false)
   desc.wrap = true
 
   ' O nó TextBox não existe no SceneGraph. A entrada de texto usa o
   ' StandardKeyboardDialog (o mesmo do teclado de busca), que abre o teclado
   ' virtual da TV e devolve o texto digitado.
   if m.savedUrl <> ""
-    addLabel("URL salva nesta TV:", 60, 250, 1060, 26, 16, "#8E87A8", false)
-    saved = addLabel(m.savedUrl, 60, 282, 1060, 54, 18, "#FFFFFF", false)
+    addLabel("URL salva nesta TV:", 60, 250, 1060, 26, 16, "0x8E87A8FF", false)
+    saved = addLabel(m.savedUrl, 60, 282, 1060, 54, 18, "0xFFFFFFFF", false)
     saved.wrap = true
   else
-    addLabel("Nenhuma URL salva nesta TV ainda.", 60, 260, 1060, 30, 18, "#8E87A8", false)
+    addLabel("Nenhuma URL salva nesta TV ainda.", 60, 260, 1060, 30, 18, "0x8E87A8FF", false)
   end if
 
   connectBtn = addButton("Conectar", 60, 350, 220)
@@ -211,10 +211,10 @@ sub showSetup()
   clearBtn = addButton("Limpar", 300, 350, 160)
   clearBtn.observeField("buttonSelected", "onClearPlaylist")
 
-  m.statusText = addLabel("", 60, 420, 1060, 80, 18, "#F0A0A0", false)
+  m.statusText = addLabel("", 60, 420, 1060, 80, 18, "0xF0A0A0FF", false)
   m.statusText.wrap = true
 
-  addLabel("Exemplo de URL aceita: http://servidor:8080/get.php?username=USUARIO&password=SENHA&type=m3u_plus", 60, 640, 1060, 24, 14, "#6C6690", false)
+  addLabel("Exemplo de URL aceita: http://servidor:8080/get.php?username=USUARIO&password=SENHA&type=m3u_plus", 60, 640, 1060, 24, 14, "0x6C6690FF", false)
 
   connectBtn.setFocus(true)
 end sub
@@ -224,10 +224,10 @@ sub showLoading(text as String)
   m.view = "loading"
   clearUi()
   addBackground()
-  addLabel("NOX", 60, 56, 300, 56, 40, "#8C6CFF", true)
-  m.loadingText = addLabel(text, 60, 300, 1060, 80, 26, "#FFFFFF", false)
+  addLabel("NOX", 60, 56, 300, 56, 40, "0x8C6CFFFF", true)
+  m.loadingText = addLabel(text, 60, 300, 1060, 80, 26, "0xFFFFFFFF", false)
   m.loadingText.wrap = true
-  addLabel("Isso pode levar alguns segundos em playlists grandes.", 60, 380, 1060, 24, 14, "#6C6690", false)
+  addLabel("Isso pode levar alguns segundos em playlists grandes.", 60, 380, 1060, 24, 14, "0x6C6690FF", false)
   cancel = addButton("Cancelar", 60, 560, 180)
   cancel.observeField("buttonSelected", "onEditPlaylist")
   cancel.setFocus(true)
@@ -248,9 +248,9 @@ sub showErrorScreen(title as String, text as String)
   m.view = "error"
   clearUi()
   addBackground()
-  addLabel("NOX", 60, 56, 300, 56, 40, "#8C6CFF", true)
-  t = addLabel(title, 60, 150, 1100, 44, 30, "#FFFFFF", true)
-  body = addLabel(text, 60, 210, 1100, 200, 20, "#CFC8E6", false)
+  addLabel("NOX", 60, 56, 300, 56, 40, "0x8C6CFFFF", true)
+  t = addLabel(title, 60, 150, 1100, 44, 30, "0xFFFFFFFF", true)
+  body = addLabel(text, 60, 210, 1100, 200, 20, "0xCFC8E6FF", false)
   body.wrap = true
   retry = addButton("Tentar de novo", 60, 560, 220)
   retry.observeField("buttonSelected", "onRetry")
@@ -264,8 +264,8 @@ sub showEmpty()
   m.view = "error"
   clearUi()
   addBackground()
-  addLabel("NOX", 60, 56, 300, 56, 40, "#8C6CFF", true)
-  body = addLabel("Nenhum conteudo encontrado nesta playlist. Confirme a URL ou teste outro provedor.", 60, 160, 1100, 80, 24, "#CFC8E6", false)
+  addLabel("NOX", 60, 56, 300, 56, 40, "0x8C6CFFFF", true)
+  body = addLabel("Nenhum conteudo encontrado nesta playlist. Confirme a URL ou teste outro provedor.", 60, 160, 1100, 80, 24, "0xCFC8E6FF", false)
   body.wrap = true
   retry = addButton("Tentar de novo", 60, 300, 220)
   retry.observeField("buttonSelected", "onRetry")
@@ -469,8 +469,8 @@ end sub
 ' ------------------------------------------------------------------
 
 sub addHeader(subtitle as String)
-  addLabel("NOX", 48, 26, 200, 40, 30, "#8C6CFF", true)
-  addLabel(subtitle, 48, 74, 700, 26, 16, "#8E87A8", false)
+  addLabel("NOX", 48, 26, 200, 40, 30, "0x8C6CFFFF", true)
+  addLabel(subtitle, 48, 74, 700, 26, 16, "0x8E87A8FF", false)
 
   searchBtn = addButton("Buscar", 950, 28, 120)
   searchBtn.observeField("buttonSelected", "onOpenSearch")
@@ -494,7 +494,7 @@ sub showHome()
 
   if content.getChildCount() = 0
     m.mode = "error"
-    addLabel("Nada para mostrar nesta playlist.", 48, 200, 1100, 40, 24, "#CFC8E6", false)
+    addLabel("Nada para mostrar nesta playlist.", 48, 200, 1100, 40, 24, "0xCFC8E6FF", false)
     retry = addButton("Tentar de novo", 48, 260, 220)
     retry.observeField("buttonSelected", "onRetry")
     edit = addButton("Trocar playlist", 48, 340, 220)
@@ -613,7 +613,7 @@ sub runSearch(term as String)
   if series.Count() > 0 then content.appendChild(buildRow("Series", series, 300))
 
   if content.getChildCount() = 0
-    msg = addLabel("Nada encontrado para " + term + ".", 48, 220, 1100, 40, 24, "#CFC8E6", false)
+    msg = addLabel("Nada encontrado para " + term + ".", 48, 220, 1100, 40, 24, "0xCFC8E6FF", false)
     msg.wrap = true
     back = addButton("Voltar", 48, 280, 180)
     back.observeField("buttonSelected", "onBackHome")
@@ -685,18 +685,18 @@ sub showDetail(item as Object)
   backBtn.observeField("buttonSelected", "onBackHome")
   m.backButton = backBtn
 
-  title = addLabel(item.title, 60, 66, 740, 96, 34, "#FFFFFF", true)
+  title = addLabel(item.title, 60, 66, 740, 96, 34, "0xFFFFFFFF", true)
   title.wrap = true
   title.maxLines = 2
 
-  meta = addLabel(metaOf(item), 60, 172, 740, 30, 20, "#9D7BFF", false)
+  meta = addLabel(metaOf(item), 60, 172, 740, 30, 20, "0x9D7BFFFF", false)
   m.metaLabel = meta
 
-  m.plotLabel = addLabel("Carregando informacoes...", 60, 212, 740, 190, 20, "#CFC8E6", false)
+  m.plotLabel = addLabel("Carregando informacoes...", 60, 212, 740, 190, 20, "0xCFC8E6FF", false)
   m.plotLabel.wrap = true
 
   if item.kind = "series"
-    m.episodeHint = addLabel("Carregando episodios...", 60, 420, 740, 30, 20, "#8E87A8", false)
+    m.episodeHint = addLabel("Carregando episodios...", 60, 420, 740, 30, 20, "0x8E87A8FF", false)
     enqueue("seriesInfo", apiUrl(m.creds, "action=get_series_info&series_id=" + item.id))
   else
     playBtn = addButton("Assistir", 60, 430, 240)
@@ -814,7 +814,7 @@ sub onSeriesInfo(res as Object)
   end if
 
   if eps.Count() = 0
-    addLabel("Nenhum episodio encontrado nesta serie.", 60, 430, 740, 30, 20, "#CFC8E6", false)
+    addLabel("Nenhum episodio encontrado nesta serie.", 60, 430, 740, 30, 20, "0xCFC8E6FF", false)
     m.backButton.setFocus(true)
     return
   end if

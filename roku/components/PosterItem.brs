@@ -11,7 +11,7 @@ sub init()
   m.initials.font = itemFont(40, true)
   m.badge.font = itemFont(17, false)
   m.title.font = itemFont(20, false)
-  m.badge.color = "#E7E2FF"
+  m.badge.color = "0xE7E2FFFF"
 end sub
 
 function itemFont(size as Integer, bold as Boolean) as Object
@@ -88,8 +88,8 @@ sub onFocus()
   focused = m.top.focusPercent > 0.01
   m.border.visible = focused
   if focused
-    m.bg.color = "#221D36"
+    m.bg.color = "0x221D36FF"
   else
-    m.bg.color = "#191627"
+    m.bg.color = "0x191627FF"
   end if
 end sub
