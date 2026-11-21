@@ -4,11 +4,6 @@ sub Main(args as Dynamic)
   screen.SetMessagePort(m.port)
   scene = screen.CreateScene("MainScene")
 
-  ' Deep link na abertura: os parâmetros chegam em args (contentId/mediatype)
-  if args <> invalid and type(args) = "roAssociativeArray"
-    scene.deepLink = args
-  end if
-
   ' Monitor de memória exigido pela certificação (ifAppMemoryMonitor).
   m.memory = CreateObject("roAppMemoryMonitor")
   m.memory.setMessagePort(m.port)
@@ -26,6 +21,13 @@ sub Main(args as Dynamic)
 
   screen.Show()
 
+  ' Deep link na abertura: os parâmetros chegam em args (contentId/mediatype).
+  ' O campo só é preenchido depois do Show() para que a MainView já esteja
+  ' inicializada quando receber o encaminhamento.
+  if args <> invalid and type(args) = "roAssociativeArray"
+    scene.deepLink = args
+  end if
+
   while true
     msg = wait(0, m.port)
     msgType = type(msg)
@@ -34,12 +36,12 @@ sub Main(args as Dynamic)
     else if msgType = "roAppMemoryNotificationEvent"
       info = msg.getInfo()
       if info <> invalid
-        print "Memoria: aviso " + toStr(info.memoryUsagePercent) + "%"
+        print "Memoria: aviso " & Str(info.memoryUsagePercent) & "%"
       end if
     else if msgType = "roDeviceInfoEvent"
       info = msg.getInfo()
       if info <> invalid and info.generalMemoryLevel <> invalid
-        print "Memoria: nivel geral " + info.generalMemoryLevel
+        print "Memoria: nivel geral " & Str(info.generalMemoryLevel)
         m.memLevel = info.generalMemoryLevel
       end if
     else if msgType = "roInputEvent"
@@ -47,7 +49,7 @@ sub Main(args as Dynamic)
       if msg.IsInput()
         info = msg.GetInfo()
         if info <> invalid and type(info) = "roAssociativeArray"
-          if info.DoesExist("contentid") or info.DoesExist("contentId")
+          if info.DoesExist("contentid") or info.DoesExist("contentId") then
             scene.deepLink = info
           end if
         end if
