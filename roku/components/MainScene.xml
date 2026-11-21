@@ -1,16 +1,8 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <component name="MainScene" extends="Scene">
   <script type="text/brightscript" uri="MainScene.brs" />
-  <interface>
-    <field id="deepLink" type="assocarray" onChange="onDeepLink" />
-  </interface>
   <children>
-    <!-- Base de diagnostico: fica atras da MainView. Se a MainView falhar,
-         esta tela escura com "NOX" aparece (prova que o SceneGraph montou).
-         Se a TV mostrar azul, o problema e o firmware/RSG, nao o codigo. -->
-    <Rectangle id="base" width="1280" height="720" color="0x1B1035FF" />
-    <Label id="baseLabel" translation="[48, 48]" width="400" height="60" text="NOX" color="0xFFFFFFFF" />
-    <MainView id="mainView" />
-    <MemoryTask id="memoryTask" />
+    <Rectangle id="base" width="1280" height="720" color="0x008800FF" />
+    <Label id="diag" translation="[60, 120]" width="1160" height="120" text="DIAG 2.0" color="0xFFFFFFFF" />
   </children>
 </component>
