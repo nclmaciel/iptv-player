@@ -5,6 +5,11 @@
     <field id="deepLink" type="assocarray" value="invalid" onChange="onDeepLink" />
   </interface>
   <children>
+    <!-- Base de diagnostico: fica atras da MainView. Se a MainView falhar,
+         esta tela escura com "NOX" aparece (prova que o SceneGraph montou).
+         Se a TV mostrar azul, o problema e o firmware/RSG, nao o codigo. -->
+    <Rectangle id="base" width="1280" height="720" color="#1B1035" />
+    <Label id="baseLabel" translation="[48, 48]" width="400" height="60" text="NOX" color="#FFFFFF" />
     <MainView id="mainView" />
     <MemoryTask id="memoryTask" />
   </children>
