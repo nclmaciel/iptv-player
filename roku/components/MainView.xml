@@ -3,7 +3,7 @@
   <script type="text/brightscript" uri="pkg:/components/util.brs" />
   <script type="text/brightscript" uri="MainView.brs" />
   <interface>
-    <field id="deepLink" type="assocarray" value="invalid" onChange="onDeepLink" />
+    <field id="deepLink" type="assocarray" onChange="onDeepLink" />
   </interface>
   <children>
     <ApiTask id="apiTask" />
