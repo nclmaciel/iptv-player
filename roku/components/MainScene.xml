@@ -3,6 +3,7 @@
   <script type="text/brightscript" uri="MainScene.brs" />
   <children>
     <Rectangle id="base" width="1280" height="720" color="0x008800FF" />
-    <Label id="diag" translation="[60, 120]" width="1160" height="120" text="DIAG 2.0" color="0xFFFFFFFF" />
+    <Label id="diag" translation="[60, 120]" width="1160" height="120" text="DIAG 2.1" color="0xFFFFFFFF" />
+    <MainView id="mainView" />
   </children>
 </component>
