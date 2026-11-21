@@ -3,9 +3,9 @@
 ' O Scene recebe os parâmetros de abertura do deep link (roku://?contentId=...)
 ' e os encaminha para a MainView, que resolve o conteúdo e toca.
 '
-' Também trata os avisos de memória exigidos pela certificação: o
-' roAppMemoryMonitor e o roDeviceInfo mandam eventos para o message port da
-' Scene, e o handler registra o nível para o log do canal.
+' O monitor de memória (roAppMemoryMonitor) roda em components/MemoryTask,
+' em thread separada: a API só existe no Roku OS 15.1+ e um erro aqui não
+' pode derrubar a tela do canal.
 
 ' ------------------------------------------------------------------
 ' Deep linking
@@ -23,23 +23,11 @@ sub onDeepLink()
 end sub
 
 ' ------------------------------------------------------------------
-' Eventos de memória
+' Eventos da Scene
 ' ------------------------------------------------------------------
 
 sub onMessage(msg as Object)
-  msgType = type(msg)
-  if msgType = "roAppMemoryNotificationEvent"
-    info = msg.getInfo()
-    if info <> invalid
-      print "Memory alert: " & Str(info.memoryUsagePercent) & "%"
-    end if
-  else if msgType = "roDeviceInfoEvent"
-    info = msg.getInfo()
-    if info <> invalid and info.generalMemoryLevel <> invalid
-      print "General memory level: " & Str(info.generalMemoryLevel)
-    end if
-  end if
-  if msgType = "roSGScreenEvent"
+  if type(msg) = "roSGScreenEvent" then
     if msg.IsScreenClosed() then return
   end if
 end sub

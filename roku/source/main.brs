@@ -4,20 +4,10 @@ sub Main(args as Dynamic)
   screen.SetMessagePort(m.port)
   scene = screen.CreateScene("MainScene")
 
-  ' Monitor de memória exigido pela certificação (ifAppMemoryMonitor).
-  m.memory = CreateObject("roAppMemoryMonitor")
-  m.memory.setMessagePort(m.port)
-  m.memory.EnableMemoryWarningEvent(true)
-  limit = m.memory.GetChannelMemoryLimit()
-  m.memLimit = limit.maxForegroundMemory
-  m.memAvailable = m.memory.GetChannelAvailableMemory()
-  m.memPercent = m.memory.GetMemoryLimitPercent()
-
-  ' Evento de memória geral via roDeviceInfo.
-  m.deviceInfo = CreateObject("roDeviceInfo")
-  m.deviceInfo.setMessagePort(m.port)
-  m.deviceInfo.EnableLowGeneralMemoryEvent(true)
-  m.memLevel = m.deviceInfo.GetGeneralMemoryLevel()
+  ' NOTA: o monitor de memória (roAppMemoryMonitor) vive numa Task própria
+  ' (components/MemoryTask). Criar esse componente aqui quebraria o canal
+  ' em firmwares antigos (a API só existe no Roku OS 15.1+) porque o erro
+  ' aconteceria antes do screen.Show(), deixando a tela preta.
 
   screen.Show()
 
@@ -33,17 +23,6 @@ sub Main(args as Dynamic)
     msgType = type(msg)
     if msgType = "roSGScreenEvent"
       if msg.IsScreenClosed() then return
-    else if msgType = "roAppMemoryNotificationEvent"
-      info = msg.getInfo()
-      if info <> invalid
-        print "Memoria: aviso " & Str(info.memoryUsagePercent) & "%"
-      end if
-    else if msgType = "roDeviceInfoEvent"
-      info = msg.getInfo()
-      if info <> invalid and info.generalMemoryLevel <> invalid
-        print "Memoria: nivel geral " & Str(info.generalMemoryLevel)
-        m.memLevel = info.generalMemoryLevel
-      end if
     else if msgType = "roInputEvent"
       ' Deep link enquanto o canal está aberto (busca por voz, banners)
       if msg.IsInput()

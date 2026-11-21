@@ -6,5 +6,6 @@
   </interface>
   <children>
     <MainView id="mainView" />
+    <MemoryTask id="memoryTask" />
   </children>
 </component>
