@@ -1,6 +1,5 @@
-' Player em tela cheia. Recebe uma lista de enderecos possiveis para o
-' mesmo titulo (HLS primeiro, porque o Roku nao toca TS cru) e tenta o
-' proximo quando um falha.
+' Player em tela cheia. Recebe os enderecos possiveis do mesmo titulo
+' (HLS primeiro) e tenta o proximo quando um falha.
 
 sub init()
   m.video = m.top.findNode("video")
@@ -10,6 +9,7 @@ sub init()
   m.urls = []
   m.index = 0
   m.isClosed = false
+  m.top.setFocus(true)
 end sub
 
 sub onTitle()
@@ -44,7 +44,7 @@ sub playCurrent()
   m.video.control = "play"
   m.status.visible = true
   m.status.text = "Carregando..."
-  m.video.setFocus(true)
+  m.top.setFocus(true)
 end sub
 
 sub onVideoState()
@@ -55,6 +55,13 @@ sub onVideoState()
   else if state = "buffering"
     m.status.visible = true
     m.status.text = "Carregando..."
+  else if state = "finished"
+    if m.urls.Count() > 1 and m.index + 1 < m.urls.Count()
+      m.index = m.index + 1
+      playCurrent()
+    else
+      closeSelf()
+    end if
   else if state = "error"
     m.index = m.index + 1
     if m.index < m.urls.Count()
@@ -62,7 +69,7 @@ sub onVideoState()
     else
       detail = "Erro " + numStr(m.video.errorCode) + "."
       if toStr(m.video.errorStr) <> "" then detail = detail + " " + toStr(m.video.errorStr)
-      fail(detail + " Volte e tente outro titulo ou outro formato.")
+      fail(detail + " Volte e tente outro titulo.")
     end if
   end if
 end sub
@@ -71,7 +78,7 @@ sub fail(message as String)
   m.video.control = "stop"
   m.status.visible = true
   m.status.text = message
-  m.video.setFocus(true)
+  m.top.setFocus(true)
 end sub
 
 sub closeSelf()
@@ -82,9 +89,22 @@ sub closeSelf()
 end sub
 
 function onKeyEvent(key as String, press as Boolean) as Boolean
-  if press and key = "back"
+  if not press then return false
+
+  if key = "back"
     closeSelf()
     return true
   end if
+
+  if key = "play"
+    state = m.video.state
+    if state = "playing"
+      m.video.control = "pause"
+    else if state = "paused"
+      m.video.control = "resume"
+    end if
+    return true
+  end if
+
   return false
 end function

@@ -10,9 +10,9 @@
   <children>
     <Rectangle id="bg" width="1280" height="720" color="0x000000FF" />
     <Video id="video" width="1280" height="720" />
-    <Rectangle id="bar" translation="[0, 630]" width="1280" height="90" color="0x14121EFF" />
-    <Label id="caption" translation="[48, 656]" width="800" height="40" color="0xFFFFFFFF" />
-    <Label id="hint" translation="[960, 656]" width="280" height="40" horizAlign="right" color="0x9D7BFFFF" text="Back: sair" />
+    <Rectangle id="bar" translation="[0, 636]" width="1280" height="84" color="0x0B0915E6" />
+    <Label id="caption" translation="[48, 658]" width="760" height="40" color="0xFFFFFFFF" />
+    <Label id="hint" translation="[820, 658]" width="420" height="40" horizAlign="right" color="0x8E87A8FF" text="OK: pausar   Back: sair" />
     <Label id="status" translation="[180, 310]" width="920" height="90" horizAlign="center" color="0xFFFFFFFF" text="Carregando..." />
   </children>
 </component>

@@ -1,17 +1,20 @@
+' Capa de um item da grade (RowList).
+' A geometria vem do XML (180x258 de capa + 42 de titulo).
+
 sub init()
-  m.border = m.top.findNode("border")
+  m.glow = m.top.findNode("glow")
   m.bg = m.top.findNode("bg")
   m.poster = m.top.findNode("poster")
   m.initials = m.top.findNode("initials")
+  m.shade = m.top.findNode("shade")
   m.badge = m.top.findNode("badge")
   m.title = m.top.findNode("title")
 
-  'size do item é definido pelo RowList (rowItemSize); Group não tem
-'width/height, e o boundingRect sai do retângulo interno de 200x300.
-  m.initials.font = itemFont(40, true)
-  m.badge.font = itemFont(17, false)
-  m.title.font = itemFont(20, false)
-  m.badge.color = "0xE7E2FFFF"
+  m.initials.font = itemFont(34, true)
+  m.badge.font = itemFont(13, true)
+  m.title.font = itemFont(16, false)
+  m.badge.color = "0xFFFFFFFF"
+  m.shade.visible = false
 end sub
 
 function itemFont(size as Integer, bold as Boolean) as Object
@@ -37,28 +40,29 @@ sub onContent()
   item = m.top.itemContent
   if item = invalid then return
 
-  title = fieldText(item, "title")
-  if title = "" then title = fieldText(item, "noxTitle")
+  title = fieldText(item, "noxTitle")
+  if title = "" then title = fieldText(item, "title")
   m.title.text = title
 
   poster = fieldText(item, "noxPoster")
-  if poster = ""
-    poster = fieldText(item, "HDPosterUrl")
-  end if
-  if poster = ""
-    poster = fieldText(item, "SDPosterUrl")
-  end if
+  if poster = "" then poster = fieldText(item, "HDPosterUrl")
+  if poster = "" then poster = fieldText(item, "SDPosterUrl")
+
   m.poster.uri = ""
   m.poster.uri = poster
 
   rating = fieldText(item, "noxRating")
   kind = fieldText(item, "noxKind")
-  if rating <> ""
-    m.badge.text = "★ " + rating
-  else if kind = "live"
-    m.badge.text = "AO VIVO"
+
+  badge = ""
+  if rating <> "" then badge = "NOTA " + rating
+  if kind = "live" and rating = "" then badge = "AO VIVO"
+
+  m.badge.text = badge
+  if badge = ""
+    m.shade.visible = false
   else
-    m.badge.text = ""
+    m.shade.visible = true
   end if
 
   if poster = ""
@@ -86,10 +90,12 @@ end function
 
 sub onFocus()
   focused = m.top.focusPercent > 0.01
-  m.border.visible = focused
+  m.glow.visible = focused
   if focused
-    m.bg.color = "0x221D36FF"
+    m.bg.color = "0x241D3DFF"
+    m.title.color = "0xFFFFFFFF"
   else
-    m.bg.color = "0x191627FF"
+    m.bg.color = "0x1A152BFF"
+    m.title.color = "0xD6D2E6FF"
   end if
 end sub

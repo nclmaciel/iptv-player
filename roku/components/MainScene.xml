@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <component name="MainScene" extends="Scene">
   <script type="text/brightscript" uri="MainScene.brs" />
+  <interface>
+    <field id="deepLink" type="assocarray" onChange="onDeepLink" />
+  </interface>
   <children>
-    <Rectangle id="base" width="1280" height="720" color="0x008800FF" />
-    <Label id="diag" translation="[60, 120]" width="1160" height="120" text="DIAG 2.1" color="0xFFFFFFFF" />
     <MainView id="mainView" />
   </children>
 </component>

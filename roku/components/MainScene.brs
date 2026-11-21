@@ -1,12 +1,33 @@
-' Diagnóstico: cena + MainView, sem deep link e sem monitor de memória.
+' Cena raiz do canal. Nao coloca foco aqui: quem recebe o controle
+' remoto e o menu/grade da MainView.
 
 sub init()
   m.top.backgroundUri = ""
-  m.top.backgroundColor = "0x008800FF"
-  ' IMPORTANTE: não chamar m.top.setFocus(true) aqui. A MainView já coloca
-  ' o foco no botão "Conectar"; focar a Scene depois rouba o foco e o
-  ' controle remoto para de responder.
-  label = m.top.findNode("diag")
-  if label <> invalid then label.text = "DIAG 2.2 - cena ok"
-  print "DIAG 2.2: MainScene init"
+  m.top.backgroundColor = "0x0B0915FF"
+end sub
+
+' Chamado pelo source/main.brs depois de screen.Show(). Foco definido no
+' init dos componentes se perde quando a cena e exibida, por isso o foco
+' e reaplicado neste ponto.
+sub focusInitial()
+  view = m.top.findNode("mainView")
+  if view <> invalid then view.callFunc("focusDefault", {})
+end sub
+
+' Parametros de abertura (roku://?contentId=...).
+sub applyArgs(args as Dynamic)
+  if args = invalid then return
+  if type(args) <> "roAssociativeArray" then return
+  if args.Count() = 0 then return
+
+  view = m.top.findNode("mainView")
+  if view <> invalid then view.deepLink = args
+end sub
+
+' Campo deepLink da cena (usado tambem por testes via ECP).
+sub onDeepLink()
+  args = m.top.deepLink
+  if args = invalid then return
+  view = m.top.findNode("mainView")
+  if view <> invalid then view.deepLink = args
 end sub
