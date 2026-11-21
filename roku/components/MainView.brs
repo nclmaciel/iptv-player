@@ -30,6 +30,8 @@ sub init()
   m.searchTerm = ""
   m.list = invalid
   m.player = invalid
+  m.urlDialog = invalid
+  m.searchDialog = invalid
 
   m.deepLink = invalid
   m.deepLinkAuto = false
@@ -192,26 +194,29 @@ sub showSetup()
   desc = addLabel("Cole a URL da sua playlist (Xtream / M3U). A URL fica salva nesta TV e so e lida pelo seu provedor quando voce pedir.", 60, 168, 1060, 60, 18, "#8E87A8", false)
   desc.wrap = true
 
-  m.textBox = CreateObject("roSGNode", "TextBox")
-  m.textBox.translation = [60, 246]
-  m.textBox.width = 1060
-  m.textBox.height = 54
-  m.textBox.text = m.savedUrl
-  m.textBox.hintText = "http://servidor:8080/get.php?username=SEU_USUARIO&password=SUA_SENHA&type=m3u_plus"
-  m.ui.appendChild(m.textBox)
+  ' O nó TextBox não existe no SceneGraph. A entrada de texto usa o
+  ' StandardKeyboardDialog (o mesmo do teclado de busca), que abre o teclado
+  ' virtual da TV e devolve o texto digitado.
+  if m.savedUrl <> ""
+    addLabel("URL salva nesta TV:", 60, 250, 1060, 26, 16, "#8E87A8", false)
+    saved = addLabel(m.savedUrl, 60, 282, 1060, 54, 18, "#FFFFFF", false)
+    saved.wrap = true
+  else
+    addLabel("Nenhuma URL salva nesta TV ainda.", 60, 260, 1060, 30, 18, "#8E87A8", false)
+  end if
 
-  connectBtn = addButton("Conectar", 60, 320, 220)
+  connectBtn = addButton("Conectar", 60, 350, 220)
   connectBtn.observeField("buttonSelected", "onConnect")
 
-  clearBtn = addButton("Limpar", 300, 320, 160)
+  clearBtn = addButton("Limpar", 300, 350, 160)
   clearBtn.observeField("buttonSelected", "onClearPlaylist")
 
-  m.statusText = addLabel("", 60, 400, 1060, 80, 18, "#F0A0A0", false)
+  m.statusText = addLabel("", 60, 420, 1060, 80, 18, "#F0A0A0", false)
   m.statusText.wrap = true
 
   addLabel("Exemplo de URL aceita: http://servidor:8080/get.php?username=USUARIO&password=SENHA&type=m3u_plus", 60, 640, 1060, 24, 14, "#6C6690", false)
 
-  m.textBox.setFocus(true)
+  connectBtn.setFocus(true)
 end sub
 
 sub showLoading(text as String)
@@ -274,7 +279,27 @@ end sub
 ' ------------------------------------------------------------------
 
 sub onConnect()
-  connect(m.textBox.text)
+  ' Abre o teclado da TV para digitar a URL da playlist.
+  dialog = CreateObject("roSGNode", "StandardKeyboardDialog")
+  dialog.title = "URL da playlist (Xtream)"
+  dialog.text = m.savedUrl
+  dialog.buttons = ["Conectar", "Cancelar"]
+  dialog.observeField("buttonSelected", "onUrlDialogButton")
+  m.urlDialog = dialog
+  scene = m.top.getScene()
+  if scene <> invalid then scene.dialog = dialog
+end sub
+
+sub onUrlDialogButton()
+  dialog = m.urlDialog
+  if dialog = invalid then return
+  idx = 1
+  value = dialog.buttonSelected
+  if value <> invalid then idx = value
+  url = toStr(dialog.text).Trim()
+  m.urlDialog = invalid
+  dialog.close = true
+  if idx = 0 and url <> "" then connect(url)
 end sub
 
 sub onClearPlaylist()
@@ -282,8 +307,8 @@ sub onClearPlaylist()
   sec.Delete("playlist")
   sec.Flush()
   m.savedUrl = ""
-  if m.textBox <> invalid then m.textBox.text = ""
   if m.statusText <> invalid then m.statusText.text = "URL removida desta TV."
+  showSetup()
 end sub
 
 sub onRetry()

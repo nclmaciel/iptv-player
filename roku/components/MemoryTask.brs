@@ -26,9 +26,9 @@ sub runTask()
 
   limit = monitor.GetChannelMemoryLimit()
   if limit <> invalid then
-    print "Memory limit (foreground): " & Str(limit.maxForegroundMemory)
+    print "Memory limit (foreground): " + Str(limit.maxForegroundMemory)
   end if
-  print "Memory available: " & Str(monitor.GetChannelAvailableMemory())
+  print "Memory available: " + Str(monitor.GetChannelAvailableMemory())
 
   while true
     event = wait(0, port)
@@ -36,7 +36,7 @@ sub runTask()
     if type(event) = "roAppMemoryNotificationEvent" then
       info = event.getInfo()
       if info <> invalid then
-        print "Memory alert: " & Str(info.memoryUsagePercent) & "%"
+        print "Memory alert: " + Str(info.memoryUsagePercent) + "%"
       end if
     end if
   end while

@@ -13,3 +13,6 @@ Thumbs.db
 
 # Pacote assinado do canal (.pkg) - binario grande, fica fora do Git.
 roku/release/
+
+# Saida do compilador BrightScript (staging de deploy).
+out/

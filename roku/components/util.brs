@@ -289,13 +289,13 @@ function cleanTitle(value as String) as String
   for pass = 1 to 3
     last = Right(t, 1)
     if last = "]"
-      pos = lastCharIndex(t, "[")
-      if pos > 0 then t = Left(t, pos - 1).Trim()
+      bracketPos = lastCharIndex(t, "[")
+      if bracketPos > 0 then t = Left(t, bracketPos - 1).Trim()
     else if last = ")"
-      pos = lastCharIndex(t, "(")
-      if pos > 0
-        inside = Mid(t, pos + 1, Len(t) - pos - 1)
-        if Len(inside) = 4 and isDigits(inside) then t = Left(t, pos - 1).Trim()
+      bracketPos = lastCharIndex(t, "(")
+      if bracketPos > 0
+        inside = Mid(t, bracketPos + 1, Len(t) - bracketPos - 1)
+        if Len(inside) = 4 and isDigits(inside) then t = Left(t, bracketPos - 1).Trim()
       end if
     end if
   end for
@@ -400,6 +400,8 @@ sub sortEpisodes(eps as Object)
       end if
     end for
   end for
+end sub
+
 ' ------------------------------------------------------------------
 ' Playlist de demonstração publicada pelo projeto (conteúdo livre).
 ' Usada pelo deep linking numa instalação sem playlist propria, porque
@@ -441,4 +443,3 @@ function findById(list as Object, id as String) as Dynamic
   end for
   return invalid
 end function
-end sub
