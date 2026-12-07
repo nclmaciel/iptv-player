@@ -1,71 +1,123 @@
 # Nox Player
 
-Player de IPTV em que **o usuário informa a própria playlist**. Não existe
-playlist padrão, conteúdo embutido, conta nem coleta de dados: a URL digitada
-fica somente no aparelho.
+Player de IPTV **para desktop** (Windows), feito em Electron. O usuário informa
+a própria playlist **M3U/M3U_plus por URL** e o app baixa, indexa e toca os
+canais — sem conta, sem conteúdo embutido e sem enviar nada para nenhum
+servidor nosso.
 
-O projeto tem **duas versões independentes**, cada uma na sua pasta, com
-instruções próprias:
+```
+npm install          # uma vez
+npm run desktop      # abre o app
+npm test             # 145 testes (node:test, sem framework)
+npm run desktop:dist # gera o instalador em dist-electron/
+```
 
-| Versão | Pasta | Como se usa | Documentação |
-|---|---|---|---|
-| **Web** (navegador) | [`web/`](web/README.md) | Site publicado, ou `npm start` na máquina | [`web/README.md`](web/README.md) |
-| **Roku TV** (canal nativo) | [`roku/`](roku/README.md) | Sideload do `.zip` no modo desenvolvedor | [`roku/README.md`](roku/README.md) |
+## Por que é um app de mesa e não um site
 
-As duas seguem as mesmas regras de produto: filtro de conteúdo adulto,
-títulos sem ano, busca e reprodução direto do provedor escolhido pelo usuário.
+Provedores de IPTV costumam **bloquear redes de datacenter** (Cloudflare,
+Vercel/AWS): o pedido sai de lá e o painel responde `404`/`403` em vez do
+conteúdo. Somando os outros dois bloqueios do navegador, um site publicado não
+consegue falar com a maioria dos painéis:
 
-## Versão web
+| Barreira | No navegador | No app |
+|---|---|---|
+| Sem CORS no `get.php` (M3U) | o JS não lê a playlist | `node:http` lê normal |
+| Playlist só em HTTP | *mixed content* dentro de página HTTPS | a tela local é HTTP |
+| IP de datacenter bloqueado | 404/403 | sai pelo **IP residencial de quem assina** |
+
+O app embala o mesmo player web (`public/`) e o mesmo servidor (`server.js`) —
+a diferença é **quem faz a requisição**.
+
+## Como funciona
+
+```
+electron/main.cjs   casca: sobe o servidor como processo filho e abre a janela
+server.js           Node: baixa a playlist/EPG, indexa, expõe /api/* e faz o
+                    proxy dos streams (CORS, Range, reconexão de MPEG-TS)
+lib/                parser de M3U, categorias Xtream, VOD, EPG (XMLTV), proxy
+public/             a interface (index.html, css/, js/, img/, vendor/)
+tests/              node:test
+```
+
+- O servidor escuta em `127.0.0.1:4300` — só na máquina de quem assine.
+- O binário do Electron também roda como Node (`ELECTRON_RUN_AS_NODE`), então
+  quem instala **não precisa ter o Node**.
+- Cache e PIN ficam em `%APPDATA%\iptv-player\` (`cache/`, `config.json`,
+  `server.log`), nunca na pasta de instalação.
+
+## Usando
+
+1. Abra o app e vá em **Playlists → Adicionar playlist**.
+2. Cole a URL do seu provedor, por exemplo
+   `http://meuprovedor.com/get.php?username=USUARIO&password=SENHA&type=m3u_plus`.
+3. **Usar**. A URL (com usuário e senha) fica **somente** no seu computador.
+
+Para experimentar sem provedor nenhum, use a playlist de demonstração que o
+próprio app gera (três canais públicos da internet, com EPG):
+
+```
+http://127.0.0.1:4300/demo/demo.m3u
+http://127.0.0.1:4300/demo/epg.xml
+```
+
+**Controle dos pais:** as categorias adultas ficam trancadas. O PIN (4 dígitos)
+é gravado pelo app em `%APPDATA%\iptv-player\config.json`; o padrão é `0000`.
+
+### Bandeja do sistema
+
+O **X** da janela **encerra o app** (e o servidor local junto). Quem prefere
+deixar o player na bandeja, com o servidor no ar, pode minimizar para lá pelo
+menu **Ver → Minimizar para a bandeja** — aí o próximo play abre mais rápido.
+Para reabrir: ícone da bandeja. Para sair de verdade: menu da bandeja → **Sair**,
+ou **Arquivo → Sair** (Alt+F4).
+
+Quem preferir que o app suba já escondido, em vez de abrir a janela:
 
 ```bash
-cd web
-npm install     # se ainda não houver node_modules
-npm start       # http://127.0.0.1:4300
-npm test        # 159 testes
+npm run desktop -- --tray     # ou NOX_START_HIDDEN=1
 ```
 
-O site publicado sai de `web/public/` (o `vercel.json` e o `.vercelignore`
-ficam em `web/`); o proxy CORS é o Worker em `web/worker/`.
+## Configuração
 
-Páginas legais publicadas junto com o site:
-
-```
-https://noxplayer-web.vercel.app/legal/privacy
-https://noxplayer-web.vercel.app/legal/terms
-https://noxplayer-web.vercel.app/legal/about
-```
-
-## Versão Roku
-
-Pacote pronto: [`roku/nox-player-roku.zip`](roku/nox-player-roku.zip).
-
-1. Ativar o **modo desenvolvedor** na TV e anotar o IP.
-2. No PC, abrir `http://<ip-da-tv>/` e enviar o `.zip` em *Upload*.
-3. Abrir o canal **Nox Player** e informar a URL da playlist.
-
-Passo a passo completo (incluindo como recriar o pacote) em
-[`roku/README.md`](roku/README.md).
-
-## Modo demonstração
-
-Para testar sem ter playlist própria, o site publica uma playlist de
-demonstração — só conteúdo público e livre (nenhum vídeo é hospedado por nós):
-
-| Versão | URL |
+| Variável | Efeito |
 |---|---|
-| Web (M3U) | `https://noxplayer-web.vercel.app/demo/demo.m3u` |
-| Roku (Xtream) | `https://noxplayer-web.vercel.app/get.php?username=demo&password=demo&type=m3u_plus` |
+| `PORT` | porta do servidor local (padrão `4300`) |
+| `HOST` | interface de escuta (padrão `127.0.0.1`; `0.0.0.0` libera a rede local) |
+| `NOX_CACHE_DIR` | onde ficam as playlists baixadas (padrão `.cache/`) |
+| `NOX_CONFIG` | caminho do `config.json` |
 
-O catálogo da demo é editável em `web/api/demo-catalog.js`; os endpoints ficam
-em `web/api/` e o roteamento em `web/vercel.json`.
+Exemplo (porta diferente, acesso pela rede de casa):
 
-## Estrutura
-
-```
-web/    site, servidor local, Worker, API de demonstração e testes
-roku/   canal SceneGraph/BrightScript + zip de sideload
+```bash
+PORT=4301 HOST=0.0.0.0 npm run desktop
 ```
 
-Cada pasta é autossuficiente: dá para trabalhar e publicar em uma sem tocar
-na outra. O que é comum às duas versões é a regra de negócio (sem playlist
-padrão, sem conteúdo adulto), não o código — o Roku não roda JavaScript.
+## Publicar para outras pessoas
+
+```bash
+npm run desktop:dir    # só gera a pasta dist-electron/win-unpacked (teste)
+npm run desktop:dist   # gera instalador (NSIS) + portable em dist-electron/
+```
+
+Sem certificado de código, o Windows mostra o aviso do SmartScreen — para os
+primeiros testadores, "executar assim mesmo".
+
+**Limite que o app não resolve:** a maioria dos painéis libera **1 conexão
+simultânea por conta** (`max_connections`). Cada pessoa precisa da **própria**
+playlist; duas pessoas assistindo ao mesmo tempo derruba uma da outra — isso é
+do provedor, não do app. Se o painel amarrou a conta ao IP de quem a criou, o
+app instalado em outra casa vai tomar o mesmo `404`: peça a liberação ao
+provedor.
+
+## Quando algo não abre
+
+1. Olhe `%APPDATA%\iptv-player\server.log` — quase sempre é a **porta 4300
+   ocupada** (feche o outro processo ou use `PORT=4301`).
+2. `npm test` precisa estar verde: são 145 testes do servidor, do parser e do
+   player.
+3. Provedor fora do ar: o carregamento falha com o motivo do erro e o app
+   continua utilizável (o catálogo fica vazio até a conexão voltar). A playlist
+   e o EPG **não** ficam guardados em disco: cada abertura busca a lista atual
+   do provedor.
+4. Se o servidor do app cair depois de iniciado, o Electron o recoloca no ar
+   sozinho e recarrega a janela; se não conseguir, mostra o caminho do log.

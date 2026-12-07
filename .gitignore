@@ -1,7 +1,7 @@
 # Credenciais do provedor (playlist/EPG padrao) - nao versionar.
 config.json
 
-# Cache em disco das playlists (a M3U bruta): e' grande e se reconstroi.
+# Cache em disco das playlists (a M3U bruta): e' grande e se reconstrói.
 .cache/
 
 node_modules/
@@ -9,10 +9,5 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 
-.vercel
-
-# Pacote assinado do canal (.pkg) - binario grande, fica fora do Git.
-roku/release/
-
-# Saida do compilador BrightScript (staging de deploy).
-out/
+# Saida do electron-builder (instalador/portable do app de mesa).
+dist-electron/

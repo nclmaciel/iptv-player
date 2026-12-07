@@ -1,7 +1,0 @@
-#EXTM3U
-#EXTINF:-1 tvg-id="demo.hls" tvg-name="Canal HLS" group-title="Demonstracao | HLS",Canal HLS
-https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
-#EXTINF:-1 tvg-id="demo.live" tvg-name="Canal Ao Vivo" group-title="Demonstracao | Ao Vivo",Canal Ao Vivo
-https://test-streams.mux.dev/test_001/stream.m3u8
-#EXTINF:-1 tvg-id="demo.movie" tvg-name="Filme Demonstracao" group-title="Demonstracao | VOD",Filme Demonstracao
-https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4

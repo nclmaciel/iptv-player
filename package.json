@@ -1,0 +1,71 @@
+{
+  "name": "iptv-player",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Nox Player web: M3U via URL, proxy local (CORS), busca, favoritos, grupos e EPG (XMLTV)",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "start": "node --max-old-space-size=4096 server.js",
+    "dev": "node --watch --max-old-space-size=4096 server.js",
+    "test": "node --test \"tests/*.test.js\"",
+    "desktop": "electron .",
+    "desktop:dir": "electron-builder --dir",
+    "desktop:dist": "electron-builder"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.noxplayer.app",
+    "productName": "Nox Player",
+    "publish": {
+      "provider": "github",
+      "owner": "nclmaciel",
+      "repo": "iptv-player",
+      "releaseType": "release"
+    },
+    "directories": {
+      "output": "dist-electron"
+    },
+    "files": [
+      "electron/**",
+      "server.js",
+      "lib/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "server.js",
+        "to": "app/server.js"
+      },
+      {
+        "from": "lib",
+        "to": "app/lib"
+      },
+      {
+        "from": "public",
+        "to": "app/public"
+      }
+    ],
+    "win": {
+      "icon": "public/img/nox.ico",
+      "target": [
+        "portable",
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

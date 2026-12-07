@@ -1,7 +1,0 @@
-# Origens do front-end que podem chamar o Worker (separadas por virgula).
-# Exemplo: https://nox-player.vercel.app
-ALLOWED_ORIGINS=
-
-# Alguns provedores aceitam melhor um User-Agent de navegador. Vazio usa o
-# User-Agent padrao do Cloudflare, que tambem funciona na maioria dos casos.
-UPSTREAM_USER_AGENT=
