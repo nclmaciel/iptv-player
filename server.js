@@ -48,6 +48,11 @@ import {
   diskCacheStatus,
   rememberUrl,
   removeCache,
+  readPlaylistCache,
+  savePlaylistCache,
+  readEpgCache,
+  saveEpgCache,
+  knownUrls,
 } from './lib/diskcache.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -438,6 +443,26 @@ async function providerCategories(creds) {
  * @param {object} playlist indice devolvido por parseM3U
  * @returns {Promise<{data: object, apiCategories: object|null}>}
  */
+/**
+ * O cache dura o DIA: playlist (90 MB) e EPG (7 MB) so' sao buscados do
+ * provedor na primeira entrada do dia. Nas entradas seguintes o servidor le o
+ * que ja' baixou hoje e devolve na hora — sem tocar no provedor.
+ *
+ * A data oficial e' a da gravacao (`savedAt`), nao a do relogio de quem
+ * pergunta: assim a regra e' a mesma para o app e para o navegador.
+ *
+ * @param {number} ts quando o cache foi gravado
+ * @returns {boolean} true se foi hoje
+ */
+function guardadoHoje(ts) {
+  if (!ts) return false;
+  const antes = new Date(ts);
+  const agora = new Date();
+  return antes.getFullYear() === agora.getFullYear()
+    && antes.getMonth() === agora.getMonth()
+    && antes.getDate() === agora.getDate();
+}
+
 async function organizeWithProvider(playlist) {
   const creds = playlistCreds(playlist.sourceUrl);
   if (!creds) return { data: organizeCategories(playlist, null), apiCategories: null };
@@ -470,6 +495,49 @@ async function loadPlaylist(rawUrl, refresh = false) {
     loadingState.set(key, state);
     const started = Date.now();
 
+    // --- cache do dia ---------------------------------------------------
+    // Se esta playlist ja' foi buscada hoje, nao baixa os 90 MB de novo: le o
+    // que ficou gravado e reindexa. `refresh=1` (o botao "Recarregar" e a
+    // primeira entrada do dia) ignora o cache e busca do provedor.
+    if (!refresh) {
+      const salvo = await readPlaylistCache(key).catch(() => null);
+      if (salvo && guardadoHoje(salvo.meta && salvo.meta.savedAt)) {
+        try {
+          state.state = 'parsing';
+          state.message = 'Restaurando a playlist de hoje...';
+          const parsed = await parseM3U(salvo.m3u, key, (lines, channels) => {
+            state.message = `Indexando canais... (${channels.toLocaleString('pt-BR')})`;
+          });
+          // As categorias oficiais do provedor foram gravadas junto: sem elas a
+          // lista de categorias voltaria a ser a dos grupos da M3U.
+          const data = organizeCategories(parsed, salvo.meta.categories || null);
+          data.adult = analyzeAdultContent(data);
+          currentPlaylist = data;
+          rememberUrl(key).catch(() => { /* lista de URLs e' um extra */ });
+          loadingState.set(key, {
+            state: 'ready',
+            bytes: salvo.meta.bytes || data.bytes,
+            total: salvo.meta.bytes || data.bytes,
+            message: 'Pronto.',
+          });
+          return {
+            data,
+            stats: {
+              total: data.total,
+              bytes: data.bytes,
+              fetchMs: 0,
+              parseMs: Date.now() - started,
+              organizeMs: 0,
+              cached: true,
+            },
+          };
+        } catch (err) {
+          // Cache corrompido/ilegivel: segue para o download normal.
+          console.warn('[playlist] cache do dia nao pode ser restaurado:', describeError(err));
+        }
+      }
+    }
+
     try {
       const text = await fetchTextWithRetry(target, state, 3, problemaDaPlaylist);
       state.state = 'parsing';
@@ -499,8 +567,17 @@ async function loadPlaylist(rawUrl, refresh = false) {
         organizeMs,
         cached: false,
       };
-      // Nada e' guardado: a playlist so vive nesta sessao, em memoria, para
-      // as consultas seguintes. Disco e cache LRU ficam de fora.
+      // Guarda em disco o que acabou de baixar: e' o que poupa o download de 90 MB
+      // nas proximas entradas do app HOJE. Falha ao gravar nao impede o uso —
+      // so' faz a proxima entrada baixar de novo.
+      savePlaylistCache(key, {
+        m3u: text,
+        categories: apiCategories || null,
+        stats,
+      }).catch((err) => {
+        console.warn('[playlist] nao foi possivel gravar o cache do dia:', describeError(err));
+      });
+      // A playlist tambem fica em memoria para as consultas seguintes.
       currentPlaylist = data;
       // A URL fica na lista de "ja usadas" (so o endereco, nunca a M3U).
       rememberUrl(key).catch(() => { /* lista de URLs e' um extra: nao e' critico */ });
@@ -640,7 +717,7 @@ async function loadEpg(rawUrl, refresh = false) {
   if (!target) throw new Error('URL do EPG invalida (use http/https).');
   const key = target.toString();
 
-  // Sem cache de EPG (a pedido): toda carga busca o XMLTV de novo.
+  // Cache do dia (ver loadPlaylist): o XMLTV so' e' buscado na primeira entrada do dia.
 
   const pending = pendingEpg.get(key);
   if (pending && !refresh) return pending;
@@ -649,6 +726,34 @@ async function loadEpg(rawUrl, refresh = false) {
     const state = { state: 'downloading', bytes: 0, total: 0, message: 'Baixando EPG...' };
     loadingState.set(`epg:${key}`, state);
     const started = Date.now();
+
+    // --- cache do dia ---------------------------------------------------
+    // Se o XMLTV deste EPG ja' foi buscado hoje, nao baixa os 7 MB de novo:
+    // le o que ficou gravado e reindexa. `refresh=1` (a primeira entrada do
+    // dia e o botao "Recarregar") ignora o cache e busca do provedor.
+    if (!refresh) {
+      const salvo = await readEpgCache(key).catch(() => null);
+      if (salvo && guardadoHoje(salvo.meta && salvo.meta.savedAt)) {
+        try {
+          state.state = 'parsing';
+          state.message = 'Restaurando a programacao de hoje...';
+          const data = await parseEpg(salvo.xml);
+          const stats = {
+            channels: data.channelCount,
+            programmes: data.programmeCount,
+            bytes: data.bytes,
+            ms: Date.now() - started,
+            cached: true,
+          };
+          currentEpg = data;
+          currentEpgUrl = key;
+          loadingState.set(`epg:${key}`, { state: 'ready', bytes: data.bytes, total: data.bytes, message: 'Pronto.' });
+          return { data, stats };
+        } catch (err) {
+          console.warn('[epg] cache do dia nao pode ser restaurado:', describeError(err));
+        }
+      }
+    }
 
     try {
       const text = await fetchTextWithRetry(target, state, 3, problemaDoEpg);
@@ -662,7 +767,10 @@ async function loadEpg(rawUrl, refresh = false) {
         ms: Date.now() - started,
         cached: false,
       };
-      // Nada e' guardado: a programacao so vive nesta sessao.
+      // Grava o XMLTV de hoje: nas proximas entradas o EPG volta sem baixar.
+      saveEpgCache(key, text).catch((err) => {
+        console.warn('[epg] nao foi possivel gravar o cache do dia:', describeError(err));
+      });
       currentEpg = data;
       currentEpgUrl = key;
       loadingState.set(`epg:${key}`, { state: 'ready', bytes: data.bytes, total: data.bytes, message: 'Pronto.' });
@@ -1120,10 +1228,16 @@ async function buildVodDetail(channel) {
       const cached = vodCacheGet(vodInfoCache, `movie:${vodId}`);
       if (cached) return cached;
       // O provedor as vezes responde vazio/HTML em vez de JSON; a resposta
-      // agora e' marcada como transiente e repetida ate' 3 vezes.
-      // A pagina de detalhes e o clique do usuario: mais tentativas que a
-      // leva de capas (que e' trabalho de fundo e pode falhar em silencio).
-      const raw = await comTentativa(() => playerApi(creds, 'get_vod_info', `&vod_id=${vodId}`), 5);
+      // agora e' marcada como transiente e repetida.
+      //
+      // Eram 5 tentativas (espera de 0,5+1+2+4 = 7,5 s antes de desistir), e
+      // isso fazia mal em vez de bem: quando o provedor esta LIMITANDO por
+      // conexoes, insistir so abre mais conexoes e afunda o limite - o usuario
+      // esperava 8 s por um detalhe que no fim daria erro. Com o portao de
+      // concorrencia (comPortaoProvider) a leva de capas nao disputa mais as
+      // conexoes, que era a causa que justificava tanto retry. Tres tentativas
+      // cobrem o soluço passageiro (1,5 s no total) e falham rapido.
+      const raw = await comTentativa(() => playerApi(creds, 'get_vod_info', `&vod_id=${vodId}`), 3);
       const detail = normalizeMovie(channel, raw.info || {}, raw.movie_data || {});
       vodCachePut(vodInfoCache, `movie:${vodId}`, detail, VOD_INFO_MAX);
       return detail;
@@ -1786,10 +1900,30 @@ server.listen(PORT, HOST, () => {
 });
 
 /**
- * Nenhuma playlist e' restaurada ao subir.
+ * Restaura, ao subir, a playlist que foi buscada hoje.
  *
- * O servidor comeca vazio: a playlist e o EPG sao buscados do provedor sempre
- * que o usuario pede (ou reabre o app). Nada de playlist/EPG e' gravado em
- * disco — a pasta de cache guarda apenas o historico de URLs ja usadas
- * (`urls.json`), para as Configuracoes oferecerem as playlists conhecidas.
+ * Sem isto a segunda entrada do dia ainda baixaria: o servidor e' um processo
+ * filho do Electron, entao ele nasce vazio a cada abertura. O que ficou em
+ * disco (a M3U bruta de hoje) e' reindexado aqui — poucos segundos, zero
+ * conexao com o provedor.
  */
+async function restaurarPlaylistDoDia() {
+  const urls = await knownUrls();
+  for (const url of urls) {
+    const salvo = await readPlaylistCache(url).catch(() => null);
+    if (!salvo || !guardadoHoje(salvo.meta && salvo.meta.savedAt)) continue;
+    try {
+      const parsed = await parseM3U(salvo.m3u, url, () => {});
+      const data = organizeCategories(parsed, salvo.meta.categories || null);
+      data.adult = analyzeAdultContent(data);
+      currentPlaylist = data;
+      console.log(`  Playlist restaurada do cache de hoje: ${data.total.toLocaleString('pt-BR')} canais.`);
+      return data;
+    } catch (err) {
+      console.warn('[playlist] nao foi possivel restaurar o cache de hoje:', describeError(err));
+    }
+  }
+  return null;
+}
+
+restaurarPlaylistDoDia().catch(() => { /* sem cache de hoje: a primeira entrada baixa */ });

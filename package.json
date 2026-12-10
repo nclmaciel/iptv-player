@@ -29,7 +29,7 @@
     "publish": {
       "provider": "github",
       "owner": "nclmaciel",
-      "repo": "iptv-player",
+      "repo": "nox-player",
       "releaseType": "release"
     },
     "directories": {

@@ -3613,13 +3613,22 @@ function aplicarCategoriasOcultas(kind) {
 
 /* --- controles da pagina de configuracoes --- */
 
-// Cada card e' um accordion: o botao do cabecalho abre/fecha so aquele bloco.
+// Cada card e' um accordion, e a area de clique depende do estado:
+//  - FECHADO: o cartao INTEIRO abre. Nao ha nada interativo dentro dele, entao
+//    qualquer clique serve — a area de clique e grande, nao so o titulo.
+//  - ABERTO: apenas o CABECALHO fecha. O corpo tem campos, botoes e formularios
+//    (PIN, marcar categorias, limpar historico): um clique la dentro nao pode
+//    recolher o cartao no meio de um ajuste.
 els.settingsPage.addEventListener('click', (event) => {
-  const botao = event.target.closest('.card-toggle');
-  if (!botao || !els.settingsPage.contains(botao)) return;
+  const card = event.target.closest('.card');
+  if (!card || !els.settingsPage.contains(card)) return;
+  const botao = card.querySelector('.card-toggle');
+  if (!botao) return;
   const corpo = document.getElementById(botao.getAttribute('aria-controls'));
   if (!corpo) return;
   const aberto = botao.getAttribute('aria-expanded') === 'true';
+  // Clique fora do cabecalho so vale quando o cartao esta fechado.
+  if (aberto && !event.target.closest('.card-head')) return;
   botao.setAttribute('aria-expanded', String(!aberto));
   corpo.hidden = aberto;
 });
@@ -3900,6 +3909,29 @@ function renderPlaylists() {
 
     const info = document.createElement('div');
     info.className = 'pl-info';
+    // A parte da ESQUERDA do cartao inteira seleciona a playlist — no lugar do
+    // botao "Usar", que era um alvo pequeno e mais um elemento na fileira. O
+    // cartao nao pode ser um <button> (tem botoes dentro), entao o `info` entra
+    // com papel de botao: clicavel, focado por teclado e acionado por
+    // Enter/Espaco.
+    info.setAttribute('role', 'button');
+    info.tabIndex = 0;
+    info.title = emUso
+      ? `${playlistName(entrada)} (em uso)`
+      : `Usar ${playlistName(entrada)}`;
+    info.setAttribute('aria-label', emUso
+      ? `${playlistName(entrada)} (em uso)`
+      : `Usar ${playlistName(entrada)}`);
+    const selecionar = () => {
+      if (emUso) return; // ja' esta' carregada
+      usarPlaylist(entrada.url).catch(() => {});
+    };
+    info.addEventListener('click', selecionar);
+    info.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      selecionar();
+    });
     const nome = document.createElement('span');
     nome.className = 'pl-name';
     nome.textContent = playlistName(entrada);
@@ -3913,15 +3945,6 @@ function renderPlaylists() {
 
     const acoes = document.createElement('div');
     acoes.className = 'pl-actions';
-    if (!emUso) {
-      const usar = document.createElement('button');
-      usar.type = 'button';
-      usar.className = 'btn ghost';
-      usar.textContent = 'Usar';
-      usar.dataset.action = 'use';
-      usar.dataset.url = entrada.url;
-      acoes.appendChild(usar);
-    }
     // Recarregar: baixa a playlist de novo do provedor (ignora o cache do
     // servidor, que dura 30 minutos).
     const recarregar = document.createElement('button');
@@ -4327,8 +4350,7 @@ els.playlistsList.addEventListener('click', (event) => {
   const button = event.target.closest('button[data-action]');
   if (!button) return;
   const acao = button.dataset.action;
-  if (acao === 'use') usarPlaylist(button.dataset.url).catch(() => {});
-  else if (acao === 'reload') recarregarPlaylist(button.dataset.url, button).catch(() => {});
+  if (acao === 'reload') recarregarPlaylist(button.dataset.url, button).catch(() => {});
   else if (acao === 'edit') editarPlaylist(button.dataset.id);
   else if (acao === 'edit-cancel') cancelarEdicaoPlaylist();
   else if (acao === 'remove') removerPlaylist(button.dataset.id).catch(() => {});
@@ -4555,6 +4577,10 @@ async function loadChannels({ reset = false } = {}) {
   // deixem varias listas disputando a mesma grade.
   if (channelsController) channelsController.abort();
   channelsController = new AbortController();
+  // Trocar de categoria/aba tambem encerra o detalhe que estava aberto (ou
+  // carregando): o pedido dele nao tem mais para quem responder, e cada um
+  // desses ocupa uma conexao com o provedor.
+  cancelarDetalhe();
   state.loading = true;
   if (reset) {
     state.offset = 0;
@@ -5407,6 +5433,10 @@ function localId(text) {
  * @param {boolean} [daBusca=false] o detalhe veio da pagina de pesquisa?
  */
 function openVodDetail(channel, daBusca = false) {
+  // Outro detalhe pode estar carregando (o usuario clicou em dois cartoes
+  // seguidos): o pedido anterior nao tem mais para quem responder.
+  cancelarDetalhe();
+  detailController = new AbortController();
   const detalhe = state.vodDetail;
   detalhe.aberto = true;
   detalhe.id = channel.id;
@@ -5444,7 +5474,13 @@ function openVodDetail(channel, daBusca = false) {
   // em geral porque a resolucao de capas da categoria esta em rajada e o
   // servidor acabou de serializar o acesso. Aqui a consulta e repetida com
   // espera crescente antes de desistir.
-  const buscar = (tentativa = 0) => comPin(() => api.vodInfo(channel.id))
+  //
+  // A consulta tambem e CANCELAVEL: se o usuario sair (ou abrir outro titulo)
+  // enquanto ela estiver no ar, o pedido e abortado em vez de ocupar uma das
+  // poucas conexoes do provedor ate' o servidor responder. Sem isso, entrar e
+  // sair de detalhes rapido empilhava requisicoes — e o provedor, que limita
+  // conexoes por conta, passava a recusar as seguintes.
+  const buscar = (tentativa = 0) => comPin(() => api.vodInfo(channel.id, detailController && detailController.signal))
     .then((res) => {
       // O usuario pode ter aberto outro titulo enquanto este carregava.
       if (!state.vodDetail.aberto || state.vodDetail.id !== channel.id) return;
@@ -5453,6 +5489,17 @@ function openVodDetail(channel, daBusca = false) {
       renderVodDetail();
     })
     .catch((error) => {
+      // Pedido abortado de proposito (trocou de titulo ou saiu): sem erro para
+      // mostrar. Mas o estado de "carregando" precisa sair — se o detalhe que
+      // pediu continua sendo o que esta' na tela (a troca de categoria as vezes
+      // nao fecha a pagina), ele nao pode ficar eternamente em carregamento.
+      if (error && error.name === 'AbortError') {
+        if (state.vodDetail.aberto && state.vodDetail.id === channel.id) {
+          state.vodDetail.carregando = false;
+          renderVodDetail();
+        }
+        return;
+      }
       if (!state.vodDetail.aberto || state.vodDetail.id !== channel.id) return;
       if (tentativa < 3 && !error.requiresPin) {
         // 1,5s, 3s e 6s: o provedor leva alguns segundos para liberar.
@@ -5464,6 +5511,25 @@ function openVodDetail(channel, daBusca = false) {
       renderVodDetail();
     });
   buscar();
+}
+
+/**
+ * Requisicao de detalhes em andamento (e a do programa do canal).
+ *
+ * Um AbortController por vez: abrir outro titulo, fechar o detalhe ou trocar de
+ * tela cancela o pedido anterior. A guarda por `state.vodDetail.id` ja descartava
+ * a resposta velha, mas o pedido continuava no ar ate' o servidor responder —
+ * e cada um desses ocupa uma conexao com o provedor, que e' justamente o
+ * recurso escopo por la'.
+ */
+let detailController = null;
+
+/** Cancela a consulta de detalhes/programacao em andamento, se houver. */
+function cancelarDetalhe() {
+  if (detailController) {
+    detailController.abort();
+    detailController = null;
+  }
 }
 
 /**
@@ -5497,6 +5563,9 @@ function abrirDetalheDaBusca(item) {
 /** Fecha o detalhe sem trocar a tela que esta em cena. */
 function closeVodDetail() {
   if (!state.vodDetail.aberto) return;
+  // O detalhe fechou: a consulta dele (se ainda estiver no ar) nao tem mais
+  // para quem responder. Cancelar libera a conexao do provedor.
+  cancelarDetalhe();
   const detalhe = state.vodDetail;
   detalhe.aberto = false;
   detalhe.id = '';
@@ -6050,10 +6119,18 @@ async function loadEpg(url) {
 }
 
 async function loadEpgForChannel(channelId) {
+  // Consulta anterior (de outro canal) nao tem mais para quem responder.
+  cancelarDetalhe();
+  detailController = new AbortController();
   try {
-    const data = await api.epgChannel(channelId);
+    const data = await api.epgChannel(channelId, detailController.signal);
+    // O usuario pode ter trocado de canal enquanto a resposta vinha.
+    if (state.currentId !== channelId) return;
     renderEpgPanel(data);
   } catch (error) {
+    // Abortado de proposito (trocou de canal): silencio.
+    if (error && error.name === 'AbortError') return;
+    if (state.currentId !== channelId) return;
     els.epgNow.innerHTML = '';
     const p = document.createElement('p');
     p.className = 'muted';

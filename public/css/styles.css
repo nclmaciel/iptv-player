@@ -695,6 +695,14 @@ a.btn {
 .card-toggle[aria-expanded="true"] .card-chev { transform: rotate(180deg); }
 .card-body[hidden] { display: none; }
 
+/* Area de clique do accordion, conforme o estado:
+   - fechado: o cartao INTEIRO abre (nada dentro dele e interativo);
+   - aberto: so o cabecalho fecha — o corpo tem campos e botoes.
+   `:has()` casa o cartao que tem o corpo aberto e devolve o cursor padrao,
+   para a area nao clicavel nao parecer clicavel. */
+.card { cursor: pointer; }
+.card:has(.card-body:not([hidden])) { cursor: default; }
+
 .card h3 { font-size: 14px; }
 .card .card-head .muted { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card p.muted { line-height: 1.45; }
@@ -943,11 +951,25 @@ a.btn {
   border-color: var(--accent-line);
   background: var(--accent-soft);
 }
+/* A parte esquerda do cartao e' a SELECAO da playlist: ela entrou no lugar do
+   botao "Usar", entao a area inteira (nome, URL e estado) precisa parecer
+   clicavel — cursor, realce no hover e anel de foco. */
 .pl-info {
   display: flex;
   flex-direction: column;
   gap: 1px;
   min-width: 0;
+  cursor: pointer;
+  border-radius: var(--nox-radius-sm);
+  padding: 2px 4px;
+  margin: -2px -4px; /* compensa o padding: o texto nao sai do lugar */
+}
+.pl-info:hover {
+  background: rgba(var(--nox-text-rgb), 0.06);
+}
+.pl-info:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 .pl-name { font-size: 13px; font-weight: 600; }
 .pl-url {
@@ -959,12 +981,6 @@ a.btn {
 }
 .pl-state { font-size: 11px; color: var(--muted); }
 .pl-actions { display: flex; gap: 4px; flex: none; align-items: center; }
-
-/* O "Usar" acompanha o tamanho compacto da linha. */
-.pl-actions .btn {
-  padding: 6px 11px;
-  font-size: 12.5px;
-}
 
 /* Botao redondo so com o icone (as acoes de editar/remover de uma playlist).
    Sem contorno e sem preenchimento: o icone e' o controle; o hover/foco acende
@@ -993,7 +1009,7 @@ a.btn {
 
 /* Acoes de icone da linha (recarregar / editar / remover): a mesma linguagem
  * dos botoes redondos do app, em tamanho compacto para caber ao lado do
- * "Usar". */
+ * "Usar" (que saiu). */
 .pl-actions .ico-btn {
   width: 28px;
   height: 28px;
@@ -2333,7 +2349,11 @@ section.vod-detail [hidden] { display: none !important; }
   flex-wrap: nowrap;
   align-items: flex-start;
   gap: 14px;
-  padding: 0 0 8px;
+  /* Respiro em cima: a grade tem `overflow-y: hidden` e, sem ele, o cartao que
+     sobe 3 px no hover era CORTADO na borda de cima. E' o mesmo respiro que as
+     faixas da tela inicial ja' tinham (`.home-faixa-trilho.vod-grid`) — a
+     pagina de pesquisa e o catalogo nao tinham. */
+  padding: 8px 0 8px;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;

@@ -74,7 +74,10 @@ const serverApi = {
   // Assistindo"). Esta rota nunca devolve conteudo adulto, mesmo depois que
   // o PIN do controle dos pais foi informado.
   channelsByIds: (ids) => post('/api/channels/ids', { ids }),
-  vodInfo: (id) => get(`/api/vod/info?id=${encodeURIComponent(id)}`),
+  // Os detalhes de um titulo sao cancelaveis: o usuario que abre um filme e
+  // sai nao deve deixar a consulta (que passa pelo portao do provedor)
+  // ocupando conexao ate' o servidor responder.
+  vodInfo: (id, signal) => get(`/api/vod/info?id=${encodeURIComponent(id)}`, signal ? { signal } : undefined),
   vodCovers: (ids, signal) => get(`/api/vod/covers?ids=${encodeURIComponent(ids.join(','))}`, signal ? { signal } : undefined),
   account: (url) => get(`/api/account${url ? `?url=${encodeURIComponent(url)}` : ''}`),
   epg: (url, refresh = false) => get(`/api/epg?url=${encodeURIComponent(url)}${refresh ? '&refresh=1' : ''}`),
@@ -82,7 +85,7 @@ const serverApi = {
   // provedor entrega MPEG-TS em /usuario/senha/id) e so' o Content-Type
   // diz qual player usar.
   probe: (url) => get(`/api/probe?url=${encodeURIComponent(url)}`),
-  epgChannel: (id) => get(`/api/epg/channel?id=${encodeURIComponent(id)}`),
+  epgChannel: (id, signal) => get(`/api/epg/channel?id=${encodeURIComponent(id)}`, signal ? { signal } : undefined),
   epgNow: ({ group = '__live__' }) => get(`/api/epg/now?${new URLSearchParams({ group })}`),
   // Apaga o cache (memoria + disco) de uma playlist que o usuario excluiu.
   clearCache: ({ url, epgUrl = '' }) => post('/api/cache/clear', { url, epgUrl }),

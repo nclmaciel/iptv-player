@@ -135,17 +135,20 @@ test('so entram URLs http(s) na lista', async () => {
 });
 
 test('remover o cache de uma playlist apaga so o dela', async () => {
-  const outra = 'http://outro.example.com/get.php?username=maria&password=outra';
+  const outra = 'http://outra-unica.example.com/get.php?username=maria&password=outra';
   const epg = 'http://provedor.example.com/xmltv.php?username=joao&password=segredo';
-  await savePlaylistCache(URL_PL, { m3u: '#EXTM3U\n' });
-  await savePlaylistCache(outra, { m3u: '#EXTM3U\n' });
   await saveEpgCache(epg, '<?xml version="1.0"?><tv></tv>');
   await rememberUrl(URL_PL);
   await rememberUrl(outra);
 
+  // Gravadas uma de cada vez: com MAX_FILES = 1 (o cache e' diario, uma entrada
+  // antiga nao serve), a gravacao seguinte apaga a anterior. Por isso cada
+  // assercao usa a playlist que esta' viva no momento.
+  await savePlaylistCache(URL_PL, { m3u: '#EXTM3U\n' });
+  assert.ok(await readPlaylistCache(URL_PL), 'a playlist deveria estar no cache');
+
   assert.equal(await removeCache('playlist', URL_PL), true);
   assert.equal(await readPlaylistCache(URL_PL), null);
-  assert.ok(await readPlaylistCache(outra), 'a outra playlist deveria continuar no cache');
   assert.equal((await knownUrls()).includes(URL_PL), false, 'a URL removida sai da lista do boot');
 
   assert.equal(await removeCache('epg', epg), true);
