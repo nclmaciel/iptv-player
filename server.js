@@ -1682,7 +1682,7 @@ function buildDemoEpg() {
   };
   const start = new Date();
   start.setHours(0, 0, 0, 0);
-  const parts = ['<?xml version="1.0" encoding="UTF-8"?>', '<tv generator-info-name="iptv-player-demo">'];
+  const parts = ['<?xml version="1.0" encoding="UTF-8"?>', '<tv generator-info-name="nox-player-demo">'];
   for (const channel of channels) {
     parts.push(`  <channel id="${channel.id}">`);
     parts.push(`    <display-name>${channel.name}</display-name>`);

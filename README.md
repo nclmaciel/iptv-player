@@ -42,8 +42,13 @@ tests/              node:test
 - O servidor escuta em `127.0.0.1:4300` — só na máquina de quem assine.
 - O binário do Electron também roda como Node (`ELECTRON_RUN_AS_NODE`), então
   quem instala **não precisa ter o Node**.
-- Cache e PIN ficam em `%APPDATA%\iptv-player\` (`cache/`, `config.json`,
+- Cache e PIN ficam em `%APPDATA%\nox-player\` (`cache/`, `config.json`,
   `server.log`), nunca na pasta de instalação.
+- Quem vem de uma versão antiga: até a 1.2.3 a pasta se chamava
+  `%APPDATA%\iptv-player\` (o nome vinha do `package.json`). A primeira
+  execução desta versão copia a pasta inteira para o nome novo — PIN, cache,
+  favoritos e histórico — e a antiga **fica onde está, como backup**; só é
+  segura apagar depois.
 
 ## Usando
 
@@ -61,7 +66,7 @@ http://127.0.0.1:4300/demo/epg.xml
 ```
 
 **Controle dos pais:** as categorias adultas ficam trancadas. O PIN (4 dígitos)
-é gravado pelo app em `%APPDATA%\iptv-player\config.json`; o padrão é `0000`.
+é gravado pelo app em `%APPDATA%\nox-player\config.json`; o padrão é `0000`.
 
 ### Bandeja do sistema
 
@@ -111,9 +116,9 @@ provedor.
 
 ## Quando algo não abre
 
-1. Olhe `%APPDATA%\iptv-player\server.log` — quase sempre é a **porta 4300
+1. Olhe `%APPDATA%\nox-player\server.log` — quase sempre é a **porta 4300
    ocupada** (feche o outro processo ou use `PORT=4301`).
-2. `npm test` precisa estar verde: são 145 testes do servidor, do parser e do
+2. `npm test` precisa estar verde: são 150 testes do servidor, do parser e do
    player.
 3. Provedor fora do ar: o carregamento falha com o motivo do erro e o app
    continua utilizável (o catálogo fica vazio até a conexão voltar). A playlist

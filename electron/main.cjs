@@ -29,6 +29,75 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 
+/**
+ * Nome da pasta de dados do app: %APPDATA%\nox-player.
+ *
+ * Fixo no codigo, de proposito. Sem isso o Electron deriva o `userData` do
+ * nome do package.json (ou do EXE, o que vier primeiro) ANTES de qualquer
+ * codigo rodar — enquanto o campo `name` dizia "iptv-player", a pasta com o
+ * PIN do controle dos pais, o cache e o historico se chamava iptv-player.
+ * Explicitando o caminho, ele nao fica refem do package.json.
+ */
+const NOME_PASTA_DADOS = 'nox-player';
+
+/** A pasta de antes — o nome que o Electron usou enquanto `name` dizia iptv-player. */
+const PASTA_DADOS_ANTIGA = 'iptv-player';
+
+/**
+ * Copia a pasta antiga para a nova, uma vez so.
+ *
+ * Roda no primeiro boot apos a atualizacao (a instalacao fecha o app antes).
+ * Se a pasta nova ainda nao existe e a antiga existe, copia TUDO:
+ *
+ * - `config.json` — o PIN do controle dos pais;
+ * - `cache/` — playlist, EPG e capas (o app nao busca tudo de novo);
+ * - `Local Storage/` + `Local State` — favoritos, historico e progresso; o
+ *   leveldb do localStorage e cifrado com a chave que mora em `Local State`,
+ *   por isso as duas pastas viajam juntas;
+ * - o resto (Preferences, Network, ...) — estado do navegador.
+ *
+ * `server.log` e o `lockfile` ficam de fora: o log e diagnostico e o lock e
+ * do processo que ja morreu.
+ *
+ * A pasta antiga NAO e apagada — fica como backup. Se algo falhar no meio da
+ * copia, e so copia-la de volta.
+ *
+ * @param {string} nova caminho da pasta nova (a que vai receber a copia).
+ * @returns {void}
+ */
+function migrarPastaAntiga(nova) {
+  const antiga = path.join(app.getPath('appData'), PASTA_DADOS_ANTIGA);
+  if (antiga === nova) return;
+  if (!fs.existsSync(antiga) || fs.existsSync(nova)) return;
+
+  const ignorar = new Set(['lockfile', 'server.log']);
+  try {
+    fs.cpSync(antiga, nova, {
+      recursive: true,
+      filter: (src) => !ignorar.has(path.relative(antiga, src).split(path.sep)[0]),
+    });
+  } catch {
+    // Sem a copia o app comeca do zero (PIN novo, cache vazio); os dados
+    // antigos continuam intactos na pasta de sempre. Nao travar o boot por
+    // causa disso — e so copiar a pasta a mao.
+  }
+}
+
+// Antes de qualquer janela e de qualquer tubo do servidor: a pasta de dados
+// explicita e a migracao da pasta antiga. O PIN e o cache tem que estar no
+// lugar certo antes do primeiro acesso. `setPath` da erro se a pasta nao
+// existir, por isso o mkdirSync antes. Se qualquer coisa aqui falhar, o app
+// continua com os caminhos padrao (que hoje jao apontam para nox-player por
+// causa do `name` do package.json) e a migracao roda no proximo boot.
+try {
+  const userDataDir = path.join(app.getPath('appData'), NOME_PASTA_DADOS);
+  migrarPastaAntiga(userDataDir);
+  fs.mkdirSync(userDataDir, { recursive: true });
+  app.setPath('userData', userDataDir);
+} catch {
+  // caminho padrao + migracao tentada de novo na proxima abertura
+}
+
 // Aceleracao grafica mantida ligada: eliminou a tremidinha no video (o stream
 // chega a 30fps sem quadros descartados; o problema era a composicao por
 // software). Se o flicker na janela voltar em outra maquina, reativar:
@@ -529,6 +598,12 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.show();
     mainWindow.focus();
   });
+
+  // Antes de qualquer janela: o nome que o Windows mostra. Sem isto, o
+  // Electron cairia no campo "name" do package.json (agora "nox-player") em
+  // tudo que e do sistema — notificacoes, Gerenciador de Tarefas, nome do
+  // processo. A pasta de dados ja esta resolvida (e migrada) la em cima.
+  app.setName("Nox Player");
 
   app.whenReady().then(async () => {
     buildMenu();
