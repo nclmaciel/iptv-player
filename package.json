@@ -1,6 +1,6 @@
 {
   "name": "iptv-player",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "type": "module",
   "description": "Nox Player web: M3U via URL, proxy local (CORS), busca, favoritos, grupos e EPG (XMLTV)",

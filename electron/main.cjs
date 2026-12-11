@@ -377,6 +377,22 @@ function sair() {
  *  - no app de DESENVOLVIMENTO (sem instalador) nao ha o que atualizar: a
  *    verificacao e' pulada, senao ela erraria a cada boot.
  */
+/**
+ * Registra o que o auto-updater faz.
+ *
+ * O `console` do processo principal nao vai a lugar nenhum num app empacotado:
+ * sem isto, uma atualizacao que simplesmente nao acontece fica impossivel de
+ * diagnosticar. A linha vai no mesmo server.log do servidor (e' o log que o
+ * usuario sabe olhar).
+ */
+function logAutoUpdate(nivel, mensagem) {
+  const linha = `[auto-update:${nivel}] ${String(mensagem).replace(/\n+/g, ' ')}\n`;
+  try {
+    fs.appendFileSync(userFile('server.log'), linha);
+  } catch { /* sem permissao: seguir sem log */ }
+  if (nivel === 'error') console.error(linha.trim());
+}
+
 function ligarAutoUpdate() {
   const emDev = !app.isPackaged;
   if (emDev) return;
@@ -387,18 +403,24 @@ function ligarAutoUpdate() {
 
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.logger = {
+    info: (m) => logAutoUpdate('info', m),
+    warn: (m) => logAutoUpdate('warn', m),
+    error: (m) => logAutoUpdate('error', m),
+    debug: () => {},
+  };
 
   autoUpdater.on('error', (err) => {
     // Esperado e inofensivo: sem internet, ou release ainda nao publicada.
-    console.error('[auto-update] nao foi possivel verificar:', err && err.message);
+    logAutoUpdate('error', `nao foi possivel verificar: ${err && err.message}`);
   });
 
   autoUpdater.on('update-available', (info) => {
-    console.log(`[auto-update] versao ${info.version} disponivel; baixando...`);
+    logAutoUpdate('info', `versao ${info.version} disponivel; baixando...`);
   });
 
   autoUpdater.on('update-downloaded', (info) => {
-    console.log(`[auto-update] versao ${info.version} baixada; instala ao sair.`);
+    logAutoUpdate('info', `versao ${info.version} baixada; instala ao sair.`);
     // O aviso nativo do Windows: clicar instala e reabre o app.
     const { Notification } = require('electron');
     if (Notification.isSupported) {
