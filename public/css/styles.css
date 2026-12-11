@@ -2082,27 +2082,46 @@ section.vod-detail [hidden] { display: none !important; }
   padding: 8px 10px 8px;
 }
 
-/* Validade da playlist (o que era o rodape do launcher): uma linha discreta
-   no rodape da coluna, centralizada. */
+/* Validade da playlist: uma linha discreta no rodape, na MESMA linha e com
+   o MESMO respiro da borda que a versao (canto inferior esquerdo).
+
+   As duas sao position fixed (fora do fluxo) e partilham a mesma linha: a
+   versao encosta na esquerda, a data fica centralizada no que sobra — com
+   recuo apenas da largura da versao, para nao passar por cima dela. */
 .home-conta {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
   flex-wrap: wrap;
   flex: none;
   color: var(--muted);
   font-size: 12.5px;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  padding: 0 56px;
+  pointer-events: none;
 }
 .home-conta[hidden] { display: none; }
-.home-conta .foot-badge {
-  padding: 3px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--home-line);
-  background: var(--home-glass);
-  color: var(--text);
-  font-size: 12px;
+
+/* Versao do app no canto inferior ESQUERDO da tela inicial. Fixa no canto
+   (nao ocupa espaco no fluxo), pequena e apagada: serve para saber de que
+   build se trata, sem competir com o conteudo. */
+.home-versao {
+  position: fixed;
+  left: 18px;
+  bottom: 14px;
+  margin: 0;
+  color: var(--nox-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  opacity: 0.75;
+  pointer-events: none;
+  user-select: none;
 }
+.home-versao[hidden] { display: none; }
 
 /* Os avisos de tela vazia (sem playlist / carregando): ocupam o meio da
    coluna, entre a marca e a validade. */

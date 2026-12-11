@@ -462,8 +462,16 @@ mainWindow = new BrowserWindow({
   // e transforma a faixa vazia em regiao de arrastar. Sem esse aviso a versao
   // web (Vercel) nao ganharia esse tratamento.
   mainWindow.webContents.on('did-finish-load', () => {
+    // Marca a pagina como "app de mesa" (o CSS reserva a faixa dos botoes) e
+    // entrega a versao do app — ela vem daqui porque so' o processo principal
+    // sabe a versao real do executavel. No navegador (Vercel) a tela simply
+    // nao mostra o numero, ja que nao ha build para reportar.
+    const versao = app.getVersion();
     mainWindow.webContents.executeJavaScript(
-      'document.body.classList.add("nox-desktop")',
+      `document.body.classList.add("nox-desktop");`
+      + `window.__noxVersao = ${JSON.stringify(versao)};`
+      // A pagina pode ja' ter chamado a funcao antes de a versao existir.
+      + `if (window.iptv) window.iptv.renderVersao?.();`,
       // O usuario pode fechar a janela antes de a pagina terminar de carregar:
       // executeJavaScript nessa hora rejeita, e nao ha nada a fazer.
     ).catch(() => {});

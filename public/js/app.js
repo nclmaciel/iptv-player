@@ -205,6 +205,7 @@ const els = {
   home: $('#home'),
   homeColuna: $('#home-coluna'),
   homeConta: $('#home-conta'),
+  homeVersao: $('#home-versao'),
   homeSecoes: $('#home-secoes'),
   homeFaixas: $('#home-faixas'),
   mainUi: $('#main-ui'),
@@ -2008,6 +2009,9 @@ let homePediuPlaylist = false;
 function renderHome() {
   if (els.home.hidden) return;
   renderAccountInfo();
+  // A versao do app (canto inferior esquerdo) — some com a tela inicial e
+  // volta quando ela entra de novo.
+  renderVersao();
 
   if (state.groups.length) {
     els.homeSecoes.replaceChildren();
@@ -2395,16 +2399,31 @@ async function updateAccountInfo({ force = false } = {}) {
   renderAccountInfo();
 }
 
-/** Status do provedor em ingles -> rotulo em portugues. */
-const ACCOUNT_STATUS = {
-  active: 'Ativa',
-  expired: 'Expirada',
-  disabled: 'Desativada',
-  trial: 'Teste',
-  unauthorized: 'Sem acesso',
-};
+/**
+ * Mostra a versao do app no canto inferior esquerdo da tela inicial.
+ *
+ * O numero vem do processo principal (window.__noxVersao), porque so' ele sabe
+ * a versao real do executavel. Na versao web (Vercel) essa variavel nao existe
+ * e o texto simplesmente nao aparece — nao ha build para reportar.
+ */
+function renderVersao() {
+  if (!els.homeVersao) return;
+  const versao = window.__noxVersao;
+  if (!versao) {
+    els.homeVersao.hidden = true;
+    return;
+  }
+  els.homeVersao.textContent = versao;
+  els.homeVersao.hidden = false;
+}
 
-/** Escreve a validade da playlist na tela inicial. */
+/**
+ * Escreve a validade da playlist no rodape da tela inicial.
+ *
+ * Ficou so' a DATA: o rotulo ("Validade"/"Expirada") e a contagem de dias
+ * foram caindo um a um, porque cada um repetia o que o outro ja' dizia e a
+ * linha do rodape e' a parte mais discreta da tela.
+ */
 function renderAccountInfo() {
   const alvos = [els.homeConta].filter(Boolean);
   if (!alvos.length) return;
@@ -2417,28 +2436,15 @@ function renderAccountInfo() {
   ajustarTamanhoFaixasHome();
   if (!accountInfo || !accountInfo.ok) return;
 
-  const badge = document.createElement('span');
-  badge.className = 'foot-badge';
-  const texto = document.createElement('span');
-
   const expira = accountInfo.expiresAt ? new Date(accountInfo.expiresAt) : null;
+  let texto = 'Sem data de expiração.';
   if (expira && !Number.isNaN(expira.getTime())) {
-    const data = expira.toLocaleDateString('pt-BR');
-    const dias = Math.ceil((expira.getTime() - Date.now()) / 86_400_000);
-    if (dias < 0) {
-      badge.textContent = 'Expirada';
-      texto.textContent = `A playlist expirou em ${data}.`;
-    } else {
-      badge.textContent = 'Validade';
-      texto.textContent = `A playlist expira em ${data} (${dias} ${dias === 1 ? 'dia' : 'dias'}).`;
-    }
-  } else {
-    const status = String(accountInfo.status || '').toLowerCase();
-    badge.textContent = ACCOUNT_STATUS[status] || (accountInfo.status || 'Ativa');
-    texto.textContent = 'Sem data de expiração.';
+    texto = expira.toLocaleDateString('pt-BR');
   }
   for (const alvo of alvos) {
-    alvo.append(badge.cloneNode(true), texto.cloneNode(true));
+    const span = document.createElement('span');
+    span.textContent = texto;
+    alvo.append(span);
   }
   // A linha de validade acabou de ocupar o rodape: o espaco da coluna mudou,
   // entao os cartoes sao recalculados agora (a leitura de layout no calculo
@@ -5274,7 +5280,13 @@ function selectChannel(channel) {
 
   // O EPG (XMLTV) descreve transmissao ao vivo; filme/serie nao tem grade.
   if (channel.type === 'live') {
+    // Pode acontecer de o usuario clicar num canal ANTES de o EPG terminar de
+    // carregar (ele so' comeca depois da playlist, que leva dezena de
+    // segundos). Nesse caso o painel mostra "carregando" e a propria
+    // finalizacao da carga do EPG preenche — senao a tela ficava em "Sem
+    // programacao no ar" para sempre.
     if (state.epgLoaded) loadEpgForChannel(channel.id);
+    else renderEpgCarregando();
   } else {
     renderEpgNotAvailable();
   }
@@ -6097,7 +6109,10 @@ async function loadEpg(url) {
     setStatus('');
     const aviso = els.epgNow && els.epgNow.querySelector('.epg-aviso');
     if (aviso) aviso.remove();
+    // Se o usuario clicou num canal enquanto o EPG ainda estava baixando, o
+    // painel ficou em "carregando": agora que os dados chegaram, preenche.
     if (state.currentId) loadEpgForChannel(state.currentId);
+    else renderEpgCarregando();
     refreshNowBadges();
     return true;
   } catch (error) {
@@ -6137,6 +6152,15 @@ async function loadEpgForChannel(channelId) {
     p.textContent = error.message;
     els.epgNow.appendChild(p);
   }
+}
+
+/** O EPG ainda esta sendo baixado: o painel avisa em vez de parecer vazio. */
+function renderEpgCarregando() {
+  els.epgNow.innerHTML = '';
+  const p = document.createElement('p');
+  p.className = 'muted';
+  p.textContent = 'Carregando programação…';
+  els.epgNow.appendChild(p);
 }
 
 /** Filme/serie nao possuem grade de programacao (EPG e para TV ao vivo). */
@@ -6656,4 +6680,8 @@ window.iptv = {
   // Tela inicial (o catalogo de coluna).
   renderHome,
   ajustarTamanhoFaixasHome,
+  // Chamada pelo processo principal quando a versao chega (a pagina pode ja'
+  // ter chamado renderHome antes). Sem ela o numero so' apareceria na
+  // proxima entrada na tela inicial.
+  renderVersao,
 };
